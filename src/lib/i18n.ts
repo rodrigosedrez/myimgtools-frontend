@@ -356,6 +356,10 @@ export interface Dictionary {
 	removingBgStatus: string;
 	layerRotateTooltip: string;
 	layerDeleteTooltip: string;
+	aiQualityLabel: string;
+	aiQualityDraft: string;
+	aiQualityPro: string;
+	aiQualityProLockedHint: string;
 }
 
 export const DICTIONARIES: Record<SupportedLocale, Dictionary> = {
@@ -545,7 +549,11 @@ export const DICTIONARIES: Record<SupportedLocale, Dictionary> = {
 		libraryShortBtn: '📚 Biblioteca',
 		removingBgStatus: 'Removendo fundo automaticamente...',
 		layerRotateTooltip: 'Girar item',
-		layerDeleteTooltip: 'Excluir item'
+		layerDeleteTooltip: 'Excluir item',
+		aiQualityLabel: 'Qualidade de geração',
+		aiQualityDraft: '⚡ Rascunho (Rápido)',
+		aiQualityPro: '💎 Alta Qualidade (Pro)',
+		aiQualityProLockedHint: 'Disponível no plano Paid'
 	},
 	'en-US': {
 		brandTagline: 'AI & E-Commerce Image Studio',
@@ -733,7 +741,11 @@ export const DICTIONARIES: Record<SupportedLocale, Dictionary> = {
 		libraryShortBtn: '📚 Library',
 		removingBgStatus: 'Automatically removing background...',
 		layerRotateTooltip: 'Rotate item',
-		layerDeleteTooltip: 'Delete item'
+		layerDeleteTooltip: 'Delete item',
+		aiQualityLabel: 'Generation quality',
+		aiQualityDraft: '⚡ Draft (Fast)',
+		aiQualityPro: '💎 High Quality (Pro)',
+		aiQualityProLockedHint: 'Available on Paid plan'
 	},
 	'es-419': {
 		brandTagline: 'Estudio de Imágenes, E-commerce e IA',
@@ -921,6 +933,10 @@ export const DICTIONARIES: Record<SupportedLocale, Dictionary> = {
 		libraryShortBtn: '📚 Biblioteca',
 		removingBgStatus: 'Quitando fondo automáticamente...',
 		layerRotateTooltip: 'Girar elemento',
-		layerDeleteTooltip: 'Eliminar elemento'
+		layerDeleteTooltip: 'Eliminar elemento',
+		aiQualityLabel: 'Calidad de generación',
+		aiQualityDraft: '⚡ Borrador (Rápido)',
+		aiQualityPro: '💎 Alta Calidad (Pro)',
+		aiQualityProLockedHint: 'Disponible en el plan Paid'
 	}
 };

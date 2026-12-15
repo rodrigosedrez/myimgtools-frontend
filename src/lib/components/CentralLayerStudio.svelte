@@ -89,6 +89,8 @@
 	let generatingBg = $state(false);
 	let generatingLayerId = $state<string | null>(null);
 	let autoCutoutAiSubject = $state(true);
+	let aiQualityTier = $state<'draft' | 'pro'>('draft');
+	let isPaidPlan = $derived(appState.user?.planTier === 'Paid' || Boolean(appState.user?.isAdmin));
 	let stockGalleryTarget = $state<'background' | 'new-image' | string | null>(null);
 	let libraryPickerTarget = $state<'background' | string | null>(null);
 
@@ -468,7 +470,8 @@
 				layerType: 'background',
 				width: canvasW,
 				height: canvasH,
-				removeBackground: false
+				removeBackground: false,
+				qualityTier: isPaidPlan ? aiQualityTier : 'draft'
 			});
 			bgImageUrl = res.blobUrl;
 			bgPromptLabel = query;
@@ -517,7 +520,8 @@
 				layerType: 'subject',
 				width: 768,
 				height: 768,
-				removeBackground: autoCutoutAiSubject
+				removeBackground: autoCutoutAiSubject,
+				qualityTier: isPaidPlan ? aiQualityTier : 'draft'
 			});
 			const generatedFile = new File([res.blob], res.fileName, { type: res.contentType });
 			layer.file = generatedFile;
@@ -873,6 +877,21 @@
 		</div>
 
 		<div class="prompt-input-row">
+			<select
+				aria-label={appState.t.aiQualityLabel}
+				style="width: auto; min-width: 195px; font-weight: 700;"
+				value={isPaidPlan ? aiQualityTier : 'draft'}
+				onchange={(e) => {
+					const v = (e.currentTarget as HTMLSelectElement).value as 'draft' | 'pro';
+					if (v === 'pro' && !isPaidPlan) return;
+					aiQualityTier = v;
+				}}
+			>
+				<option value="draft">{appState.t.aiQualityDraft}</option>
+				<option value="pro" disabled={!isPaidPlan}>
+					{appState.t.aiQualityPro}{!isPaidPlan ? ` (${appState.t.aiQualityProLockedHint})` : ''}
+				</option>
+			</select>
 			<input
 				type="text"
 				placeholder="Descreva a thumbnail desejada (cenário, personagens e texto)..."

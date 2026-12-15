@@ -290,7 +290,7 @@ async function parseJsonOrThrow<T>(res: Response): Promise<T> {
 
 	if (!res.ok) {
 		if (res.status === 401) {
-			throw new Error('Sessão expirada (HTTP 401). Clique em Sair e faça login novamente para continuar.');
+			throw new Error('SessÃ£o expirada (HTTP 401). Clique em Sair e faÃ§a login novamente para continuar.');
 		}
 		const msg =
 			(data && typeof data === 'object' && ('message' in data || 'error_description' in data || 'error' in data)
@@ -306,7 +306,7 @@ async function parseJsonOrThrow<T>(res: Response): Promise<T> {
 }
 
 /**
- * Baixa um arquivo protegido do microserviço via Gateway usando Bearer JWT
+ * Baixa um arquivo protegido do microserviÃ§o via Gateway usando Bearer JWT
  * e cria uma Blob URL pronta para <img> e <a download>.
  */
 async function fetchAuthenticatedFile(
@@ -321,7 +321,7 @@ async function fetchAuthenticatedFile(
 		headers: authHeaders(token)
 	});
 	if (!res.ok) {
-		throw new Error(`Não foi possível carregar a pré-visualização (HTTP ${res.status}).`);
+		throw new Error(`NÃ£o foi possÃ­vel carregar a prÃ©-visualizaÃ§Ã£o (HTTP ${res.status}).`);
 	}
 	const blob = await res.blob();
 	const contentType = res.headers.get('content-type') || blob.type || fallbackContentType;
@@ -582,7 +582,7 @@ export const api = {
 
 		return {
 			title: `Imagem convertida para .${meta.targetFormat.toUpperCase()}`,
-			subtitle: `${meta.outputWidth} × ${meta.outputHeight} px · ${(meta.outputSizeBytes / 1024).toFixed(1)} KB`,
+			subtitle: `${meta.outputWidth} Ã— ${meta.outputHeight} px Â· ${(meta.outputSizeBytes / 1024).toFixed(1)} KB`,
 			elapsedMs: meta.elapsedMs,
 			primary,
 			gallery: [primary],
@@ -661,7 +661,7 @@ export const api = {
 
 		return {
 			title: `Pacote multi-formato gerado (${gallery.length} formatos + ZIP)`,
-			subtitle: `${targetFormatsCsv.toUpperCase()} · ZIP ${(meta.zipArchiveSizeBytes / 1024).toFixed(1)} KB`,
+			subtitle: `${targetFormatsCsv.toUpperCase()} Â· ZIP ${(meta.zipArchiveSizeBytes / 1024).toFixed(1)} KB`,
 			elapsedMs: meta.elapsedMs,
 			primary: gallery[0] ?? null,
 			gallery,
@@ -673,7 +673,7 @@ export const api = {
 	},
 
 	// =========================================================================
-	// 2. PRODUÇÃO E-COMMERCE, RECORTE GIMP & VÍDEO (MediaProcessorApi)
+	// 2. PRODUÃ‡ÃƒO E-COMMERCE, RECORTE GIMP & VÃDEO (MediaProcessorApi)
 	// =========================================================================
 	async processEcommercePortal(
 		token: string,
@@ -818,7 +818,7 @@ export const api = {
 		const primary = gallery[0] ?? null;
 		return {
 			title: `Foto pronta para ${opts.platform}`,
-			subtitle: `${opts.width} × ${opts.height} px · ${opts.format.toUpperCase()}`,
+			subtitle: `${opts.width} Ã— ${opts.height} px Â· ${opts.format.toUpperCase()}`,
 			elapsedMs: meta.elapsedMs,
 			primary,
 			gallery,
@@ -890,7 +890,7 @@ export const api = {
 
 		return {
 			title: 'Recorte aplicado com sucesso',
-			subtitle: `${meta.outputWidth} × ${meta.outputHeight} px · ${(meta.outputSizeBytes / 1024).toFixed(1)} KB`,
+			subtitle: `${meta.outputWidth} Ã— ${meta.outputHeight} px Â· ${(meta.outputSizeBytes / 1024).toFixed(1)} KB`,
 			primary,
 			gallery: [primary],
 			zipDownload: null,
@@ -935,7 +935,7 @@ export const api = {
 		}>(res);
 
 		const first = meta.outputs?.[0];
-		if (!first) throw new Error('Nenhuma thumbnail retornada pelo processamento de vídeo.');
+		if (!first) throw new Error('Nenhuma thumbnail retornada pelo processamento de vÃ­deo.');
 
 		const fetched = await fetchAuthenticatedFile('media', first.storageKey, token, first.fileName, 'image/webp');
 		const primary: ProcessedPreviewItem = {
@@ -949,8 +949,8 @@ export const api = {
 		};
 
 		return {
-			title: `Capa extraída do vídeo (${timeSeconds}s)`,
-			subtitle: `${first.width} × ${first.height} px · ${(first.fileSizeBytes / 1024).toFixed(1)} KB`,
+			title: `Capa extraÃ­da do vÃ­deo (${timeSeconds}s)`,
+			subtitle: `${first.width} Ã— ${first.height} px Â· ${(first.fileSizeBytes / 1024).toFixed(1)} KB`,
 			elapsedMs: meta.elapsedMs,
 			primary,
 			gallery: [primary],
@@ -960,7 +960,7 @@ export const api = {
 	},
 
 	// =========================================================================
-	// 3. ESTÚDIO IA & THUMBNAIL MERGE (AiImageStudioApi)
+	// 3. ESTÃšDIO IA & THUMBNAIL MERGE (AiImageStudioApi)
 	// =========================================================================
 	async removeBackgroundAi(token: string, file: File): Promise<ProcessedPreviewResult> {
 		const form = new FormData();
@@ -998,8 +998,8 @@ export const api = {
 		};
 
 		return {
-			title: 'Fundo removido com transparência real (Alpha=0)',
-			subtitle: `${meta.outputWidth} × ${meta.outputHeight} px · Motor: ${meta.providerUsed}`,
+			title: 'Fundo removido com transparÃªncia real (Alpha=0)',
+			subtitle: `${meta.outputWidth} Ã— ${meta.outputHeight} px Â· Motor: ${meta.providerUsed}`,
 			elapsedMs: meta.elapsedMs,
 			primary,
 			gallery: [primary],
@@ -1050,8 +1050,8 @@ export const api = {
 		};
 
 		return {
-			title: 'Cenário contextual gerado com IA',
-			subtitle: `${meta.outputWidth} × ${meta.outputHeight} px · Motor: ${meta.providerUsed}`,
+			title: 'CenÃ¡rio contextual gerado com IA',
+			subtitle: `${meta.outputWidth} Ã— ${meta.outputHeight} px Â· Motor: ${meta.providerUsed}`,
 			elapsedMs: meta.elapsedMs,
 			primary,
 			gallery: [primary],
@@ -1248,6 +1248,7 @@ export const api = {
 			height: number;
 			removeBackground?: boolean;
 			imageProvider?: string;
+			qualityTier?: 'draft' | 'pro';
 		}
 	): Promise<{
 		blobUrl: string;
@@ -1268,7 +1269,8 @@ export const api = {
 				width: opts.width,
 				height: opts.height,
 				removeBackground: Boolean(opts.removeBackground),
-				imageProvider: opts.imageProvider ?? 'auto'
+				imageProvider: opts.imageProvider ?? 'auto',
+				qualityTier: opts.qualityTier ?? 'draft'
 			})
 		});
 		const meta = await parseJsonOrThrow<{
@@ -1345,7 +1347,7 @@ export const api = {
 
 		return {
 			title: 'Thumbnail composta gerada',
-			subtitle: `${meta.outputWidth} × ${meta.outputHeight} px · Motor: ${meta.providerUsed}`,
+			subtitle: `${meta.outputWidth} Ã— ${meta.outputHeight} px Â· Motor: ${meta.providerUsed}`,
 			elapsedMs: meta.elapsedMs,
 			primary,
 			gallery: [primary],
@@ -1355,7 +1357,7 @@ export const api = {
 	},
 
 	// =========================================================================
-	// 4. PRESETS & CATÁLOGO (MainApi + Redis Cache + PresetsCatalogApi)
+	// 4. PRESETS & CATÃLOGO (MainApi + Redis Cache + PresetsCatalogApi)
 	// =========================================================================
 	async getPlatformPresetsSummary(token: string) {
 		const res = await fetch(`${API_BASE}/api/v1/platform-presets/summary`, {
@@ -1391,7 +1393,7 @@ export const api = {
 	},
 
 	// =========================================================================
-	// 5. BIBLIOTECA DO USUÁRIO (MainApi — Free 30 dias / Pro Persistente)
+	// 5. BIBLIOTECA DO USUÃRIO (MainApi â€” Free 30 dias / Pro Persistente)
 	// =========================================================================
 	async getMyLibrary(token: string, category?: string) {
 		const qs = category ? `?category=${encodeURIComponent(category)}` : '';
