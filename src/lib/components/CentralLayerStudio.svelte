@@ -1,0 +1,1998 @@
+<script lang="ts">
+	import { api, type ProcessedPreviewResult, type ThumbnailLayerPlan } from '$lib/api';
+	import { UNIVERSAL_IMAGE_ACCEPT, resolveBrowserSafePreview } from '$lib/localThumbnailCache';
+	import { appState } from '$lib/stores.svelte';
+	import ToneAdjustmentsPanel from '$lib/components/ToneAdjustmentsPanel.svelte';
+	import LibraryImagePickerModal from '$lib/components/LibraryImagePickerModal.svelte';
+	import StockGalleryModal from '$lib/components/StockGalleryModal.svelte';
+	import { buildToneCssFilter, createAdjustedImageCanvas } from '$lib/imageAdjustments';
+
+	type ReelsPreset = 'impact' | 'pill' | 'translucent' | 'neon' | 'classic';
+
+	interface StudioImageLayer {
+		id: string;
+		kind: 'image';
+		name: string;
+		promptHint?: string;
+		file: File | null;
+		originalFile: File | null;
+		imgUrl: string | null;
+		originalImgUrl: string | null;
+		bgRemoved: boolean;
+		removingBg: boolean;
+		x: number; // % (0..100)
+		y: number; // % (0..100)
+		scale: number; // % (20..220)
+		rotation: number; // deg
+		opacity: number; // 10..100
+		flipX: boolean;
+		visible: boolean;
+		brightness: number;
+		contrast: number;
+		gamma: number;
+	}
+
+	interface StudioTextLayer {
+		id: string;
+		kind: 'text';
+		name: string;
+		text: string;
+		preset: ReelsPreset;
+		fontFamily: string;
+		fontSize: number;
+		color: string;
+		bgColor: string;
+		strokeColor: string;
+		uppercase: boolean;
+		x: number; // %
+		y: number; // %
+		rotation: number;
+		visible: boolean;
+	}
+
+	type StudioLayer = StudioImageLayer | StudioTextLayer;
+
+	let {
+		token,
+		locale = 'pt-BR',
+		onOpenGimpEditor,
+		onRenderPreview
+	}: {
+		token: string | null;
+		locale?: string;
+		onOpenGimpEditor?: (file: File, onEdited: (edited: File) => void) => void;
+		onRenderPreview?: (result: ProcessedPreviewResult) => void;
+	} = $props();
+
+	// Canvas dimensions & layout mode
+	let canvasW = $state(1280);
+	let canvasH = $state(720);
+	let stageOrientation = $derived<'landscape' | 'portrait' | 'square'>(
+		canvasW > canvasH ? 'landscape' : canvasW < canvasH ? 'portrait' : 'square'
+	);
+
+	// AI Prompt dialog (sem texto prévio de exemplo)
+	let aiPrompt = $state('');
+	let planningAi = $state(false);
+	let lastPlan = $state<ThumbnailLayerPlan | null>(null);
+	let studioError = $state<string | null>(null);
+	let studioInfo = $state<string | null>(null);
+
+	// Background layer (sem texto prévio de exemplo)
+	let bgImageUrl = $state<string | null>(null);
+	let bgGradient = $state('linear-gradient(135deg, #0b0f19 0%, #4f46e5 55%, #06b6d4 100%)');
+	let bgPromptLabel = $state('');
+	let bgSearchPrompt = $state('');
+	let bgBrightness = $state(100);
+	let bgContrast = $state(100);
+	let bgGamma = $state(1);
+	let generatingBg = $state(false);
+	let generatingLayerId = $state<string | null>(null);
+	let autoCutoutAiSubject = $state(true);
+	let stockGalleryTarget = $state<'background' | 'new-image' | string | null>(null);
+	let libraryPickerTarget = $state<'background' | string | null>(null);
+
+	// Editable foreground layers (order: index 0 = bottom, last index = front)
+	let layers = $state<StudioLayer[]>([
+		{
+			id: 'txt_init',
+			kind: 'text',
+			name: 'Texto Principal',
+			text: 'AGORA VAI',
+			preset: 'impact',
+			fontFamily: 'Plus Jakarta Sans',
+			fontSize: 74,
+			color: '#FFFFFF',
+			bgColor: '#4F46E5',
+			strokeColor: '#0B0F19',
+			uppercase: true,
+			x: 50,
+			y: 80,
+			rotation: 0,
+			visible: true
+		}
+	]);
+
+	let selectedId = $state<string>('background');
+	let stageEl: HTMLDivElement | null = $state(null);
+
+	// Interação direta no palco: mover, redimensionar pelos 4 cantos e girar pela alça superior
+	type StageInteractionMode = 'move' | 'resize' | 'rotate' | null;
+	let interactionMode = $state<StageInteractionMode>(null);
+	let activeLayerId = $state<string | null>(null);
+	let dragStartX = 0;
+	let dragStartY = 0;
+	let dragOrigX = 50;
+	let dragOrigY = 50;
+	let dragOrigSize = 68;
+	let dragCenterClientX = 0;
+	let dragCenterClientY = 0;
+	let dragStartDist = 1;
+	let dragStartAngle = 0;
+	let dragOrigRotation = 0;
+
+	let imageCount = $derived(layers.filter((l) => l.kind === 'image').length);
+	let textCount = $derived(layers.filter((l) => l.kind === 'text').length);
+	let selectedLayer = $derived(layers.find((l) => l.id === selectedId) ?? null);
+
+	const REELS_COLORS = ['#FFFFFF', '#0B0F19', '#FACC15', '#FF5A5F', '#4F46E5', '#06B6D4', '#10B981', '#F97316'];
+	const BG_GRADIENTS = [
+		{ name: 'Indigo & Cyan', css: 'linear-gradient(135deg, #0b0f19 0%, #4f46e5 55%, #06b6d4 100%)' },
+		{ name: 'Explosão', css: 'radial-gradient(circle at 50% 52%, #ffb703 0%, #ff4500 42%, #1a0604 100%)' },
+		{ name: 'Neon Studio', css: 'linear-gradient(135deg, #140f2d 0%, #7c3aed 50%, #ff5a5f 100%)' },
+		{ name: 'Esmeralda', css: 'linear-gradient(135deg, #0f172a 0%, #10b981 65%, #34d399 100%)' }
+	];
+
+	function uid(prefix: string) {
+		return `${prefix}_${Math.random().toString(36).slice(2, 8)}`;
+	}
+
+	/**
+	 * Troca o formato do palco (16:9, Reels 9:16, 1:1) de forma fluida e
+	 * reorganiza automaticamente todas as camadas já existentes no contexto
+	 * para manter enquadramento equilibrado sem cortes.
+	 */
+	function switchCanvasRatio(newW: number, newH: number) {
+		if (canvasW === newW && canvasH === newH) return;
+		canvasW = newW;
+		canvasH = newH;
+
+		const mode: 'landscape' | 'portrait' | 'square' =
+			newW > newH ? 'landscape' : newW < newH ? 'portrait' : 'square';
+
+		const imgLayers = layers.filter((l): l is StudioImageLayer => l.kind === 'image');
+		const txtLayers = layers.filter((l): l is StudioTextLayer => l.kind === 'text');
+
+		if (mode === 'portrait') {
+			const slots =
+				imgLayers.length === 1
+					? [{ x: 50, y: 50, s: 72 }]
+					: imgLayers.length === 2
+						? [
+								{ x: 50, y: 34, s: 56 },
+								{ x: 50, y: 63, s: 56 }
+							]
+						: [
+								{ x: 50, y: 27, s: 46 },
+								{ x: 34, y: 55, s: 46 },
+								{ x: 66, y: 55, s: 46 }
+							];
+
+			imgLayers.forEach((l, i) => {
+				const slot = slots[i] ?? { x: 50, y: 50, s: 55 };
+				l.x = slot.x;
+				l.y = slot.y;
+				l.scale = slot.s;
+			});
+
+			txtLayers.forEach((l, i) => {
+				l.x = 50;
+				l.y = i === 0 ? 82 : 14;
+				l.fontSize = Math.min(l.fontSize, i === 0 ? 52 : 38);
+			});
+		} else if (mode === 'square') {
+			const slots =
+				imgLayers.length === 1
+					? [{ x: 50, y: 50, s: 76 }]
+					: imgLayers.length === 2
+						? [
+								{ x: 32, y: 52, s: 58 },
+								{ x: 68, y: 52, s: 58 }
+							]
+						: [
+								{ x: 25, y: 54, s: 48 },
+								{ x: 50, y: 44, s: 50 },
+								{ x: 75, y: 54, s: 48 }
+							];
+
+			imgLayers.forEach((l, i) => {
+				const slot = slots[i] ?? { x: 50, y: 50, s: 60 };
+				l.x = slot.x;
+				l.y = slot.y;
+				l.scale = slot.s;
+			});
+
+			txtLayers.forEach((l, i) => {
+				l.x = 50;
+				l.y = i === 0 ? 83 : 15;
+				l.fontSize = Math.min(Math.max(l.fontSize, 44), i === 0 ? 64 : 44);
+			});
+		} else {
+			const slots =
+				imgLayers.length === 1
+					? [{ x: 50, y: 52, s: 78 }]
+					: imgLayers.length === 2
+						? [
+								{ x: 28, y: 55, s: 68 },
+								{ x: 72, y: 55, s: 68 }
+							]
+						: [
+								{ x: 22, y: 55, s: 58 },
+								{ x: 50, y: 52, s: 60 },
+								{ x: 78, y: 55, s: 58 }
+							];
+
+			imgLayers.forEach((l, i) => {
+				const slot = slots[i] ?? { x: 50, y: 55, s: 68 };
+				l.x = slot.x;
+				l.y = slot.y;
+				l.scale = slot.s;
+			});
+
+			txtLayers.forEach((l, i) => {
+				l.x = 50;
+				l.y = i === 0 ? 80 : 18;
+				l.fontSize = i === 0 ? Math.max(l.fontSize, 66) : Math.min(l.fontSize, 48);
+			});
+		}
+
+		layers = [...layers];
+	}
+
+	async function handleGenerateAiLayers() {
+		studioError = null;
+		studioInfo = null;
+		if (!token) {
+			studioError = 'Faça login para usar o gerador de camadas com IA.';
+			return;
+		}
+		if (!aiPrompt.trim()) {
+			studioError = 'Descreva a thumbnail desejada na caixa de diálogo da IA.';
+			return;
+		}
+
+		planningAi = true;
+		try {
+			const plan = await api.planAiThumbnailLayers(token, aiPrompt, canvasW, canvasH, locale);
+			lastPlan = plan;
+
+			// 1. Camada de Fundo gerada pela IA
+			bgImageUrl = plan.background.blobUrl ?? null;
+			bgPromptLabel = plan.background.prompt;
+			bgSearchPrompt = plan.background.prompt;
+
+			// 2. Fatora em novas camadas editáveis (até 3 imagens + até 2 textos)
+			const nextLayers: StudioLayer[] = [];
+
+			for (const subj of plan.subjects.slice(0, 3)) {
+				nextLayers.push({
+					id: subj.id || uid('img'),
+					kind: 'image',
+					name: subj.label,
+					promptHint: subj.prompt,
+					file: null,
+					originalFile: null,
+					imgUrl: null,
+					originalImgUrl: null,
+					bgRemoved: false,
+					removingBg: false,
+					x: subj.suggestedXPercent,
+					y: subj.suggestedYPercent,
+					scale: subj.suggestedScalePercent,
+					rotation: 0,
+					opacity: 100,
+					flipX: false,
+					visible: true,
+					brightness: 100,
+					contrast: 100,
+					gamma: 1
+				});
+			}
+
+			for (const t of plan.texts.slice(0, 2)) {
+				nextLayers.push({
+					id: t.id || uid('txt'),
+					kind: 'text',
+					name: `Texto: ${t.text.slice(0, 18)}`,
+					text: t.text,
+					preset: t.reelsStylePreset || 'impact',
+					fontFamily: 'Plus Jakarta Sans',
+					fontSize: t.fontSize || 74,
+					color: t.textColorHex || '#FFFFFF',
+					bgColor: t.backgroundColorHex || '#DC2626',
+					strokeColor: t.strokeColorHex || '#0B0F19',
+					uppercase: t.uppercase ?? true,
+					x: t.xPercent ?? 50,
+					y: t.yPercent ?? 80,
+					rotation: 0,
+					visible: true
+				});
+			}
+
+			layers = nextLayers;
+			selectedId = nextLayers[0]?.id ?? 'background';
+			const charge = await appState.registerProjectModification('Thumbnail IA em camadas', 'ai', 'plan');
+			studioInfo = `IA fatorou em ${plan.subjects.length} camada(s) de personagem/imagem + ${plan.texts.length} texto(s) + fundo (${plan.engineUsed}) · ${charge.notice}`;
+		} catch (err) {
+			studioError = err instanceof Error ? err.message : String(err);
+		} finally {
+			planningAi = false;
+		}
+	}
+
+	async function addImageLayer(file?: File, skipAutoCutout = false) {
+		if (imageCount >= 3) {
+			studioError = 'Limite máximo de 3 imagens por projeto atingido.';
+			return;
+		}
+		studioError = null;
+		let url: string | null = null;
+		if (file) {
+			const safe = await resolveBrowserSafePreview(file, { maxDim: 1600, token });
+			url = safe?.url ?? URL.createObjectURL(file);
+		}
+		const idx = imageCount + 1;
+		const xPositions = [30, 70, 50];
+		const newLayer: StudioImageLayer = {
+			id: uid('img'),
+			kind: 'image',
+			name: file ? file.name.replace(/\.[^.]+$/, '').slice(0, 22) : `Imagem ${idx}`,
+			file: file ?? null,
+			originalFile: file ?? null,
+			imgUrl: url,
+			originalImgUrl: url,
+			bgRemoved: skipAutoCutout && autoCutoutAiSubject,
+			removingBg: false,
+			x: xPositions[idx - 1] ?? 50,
+			y: 55,
+			scale: 68,
+			rotation: 0,
+			opacity: 100,
+			flipX: false,
+			visible: true,
+			brightness: 100,
+			contrast: 100,
+			gamma: 1
+		};
+		layers = [...layers, newLayer];
+		selectedId = newLayer.id;
+		if (file && autoCutoutAiSubject && !skipAutoCutout && token) {
+			const added = layers.find((l): l is StudioImageLayer => l.id === newLayer.id && l.kind === 'image');
+			if (added) void toggleRemoveLayerBackground(added);
+		}
+	}
+
+	function addTextLayer() {
+		if (textCount >= 2) {
+			studioError = 'Limite máximo de 2 textos por projeto atingido.';
+			return;
+		}
+		studioError = null;
+		const idx = textCount + 1;
+		const newLayer: StudioTextLayer = {
+			id: uid('txt'),
+			kind: 'text',
+			name: `Texto ${idx}`,
+			text: idx === 1 ? 'AGORA VAI' : 'NOVIDADE',
+			preset: idx === 1 ? 'impact' : 'pill',
+			fontFamily: 'Plus Jakarta Sans',
+			fontSize: idx === 1 ? 74 : 46,
+			color: '#FFFFFF',
+			bgColor: idx === 1 ? '#DC2626' : '#4F46E5',
+			strokeColor: '#0B0F19',
+			uppercase: true,
+			x: 50,
+			y: idx === 1 ? 80 : 18,
+			rotation: 0,
+			visible: true
+		};
+		layers = [...layers, newLayer];
+		selectedId = newLayer.id;
+	}
+
+	async function onReplaceLayerFile(layer: StudioImageLayer, file: File | null, skipAutoCutout = false) {
+		if (!file) return;
+		const safe = await resolveBrowserSafePreview(file, { maxDim: 1600, token });
+		const url = safe?.url ?? URL.createObjectURL(file);
+		layer.file = file;
+		layer.originalFile = file;
+		layer.imgUrl = url;
+		layer.originalImgUrl = url;
+		layer.bgRemoved = skipAutoCutout && autoCutoutAiSubject;
+		if (layer.name.startsWith('Imagem') || layer.promptHint) {
+			layer.name = file.name.replace(/\.[^.]+$/, '').slice(0, 22);
+		}
+		if (autoCutoutAiSubject && !skipAutoCutout && token) {
+			await toggleRemoveLayerBackground(layer);
+		}
+	}
+
+	async function onUploadBackgroundFile(file: File | null) {
+		if (!file) return;
+		const safe = await resolveBrowserSafePreview(file, { maxDim: 1920, token });
+		bgImageUrl = safe?.url ?? URL.createObjectURL(file);
+		bgPromptLabel = file.name;
+	}
+
+	function openTopGallery() {
+		if (selectedLayer?.kind === 'image') {
+			stockGalleryTarget = selectedLayer.id;
+		} else if (selectedId === 'background') {
+			stockGalleryTarget = 'background';
+		} else if (imageCount < 3) {
+			stockGalleryTarget = 'new-image';
+		} else {
+			stockGalleryTarget = 'background';
+		}
+	}
+
+	async function handleStockGallerySelected(file: File, meta: { backgroundRemoved: boolean }) {
+		const target = stockGalleryTarget;
+		if (target === 'background') {
+			await onUploadBackgroundFile(file);
+		} else if (target === 'new-image') {
+			await addImageLayer(file, meta.backgroundRemoved);
+		} else if (target) {
+			const layer = layers.find((l): l is StudioImageLayer => l.id === target && l.kind === 'image');
+			if (layer) await onReplaceLayerFile(layer, file, meta.backgroundRemoved);
+		}
+	}
+
+	async function generateBackgroundWithAi(customPrompt?: string) {
+		studioError = null;
+		studioInfo = null;
+		const query = (customPrompt ?? bgSearchPrompt).trim();
+		if (!query) {
+			studioError = 'Digite a cena desejada para o fundo.';
+			return;
+		}
+		if (!token) {
+			studioError = 'Faça login para gerar cenas com IA.';
+			return;
+		}
+		bgSearchPrompt = query;
+		generatingBg = true;
+		try {
+			const res = await api.generateAiLayerImage(token, {
+				prompt: query,
+				layerType: 'background',
+				width: canvasW,
+				height: canvasH,
+				removeBackground: false
+			});
+			bgImageUrl = res.blobUrl;
+			bgPromptLabel = query;
+			const charge = await appState.registerProjectModification('Cena de fundo IA', 'ai', 'background');
+			studioInfo = `Cena de fundo gerada (${res.providerUsed}) · ${charge.notice}`;
+			if (res.storageKey) {
+				void api.saveLibraryItem(token, {
+					category: 'thumbnails',
+					folderName: 'Thumbnails',
+					subFolder: 'Cenas IA',
+					title: query.slice(0, 60),
+					operationType: 'ai-background',
+					changeDetails: `Fundo gerado com IA (${res.providerUsed}) · ${res.width}×${res.height} px`,
+					sourceService: 'ai',
+					thumbnailStorageKey: res.storageKey,
+					assetStorageKey: res.storageKey,
+					assetFileName: res.fileName,
+					assetContentType: res.contentType,
+					width: res.width,
+					height: res.height
+				}).catch(() => {});
+			}
+		} catch (err) {
+			studioError = err instanceof Error ? err.message : String(err);
+		} finally {
+			generatingBg = false;
+		}
+	}
+
+	async function generateSubjectLayerWithAi(layer: StudioImageLayer) {
+		studioError = null;
+		studioInfo = null;
+		const query = (layer.promptHint || layer.name || '').trim();
+		if (!query) {
+			studioError = 'Descreva o personagem ou objeto que deseja gerar/pesquisar para esta camada.';
+			return;
+		}
+		if (!token) {
+			studioError = 'Faça login para gerar imagens com IA.';
+			return;
+		}
+		generatingLayerId = layer.id;
+		try {
+			const res = await api.generateAiLayerImage(token, {
+				prompt: query,
+				layerType: 'subject',
+				width: 768,
+				height: 768,
+				removeBackground: autoCutoutAiSubject
+			});
+			const generatedFile = new File([res.blob], res.fileName, { type: res.contentType });
+			layer.file = generatedFile;
+			layer.originalFile = generatedFile;
+			layer.imgUrl = res.blobUrl;
+			layer.originalImgUrl = res.blobUrl;
+			layer.bgRemoved = res.backgroundRemoved;
+			const charge = await appState.registerProjectModification(`Camada IA: ${layer.name}`, 'ai', layer.id);
+			studioInfo = `Imagem gerada para "${layer.name}" (${res.providerUsed}) · ${charge.notice}`;
+			if (res.storageKey) {
+				void api.saveLibraryItem(token, {
+					category: 'thumbnails',
+					folderName: 'Thumbnails',
+					subFolder: 'Personagens IA',
+					title: layer.name,
+					operationType: 'ai-subject',
+					changeDetails: `Camada IA (${res.providerUsed})${res.backgroundRemoved ? ' · Fundo removido' : ''}`,
+					sourceService: 'ai',
+					thumbnailStorageKey: res.storageKey,
+					assetStorageKey: res.storageKey,
+					assetFileName: res.fileName,
+					assetContentType: res.contentType,
+					width: res.width,
+					height: res.height
+				}).catch(() => {});
+			}
+		} catch (err) {
+			studioError = err instanceof Error ? err.message : String(err);
+		} finally {
+			generatingLayerId = null;
+		}
+	}
+
+	async function toggleRemoveLayerBackground(layer: StudioImageLayer) {
+		studioError = null;
+		if (!layer.originalFile) {
+			studioError = 'Envie uma imagem para esta camada antes de remover o fundo.';
+			return;
+		}
+		if (layer.bgRemoved && layer.originalImgUrl) {
+			layer.file = layer.originalFile;
+			layer.imgUrl = layer.originalImgUrl;
+			layer.bgRemoved = false;
+			studioInfo = `Fundo original restaurado em "${layer.name}".`;
+			return;
+		}
+		if (!token) {
+			studioError = 'Faça login para remover o fundo com IA.';
+			return;
+		}
+
+		layer.removingBg = true;
+		try {
+			const res = await api.removeBackgroundAi(token, layer.originalFile);
+			if (res.primary) {
+				const transparentFile = new File([res.primary.blob], res.primary.fileName, {
+					type: res.primary.contentType || 'image/png'
+				});
+				layer.file = transparentFile;
+				layer.imgUrl = res.primary.blobUrl;
+				layer.bgRemoved = true;
+				const charge = await appState.registerProjectModification(`Remoção de fundo: ${layer.name}`, 'ai', layer.id);
+				studioInfo = `Fundo removido com transparência real em "${layer.name}" · ${charge.notice}`;
+			}
+		} catch (err) {
+			studioError = err instanceof Error ? err.message : String(err);
+		} finally {
+			layer.removingBg = false;
+		}
+	}
+
+	function moveLayerOrder(id: string, delta: number) {
+		const idx = layers.findIndex((l) => l.id === id);
+		const target = idx + delta;
+		if (idx < 0 || target < 0 || target >= layers.length) return;
+		const copy = [...layers];
+		const [item] = copy.splice(idx, 1);
+		copy.splice(target, 0, item);
+		layers = copy;
+	}
+
+	function deleteLayer(id: string) {
+		layers = layers.filter((l) => l.id !== id);
+		if (selectedId === id) selectedId = layers[layers.length - 1]?.id ?? 'background';
+	}
+
+	function startDragLayer(layer: StudioLayer, e: PointerEvent) {
+		e.stopPropagation();
+		selectedId = layer.id;
+		interactionMode = 'move';
+		activeLayerId = layer.id;
+		dragStartX = e.clientX;
+		dragStartY = e.clientY;
+		dragOrigX = layer.x;
+		dragOrigY = layer.y;
+		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+	}
+
+	function startResizeLayer(layer: StudioLayer, e: PointerEvent) {
+		e.stopPropagation();
+		e.preventDefault();
+		if (!stageEl) return;
+		selectedId = layer.id;
+		interactionMode = 'resize';
+		activeLayerId = layer.id;
+		const rect = stageEl.getBoundingClientRect();
+		dragCenterClientX = rect.left + (layer.x / 100) * rect.width;
+		dragCenterClientY = rect.top + (layer.y / 100) * rect.height;
+		dragStartDist = Math.max(16, Math.hypot(e.clientX - dragCenterClientX, e.clientY - dragCenterClientY));
+		dragOrigSize = layer.kind === 'image' ? layer.scale : layer.fontSize;
+		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+	}
+
+	function startRotateLayer(layer: StudioLayer, e: PointerEvent) {
+		e.stopPropagation();
+		e.preventDefault();
+		if (!stageEl) return;
+		selectedId = layer.id;
+		interactionMode = 'rotate';
+		activeLayerId = layer.id;
+		const rect = stageEl.getBoundingClientRect();
+		dragCenterClientX = rect.left + (layer.x / 100) * rect.width;
+		dragCenterClientY = rect.top + (layer.y / 100) * rect.height;
+		dragStartAngle = Math.atan2(e.clientY - dragCenterClientY, e.clientX - dragCenterClientX);
+		dragOrigRotation = layer.rotation;
+		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+	}
+
+	function onPointerMoveStage(e: PointerEvent) {
+		if (!interactionMode || !activeLayerId || !stageEl) return;
+		const layer = layers.find((l) => l.id === activeLayerId);
+		if (!layer) return;
+
+		if (interactionMode === 'move') {
+			const rect = stageEl.getBoundingClientRect();
+			const dxPct = ((e.clientX - dragStartX) / rect.width) * 100;
+			const dyPct = ((e.clientY - dragStartY) / rect.height) * 100;
+			layer.x = Math.round(Math.max(0, Math.min(100, dragOrigX + dxPct)));
+			layer.y = Math.round(Math.max(0, Math.min(100, dragOrigY + dyPct)));
+		} else if (interactionMode === 'resize') {
+			const currDist = Math.max(12, Math.hypot(e.clientX - dragCenterClientX, e.clientY - dragCenterClientY));
+			const factor = currDist / dragStartDist;
+			if (layer.kind === 'image') {
+				layer.scale = Math.round(Math.max(20, Math.min(220, dragOrigSize * factor)));
+			} else {
+				layer.fontSize = Math.round(Math.max(18, Math.min(150, dragOrigSize * factor)));
+			}
+		} else if (interactionMode === 'rotate') {
+			const currAngle = Math.atan2(e.clientY - dragCenterClientY, e.clientX - dragCenterClientX);
+			const deltaDeg = ((currAngle - dragStartAngle) * 180) / Math.PI;
+			layer.rotation = Math.round(dragOrigRotation + deltaDeg);
+		}
+	}
+
+	function endDragLayer() {
+		interactionMode = null;
+		activeLayerId = null;
+	}
+
+	async function loadImgElement(src: string): Promise<HTMLImageElement> {
+		return new Promise((resolve, reject) => {
+			const im = new Image();
+			im.crossOrigin = 'anonymous';
+			im.onload = () => resolve(im);
+			im.onerror = reject;
+			im.src = src;
+		});
+	}
+
+	async function renderFinalComposition() {
+		studioError = null;
+		const canvas = document.createElement('canvas');
+		canvas.width = canvasW;
+		canvas.height = canvasH;
+		const ctx = canvas.getContext('2d');
+		if (!ctx) return;
+
+		// 1. Desenha camada de fundo
+		if (bgImageUrl) {
+			try {
+				const bgImg = await loadImgElement(bgImageUrl);
+				const adjBg = createAdjustedImageCanvas(bgImg, {
+					brightness: bgBrightness,
+					contrast: bgContrast,
+					gamma: bgGamma
+				});
+				ctx.drawImage(adjBg, 0, 0, canvasW, canvasH);
+			} catch {
+				ctx.fillStyle = '#0B0F19';
+				ctx.fillRect(0, 0, canvasW, canvasH);
+			}
+		} else {
+			const grad = ctx.createLinearGradient(0, 0, canvasW, canvasH);
+			grad.addColorStop(0, '#0B0F19');
+			grad.addColorStop(0.55, '#4F46E5');
+			grad.addColorStop(1, '#06B6D4');
+			ctx.fillStyle = grad;
+			ctx.fillRect(0, 0, canvasW, canvasH);
+		}
+
+		// 2. Desenha camadas na ordem Z exata (0 = trás -> N = frente)
+		for (const layer of layers) {
+			if (!layer.visible) continue;
+			ctx.save();
+			const cx = (layer.x / 100) * canvasW;
+			const cy = (layer.y / 100) * canvasH;
+			ctx.translate(cx, cy);
+			ctx.rotate((layer.rotation * Math.PI) / 180);
+
+			if (layer.kind === 'image' && layer.imgUrl) {
+				try {
+					const im = await loadImgElement(layer.imgUrl);
+					const adjIm = createAdjustedImageCanvas(im, {
+						brightness: layer.brightness,
+						contrast: layer.contrast,
+						gamma: layer.gamma
+					});
+					const baseMax = Math.min(canvasW, canvasH) * 0.72;
+					const ratio = Math.min(baseMax / im.naturalWidth, baseMax / im.naturalHeight);
+					const drawW = im.naturalWidth * ratio * (layer.scale / 100);
+					const drawH = im.naturalHeight * ratio * (layer.scale / 100);
+					ctx.globalAlpha = layer.opacity / 100;
+					if (layer.flipX) ctx.scale(-1, 1);
+					ctx.drawImage(adjIm, -drawW / 2, -drawH / 2, drawW, drawH);
+				} catch {
+					// ignora imagem inválida
+				}
+			} else if (layer.kind === 'text' && layer.text.trim()) {
+				const content = layer.uppercase ? layer.text.toUpperCase() : layer.text;
+				const fSize = Math.round((layer.fontSize / 720) * canvasH);
+				ctx.font = `800 ${fSize}px "${layer.fontFamily}", sans-serif`;
+				ctx.textAlign = 'center';
+				ctx.textBaseline = 'middle';
+
+				const metrics = ctx.measureText(content);
+				const padX = fSize * 0.42;
+				const padY = fSize * 0.24;
+				const boxW = metrics.width + padX * 2;
+				const boxH = fSize + padY * 2;
+
+				if (layer.preset === 'pill' || layer.preset === 'translucent') {
+					ctx.save();
+					ctx.fillStyle = layer.bgColor;
+					ctx.globalAlpha = layer.preset === 'translucent' ? 0.65 : 1;
+					ctx.beginPath();
+					ctx.roundRect(-boxW / 2, -boxH / 2, boxW, boxH, fSize * 0.25);
+					ctx.fill();
+					ctx.restore();
+				}
+
+				if (layer.preset === 'neon') {
+					ctx.shadowColor = layer.bgColor;
+					ctx.shadowBlur = fSize * 0.45;
+				} else {
+					ctx.shadowColor = 'rgba(0,0,0,0.65)';
+					ctx.shadowBlur = fSize * 0.22;
+					ctx.shadowOffsetY = fSize * 0.08;
+				}
+
+				if (layer.preset === 'impact' || layer.preset === 'classic') {
+					ctx.lineWidth = Math.max(4, fSize * 0.12);
+					ctx.strokeStyle = layer.strokeColor;
+					ctx.lineJoin = 'round';
+					ctx.strokeText(content, 0, 0);
+				}
+
+				ctx.fillStyle = layer.color;
+				ctx.fillText(content, 0, 0);
+			}
+
+			ctx.restore();
+		}
+
+		const blob: Blob | null = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png', 0.96));
+		if (!blob) return;
+
+		const blobUrl = URL.createObjectURL(blob);
+		const fileName = `myimgtools_thumbnail_${canvasW}x${canvasH}.png`;
+		const item = {
+			fileName,
+			contentType: 'image/png',
+			blobUrl,
+			blob,
+			width: canvasW,
+			height: canvasH,
+			sizeBytes: blob.size,
+			format: 'PNG'
+		};
+
+		onRenderPreview?.({
+			title: 'Thumbnail em Camadas Renderizada',
+			subtitle: `${canvasW} × ${canvasH} px · ${layers.length + 1} camadas · ${(blob.size / 1024).toFixed(1)} KB`,
+			primary: item,
+			gallery: [item],
+			zipDownload: null,
+			rawMeta: {
+				canvas: { width: canvasW, height: canvasH },
+				aiPlan: lastPlan,
+				layers: layers.map((l, idx) => ({ zIndex: idx + 1, kind: l.kind, name: l.name, visible: l.visible }))
+			}
+		});
+	}
+</script>
+
+<svelte:window onpointerup={endDragLayer} />
+
+<div class="central-studio">
+	<!-- BARRA SUPERIOR DA GALERIA DE IMAGENS (OCULTA AUTOMATICAMENTE SE API EXTERNA ESTIVER OFFLINE) -->
+	{#if appState.galleryAvailable}
+		<div class="stock-top-bar card">
+			<span class="stock-top-label">🖼️ {appState.t.galleryModalTitle}</span>
+			<button type="button" class="btn btn-accent" onclick={openTopGallery}>
+				{appState.t.galleryButton}
+			</button>
+		</div>
+	{/if}
+
+	<!-- 1. CAIXA DE DIÁLOGO COM A IA (FATORA EM FUNDO + PERSONAGENS + TEXTO) -->
+	<section class="ai-prompt-bar card">
+		<div class="row-between" style="margin-bottom: 0.6rem;">
+			<div>
+				<h3>✨ Criar Thumbnail em Camadas com IA</h3>
+				<p class="muted" style="font-size: 0.82rem;">
+					Peça o cenário, personagens e texto — a IA fatora tudo em <strong>camadas independentes</strong> para você editar livremente.
+				</p>
+			</div>
+			<div class="ratio-group">
+				<button
+					type="button"
+					class="cat-pill"
+					class:active={canvasW === 1280 && canvasH === 720}
+					onclick={() => switchCanvasRatio(1280, 720)}
+				>
+					YouTube 16:9
+				</button>
+				<button
+					type="button"
+					class="cat-pill"
+					class:active={canvasW === 1080 && canvasH === 1920}
+					onclick={() => switchCanvasRatio(1080, 1920)}
+				>
+					Reels 9:16
+				</button>
+				<button
+					type="button"
+					class="cat-pill"
+					class:active={canvasW === 1080 && canvasH === 1080}
+					onclick={() => switchCanvasRatio(1080, 1080)}
+				>
+					1:1
+				</button>
+			</div>
+		</div>
+
+		<div class="prompt-input-row">
+			<input
+				type="text"
+				placeholder="Descreva a thumbnail desejada (cenário, personagens e texto)..."
+				bind:value={aiPrompt}
+			/>
+			<button type="button" class="btn btn-primary" disabled={planningAi} onclick={handleGenerateAiLayers}>
+				{planningAi ? 'Fatorando camadas...' : '✨ Gerar Camadas com IA'}
+			</button>
+		</div>
+	</section>
+
+	{#if studioError}
+		<div class="banner-err">⚠️ {studioError}</div>
+	{/if}
+	{#if studioInfo}
+		<div class="banner-ok">✅ {studioInfo}</div>
+	{/if}
+
+	<!-- 2. WORKSPACE PRINCIPAL: MENU LATERAL DE CAMADAS/FERRAMENTAS + PALCO INTERATIVO -->
+	<div class="studio-grid">
+		<!-- PEQUENO MENU LATERAL CONTEXTUAL (CAMADAS + FERRAMENTAS DA CAMADA SELECIONADA) -->
+		<aside class="studio-sidebar card">
+			<!-- Botões rápidos de criação (até 3 imagens + até 2 textos) -->
+			<div class="quick-add-row">
+				<label class="btn btn-accent add-btn" class:disabled={imageCount >= 3}>
+					🖼️ + Imagem ({imageCount}/3)
+					<input
+						type="file"
+						accept={UNIVERSAL_IMAGE_ACCEPT}
+						class="hidden-file"
+						disabled={imageCount >= 3}
+						onchange={(e) => {
+							const f = (e.currentTarget as HTMLInputElement).files?.[0];
+							if (f) addImageLayer(f);
+							(e.currentTarget as HTMLInputElement).value = '';
+						}}
+					/>
+				</label>
+				<button type="button" class="btn btn-accent add-btn" disabled={textCount >= 2} onclick={addTextLayer}>
+					🔤 + Texto ({textCount}/2)
+				</button>
+			</div>
+
+			<!-- LISTA DE CAMADAS COM ORDENAÇÃO Z (↑ / ↓) -->
+			<div class="sidebar-block">
+				<div class="block-title">📚 Camadas (Frente → Fundo)</div>
+				<div class="layers-list">
+					{#each [...layers].reverse() as layer, revIdx}
+						{@const realIdx = layers.length - 1 - revIdx}
+						<div class="layer-row" class:selected={selectedId === layer.id}>
+							<button type="button" class="layer-select-btn" onclick={() => (selectedId = layer.id)}>
+								<span class="layer-ico">{layer.kind === 'image' ? '🖼️' : '🔤'}</span>
+								<span class="layer-name">{layer.name}</span>
+							</button>
+							<div class="layer-mini-actions">
+								<button
+									type="button"
+									title="Mover para frente"
+									disabled={realIdx === layers.length - 1}
+									onclick={() => moveLayerOrder(layer.id, 1)}
+								>
+									↑
+								</button>
+								<button
+									type="button"
+									title="Mover para trás"
+									disabled={realIdx === 0}
+									onclick={() => moveLayerOrder(layer.id, -1)}
+								>
+									↓
+								</button>
+								<button type="button" title="Visibilidade" onclick={() => (layer.visible = !layer.visible)}>
+									{layer.visible ? '👁️' : '🚫'}
+								</button>
+								<button type="button" title="Remover camada" onclick={() => deleteLayer(layer.id)}>✕</button>
+							</div>
+						</div>
+					{/each}
+
+					<!-- Camada de Fundo fixa na base -->
+					<div class="layer-row" class:selected={selectedId === 'background'}>
+						<button type="button" class="layer-select-btn" onclick={() => (selectedId = 'background')}>
+							<span class="layer-ico">🌄</span>
+							<span class="layer-name">Fundo (Base)</span>
+						</button>
+					</div>
+				</div>
+			</div>
+
+			<!-- INSPETOR CONTEXTUAL DA CAMADA CLICADA -->
+			<div class="sidebar-block inspector">
+				{#if selectedLayer?.kind === 'image'}
+					<div class="block-title">🖼️ Editar Imagem — {selectedLayer.name}</div>
+
+					<!-- Pesquisa / Geração direta com IA para esta camada de imagem -->
+					<div class="ai-layer-box">
+						<div class="field" style="margin-bottom: 0.4rem;">
+							<label>🔍 Pesquisar / Gerar Imagem com IA</label>
+							<input
+								type="text"
+								placeholder="Ex: Messi segurando uma pizza"
+								value={selectedLayer.promptHint ?? selectedLayer.name}
+								oninput={(e) => (selectedLayer.promptHint = (e.currentTarget as HTMLInputElement).value)}
+							/>
+						</div>
+						<label class="check-row" style="margin-bottom: 0.45rem;">
+							<input type="checkbox" bind:checked={autoCutoutAiSubject} style="width:auto;" />
+							<span>{appState.t.autoRemoveBgAllSources}</span>
+						</label>
+						<button
+							type="button"
+							class="btn btn-primary full"
+							disabled={generatingLayerId === selectedLayer.id}
+							onclick={() => generateSubjectLayerWithAi(selectedLayer)}
+						>
+							{generatingLayerId === selectedLayer.id ? 'Gerando imagem IA...' : '✨ Gerar / Pesquisar com IA'}
+						</button>
+					</div>
+
+					<div class="row-gap" style="margin-bottom: 0.5rem;">
+						<label class="btn full" style="text-align: center; cursor: pointer;">
+							{appState.t.localShortBtn}
+							<input
+								type="file"
+								accept={UNIVERSAL_IMAGE_ACCEPT}
+								class="hidden-file"
+								onchange={(e) => {
+									void onReplaceLayerFile(selectedLayer, (e.currentTarget as HTMLInputElement).files?.[0] ?? null);
+									(e.currentTarget as HTMLInputElement).value = '';
+								}}
+							/>
+						</label>
+						<button type="button" class="btn btn-accent full" onclick={() => (libraryPickerTarget = selectedLayer.id)}>
+							{appState.t.libraryShortBtn}
+						</button>
+						{#if appState.galleryAvailable}
+							<button type="button" class="btn full" onclick={() => (stockGalleryTarget = selectedLayer.id)}>
+								{appState.t.galleryButton}
+							</button>
+						{/if}
+					</div>
+
+					<div class="row-gap" style="margin-bottom: 0.65rem;">
+						<button
+							type="button"
+							class="btn btn-primary full"
+							disabled={!selectedLayer.originalFile || selectedLayer.removingBg}
+							onclick={() => toggleRemoveLayerBackground(selectedLayer)}
+						>
+							{#if selectedLayer.removingBg}
+								Removendo fundo...
+							{:else if selectedLayer.bgRemoved}
+								↩️ Restaurar Fundo Original
+							{:else}
+								🪄 Remover Fundo com IA
+							{/if}
+						</button>
+
+						{#if selectedLayer.file && onOpenGimpEditor}
+							<button
+								type="button"
+								class="btn full"
+								onclick={() =>
+									onOpenGimpEditor(selectedLayer.file!, (edited) => {
+										selectedLayer.file = edited;
+										selectedLayer.imgUrl = URL.createObjectURL(edited);
+									})}
+							>
+								✂️ Recortar no Editor
+							</button>
+						{/if}
+					</div>
+
+					<div class="align-row">
+						<button type="button" class="mini-pill" onclick={() => (selectedLayer.x = 24)}>⬅️ Esq</button>
+						<button type="button" class="mini-pill" onclick={() => (selectedLayer.x = 50)}>↔️ Centro</button>
+						<button type="button" class="mini-pill" onclick={() => (selectedLayer.x = 76)}>➡️ Dir</button>
+						<button type="button" class="mini-pill" onclick={() => (selectedLayer.flipX = !selectedLayer.flipX)}>
+							⇄ Espelhar
+						</button>
+					</div>
+
+					<div class="slider-field">
+						<label>Tamanho: <strong>{selectedLayer.scale}%</strong></label>
+						<input type="range" min="20" max="200" bind:value={selectedLayer.scale} />
+					</div>
+					<div class="slider-field">
+						<label>Rotação: <strong>{selectedLayer.rotation}°</strong></label>
+						<input type="range" min="-45" max="45" bind:value={selectedLayer.rotation} />
+					</div>
+					<div class="slider-field">
+						<label>Opacidade: <strong>{selectedLayer.opacity}%</strong></label>
+						<input type="range" min="15" max="100" bind:value={selectedLayer.opacity} />
+					</div>
+
+					<div style="margin-top: 0.55rem;">
+						<ToneAdjustmentsPanel
+							bind:brightness={selectedLayer.brightness}
+							bind:contrast={selectedLayer.contrast}
+							bind:gamma={selectedLayer.gamma}
+							compact
+						/>
+					</div>
+				{:else if selectedLayer?.kind === 'text'}
+					<div class="block-title">🔤 Texto Estilo Instagram Reels</div>
+
+					<div class="field">
+						<label>Conteúdo do Texto</label>
+						<input type="text" bind:value={selectedLayer.text} />
+					</div>
+
+					<!-- Presets estilo Instagram Reels -->
+					<div class="reels-presets">
+						{#each [
+							{ id: 'impact', label: 'Impacto' },
+							{ id: 'pill', label: 'Tarja' },
+							{ id: 'translucent', label: 'Translúcido' },
+							{ id: 'neon', label: 'Neon' },
+							{ id: 'classic', label: 'Clássico' }
+						] as p}
+							<button
+								type="button"
+								class="mini-pill"
+								class:active={selectedLayer.preset === p.id}
+								onclick={() => (selectedLayer.preset = p.id as ReelsPreset)}
+							>
+								{p.label}
+							</button>
+						{/each}
+					</div>
+
+					<div class="field" style="margin-top: 0.5rem;">
+						<label>Fonte</label>
+						<select bind:value={selectedLayer.fontFamily}>
+							<option value="Plus Jakarta Sans">Plus Jakarta Sans (Moderno)</option>
+							<option value="Impact">Impact (YouTube / Reels)</option>
+							<option value="Inter">Inter (Limpo)</option>
+							<option value="Georgia">Georgia (Editorial)</option>
+							<option value="JetBrains Mono">JetBrains Mono (Tech)</option>
+						</select>
+					</div>
+
+					<div class="slider-field">
+						<label>Tamanho: <strong>{selectedLayer.fontSize}px</strong></label>
+						<input type="range" min="24" max="130" bind:value={selectedLayer.fontSize} />
+					</div>
+
+					<div class="slider-field">
+						<label>Inclinação: <strong>{selectedLayer.rotation}°</strong></label>
+						<input type="range" min="-25" max="25" bind:value={selectedLayer.rotation} />
+					</div>
+
+					<div class="color-swatches">
+						<span class="muted" style="font-size: 0.74rem;">Cor do texto:</span>
+						<div class="swatch-row">
+							{#each REELS_COLORS as c}
+								<button
+									type="button"
+									class="swatch"
+									class:active={selectedLayer.color === c}
+									style="background:{c};"
+									onclick={() => (selectedLayer.color = c)}
+								></button>
+							{/each}
+						</div>
+					</div>
+
+					<div class="color-swatches" style="margin-top: 0.45rem;">
+						<span class="muted" style="font-size: 0.74rem;">Cor da tarja / brilho:</span>
+						<div class="swatch-row">
+							{#each REELS_COLORS as c}
+								<button
+									type="button"
+									class="swatch"
+									class:active={selectedLayer.bgColor === c}
+									style="background:{c};"
+									onclick={() => (selectedLayer.bgColor = c)}
+								></button>
+							{/each}
+						</div>
+					</div>
+
+					<label class="check-row" style="margin-top: 0.55rem;">
+						<input type="checkbox" bind:checked={selectedLayer.uppercase} style="width:auto;" />
+						<span>MAIÚSCULAS</span>
+					</label>
+				{:else}
+					<div class="block-title">🌄 Camada de Fundo (Cena IA)</div>
+
+					<!-- Pesquisa / Geração direta de cena realista com IA -->
+					<div class="ai-layer-box">
+						<div class="field" style="margin-bottom: 0.45rem;">
+							<label>🔍 Pesquisar / Gerar Cena com IA</label>
+							<textarea
+								rows="2"
+								placeholder="Ex: Explosão cinematográfica em estádio à noite com fumaça e faíscas"
+								bind:value={bgSearchPrompt}
+							></textarea>
+						</div>
+						<button
+							type="button"
+							class="btn btn-primary full"
+							disabled={generatingBg}
+							onclick={() => generateBackgroundWithAi()}
+						>
+							{generatingBg ? 'Gerando cena IA...' : '✨ Gerar Cena de Fundo com IA'}
+						</button>
+
+						<div class="reels-presets" style="margin-top: 0.5rem; margin-bottom: 0;">
+							{#each [
+								{ l: '💥 Explosão', p: 'Explosão cinematográfica ardente com faíscas e fumaça dramática' },
+								{ l: '🏟️ Estádio', p: 'Estádio de futebol lotado à noite com refletores brilhantes' },
+								{ l: '🌃 Cyberpunk', p: 'Cidade cyberpunk futurista à noite com luzes neon índigo e ciano' },
+								{ l: '🍕 Pizzaria', p: 'Cozinha de pizzaria artesanal italiana com forno a lenha aceso' }
+							] as scene}
+								<button
+									type="button"
+									class="mini-pill"
+									disabled={generatingBg}
+									onclick={() => generateBackgroundWithAi(scene.p)}
+								>
+									{scene.l}
+								</button>
+							{/each}
+						</div>
+					</div>
+
+					<label class="btn full" style="margin-bottom: 0.65rem;">
+						📤 Enviar Foto de Fundo do Computador
+						<input
+							type="file"
+							accept={UNIVERSAL_IMAGE_ACCEPT}
+							class="hidden-file"
+							onchange={(e) => onUploadBackgroundFile((e.currentTarget as HTMLInputElement).files?.[0] ?? null)}
+						/>
+					</label>
+
+					<div class="row-gap" style="margin-bottom: 0.55rem;">
+						<button type="button" class="btn btn-accent full" onclick={() => (libraryPickerTarget = 'background')}>
+							{appState.t.libraryShortBtn}
+						</button>
+						{#if appState.galleryAvailable}
+							<button type="button" class="btn full" onclick={() => (stockGalleryTarget = 'background')}>
+								{appState.t.galleryButton}
+							</button>
+						{/if}
+					</div>
+
+					{#if bgImageUrl}
+						<div style="margin: 0.55rem 0;">
+							<ToneAdjustmentsPanel
+								bind:brightness={bgBrightness}
+								bind:contrast={bgContrast}
+								bind:gamma={bgGamma}
+								title="Luz & Cor do Fundo"
+								compact
+							/>
+						</div>
+					{/if}
+
+					<details class="muted" style="font-size: 0.78rem;">
+						<summary style="cursor: pointer; margin-bottom: 0.45rem;">Gradientes rápidos (opcional)</summary>
+						<div class="grad-grid">
+							{#each BG_GRADIENTS as g}
+								<button
+									type="button"
+									class="grad-btn"
+									style="background:{g.css};"
+									onclick={() => {
+										bgImageUrl = null;
+										bgGradient = g.css;
+										bgPromptLabel = g.name;
+									}}
+								>
+									{g.name}
+								</button>
+							{/each}
+						</div>
+					</details>
+				{/if}
+			</div>
+		</aside>
+
+		<!-- PALCO INTERATIVO (CANVAS WYSIWYG ARRASTÁVEL) -->
+		<section class="studio-stage-wrap card">
+			<div class="row-between" style="margin-bottom: 0.75rem;">
+				<span class="badge mono">{canvasW} × {canvasH} px · Clique e arraste qualquer camada</span>
+				<button type="button" class="btn btn-primary" onclick={renderFinalComposition}>
+					🖼️ Gerar Pré-visualização Final
+				</button>
+			</div>
+
+			<div class="stage-viewport">
+				<div
+					bind:this={stageEl}
+					class="layer-stage ratio-{stageOrientation}"
+					style="aspect-ratio: {canvasW} / {canvasH}; background: {bgImageUrl ? '#0b0f19' : bgGradient};"
+					role="application"
+					aria-label="Palco de Camadas"
+					onpointermove={onPointerMoveStage}
+					oncontextmenu={(e) => e.preventDefault()}
+					ondragstart={(e) => e.preventDefault()}
+					onclick={() => (selectedId = 'background')}
+				>
+				<!-- Filtros SVG de Gama em tempo real para o fundo e cada camada de imagem -->
+				<svg style="position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;" aria-hidden="true">
+					<defs>
+						<filter id="thumb-bg-gamma" color-interpolation-filters="sRGB">
+							<feComponentTransfer>
+								<feFuncR type="gamma" amplitude="1" exponent={1 / Math.max(0.2, bgGamma)} offset="0" />
+								<feFuncG type="gamma" amplitude="1" exponent={1 / Math.max(0.2, bgGamma)} offset="0" />
+								<feFuncB type="gamma" amplitude="1" exponent={1 / Math.max(0.2, bgGamma)} offset="0" />
+							</feComponentTransfer>
+						</filter>
+						{#each layers as l (l.id)}
+							{#if l.kind === 'image'}
+								<filter id="thumb-gamma-{l.id}" color-interpolation-filters="sRGB">
+									<feComponentTransfer>
+										<feFuncR type="gamma" amplitude="1" exponent={1 / Math.max(0.2, l.gamma)} offset="0" />
+										<feFuncG type="gamma" amplitude="1" exponent={1 / Math.max(0.2, l.gamma)} offset="0" />
+										<feFuncB type="gamma" amplitude="1" exponent={1 / Math.max(0.2, l.gamma)} offset="0" />
+									</feComponentTransfer>
+								</filter>
+							{/if}
+						{/each}
+					</defs>
+				</svg>
+
+				{#if bgImageUrl}
+					<img
+						src={bgImageUrl}
+						alt="Background"
+						class="stage-bg-img"
+						style="filter: {buildToneCssFilter({ brightness: bgBrightness, contrast: bgContrast, gamma: bgGamma }, 'thumb-bg-gamma')};"
+						draggable="false"
+					/>
+				{/if}
+
+				{#each layers as layer}
+					{#if layer.visible}
+						{#if layer.kind === 'image'}
+							<div
+								class="stage-item stage-image-item"
+								class:selected={selectedId === layer.id}
+								class:is-interacting={interactionMode !== null && activeLayerId === layer.id}
+								style="left:{layer.x}%; top:{layer.y}%; transform: translate(-50%, -50%) rotate({layer.rotation}deg) scale({layer.scale / 100}); opacity: {layer.opacity / 100};"
+								role="button"
+								tabindex="0"
+								onpointerdown={(e) => startDragLayer(layer, e)}
+								onclick={(e) => e.stopPropagation()}
+							>
+								{#if layer.imgUrl}
+									<img
+										src={layer.imgUrl}
+										alt={layer.name}
+										class="layer-img-el"
+										class:flip-x={layer.flipX}
+										style="filter: {buildToneCssFilter({ brightness: layer.brightness, contrast: layer.contrast, gamma: layer.gamma }, `thumb-gamma-${layer.id}`)};"
+										draggable="false"
+									/>
+								{:else}
+									<div class="placeholder-slot">
+										<span>🖼️</span>
+										<strong>{layer.name}</strong>
+										<small>{layer.promptHint || 'Gere com IA ou suba uma foto no menu lateral'}</small>
+									</div>
+								{/if}
+
+								{#if selectedId === layer.id}
+									<div class="box-top-actions">
+										<button
+											type="button"
+											class="box-rotate"
+											title={appState.t.layerRotateTooltip}
+											aria-label={appState.t.layerRotateTooltip}
+											onpointerdown={(e) => startRotateLayer(layer, e)}
+										>
+											↻
+										</button>
+										<button
+											type="button"
+											class="box-delete"
+											title={appState.t.layerDeleteTooltip}
+											aria-label={appState.t.layerDeleteTooltip}
+											onpointerdown={(e) => e.stopPropagation()}
+											onclick={(e) => {
+												e.stopPropagation();
+												deleteLayer(layer.id);
+											}}
+										>
+											🗑️
+										</button>
+									</div>
+									<div class="box-handle nw" title="Redimensionar" onpointerdown={(e) => startResizeLayer(layer, e)}></div>
+									<div class="box-handle ne" title="Redimensionar" onpointerdown={(e) => startResizeLayer(layer, e)}></div>
+									<div class="box-handle sw" title="Redimensionar" onpointerdown={(e) => startResizeLayer(layer, e)}></div>
+									<div class="box-handle se" title="Redimensionar" onpointerdown={(e) => startResizeLayer(layer, e)}></div>
+								{/if}
+							</div>
+						{:else}
+							<div
+								class="stage-item stage-text-item preset-{layer.preset}"
+								class:selected={selectedId === layer.id}
+								class:is-interacting={interactionMode !== null && activeLayerId === layer.id}
+								style="left:{layer.x}%; top:{layer.y}%; transform: translate(-50%, -50%) rotate({layer.rotation}deg); font-family: '{layer.fontFamily}', sans-serif; font-size: clamp(16px, {layer.fontSize / 16}vw, {layer.fontSize * 0.72}px); color: {layer.color}; --pill-bg: {layer.bgColor}; --stroke-c: {layer.strokeColor};"
+								role="button"
+								tabindex="0"
+								onpointerdown={(e) => startDragLayer(layer, e)}
+								onclick={(e) => e.stopPropagation()}
+							>
+								{layer.uppercase ? layer.text.toUpperCase() : layer.text}
+
+								{#if selectedId === layer.id}
+									<div class="box-top-actions">
+										<button
+											type="button"
+											class="box-rotate"
+											title={appState.t.layerRotateTooltip}
+											aria-label={appState.t.layerRotateTooltip}
+											onpointerdown={(e) => startRotateLayer(layer, e)}
+										>
+											↻
+										</button>
+										<button
+											type="button"
+											class="box-delete"
+											title={appState.t.layerDeleteTooltip}
+											aria-label={appState.t.layerDeleteTooltip}
+											onpointerdown={(e) => e.stopPropagation()}
+											onclick={(e) => {
+												e.stopPropagation();
+												deleteLayer(layer.id);
+											}}
+										>
+											🗑️
+										</button>
+									</div>
+									<div class="box-handle nw" title="Redimensionar texto" onpointerdown={(e) => startResizeLayer(layer, e)}></div>
+									<div class="box-handle ne" title="Redimensionar texto" onpointerdown={(e) => startResizeLayer(layer, e)}></div>
+									<div class="box-handle sw" title="Redimensionar texto" onpointerdown={(e) => startResizeLayer(layer, e)}></div>
+									<div class="box-handle se" title="Redimensionar texto" onpointerdown={(e) => startResizeLayer(layer, e)}></div>
+								{/if}
+							</div>
+						{/if}
+					{/if}
+				{/each}
+				</div>
+			</div>
+		</section>
+	</div>
+</div>
+
+<StockGalleryModal
+	open={stockGalleryTarget !== null}
+	{token}
+	bind:removeBackground={autoCutoutAiSubject}
+	allowRemoveBackground={stockGalleryTarget !== 'background'}
+	onSelectFile={handleStockGallerySelected}
+	onClose={() => (stockGalleryTarget = null)}
+/>
+
+{#if libraryPickerTarget}
+	<LibraryImagePickerModal
+		onSelect={(picked) => {
+			const target = libraryPickerTarget;
+			libraryPickerTarget = null;
+			if (target === 'background') {
+				void onUploadBackgroundFile(picked);
+			} else if (target) {
+				const layer = layers.find((l): l is StudioImageLayer => l.id === target && l.kind === 'image');
+				if (layer) void onReplaceLayerFile(layer, picked);
+			}
+		}}
+		onClose={() => (libraryPickerTarget = null)}
+	/>
+{/if}
+
+<style>
+	.stock-top-bar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 0.65rem;
+		padding: 0.6rem 0.9rem;
+	}
+
+	.stock-top-left {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+	}
+
+	.stock-top-label {
+		font-size: 0.84rem;
+		font-weight: 700;
+		margin: 0;
+	}
+
+	.stock-top-select {
+		width: auto;
+		min-width: 135px;
+		font-weight: 700;
+	}
+	.central-studio {
+		display: flex;
+		flex-direction: column;
+		gap: 0.9rem;
+	}
+
+	.hidden-file {
+		display: none;
+	}
+
+	.prompt-input-row {
+		display: grid;
+		grid-template-columns: 1fr auto;
+		gap: 0.65rem;
+	}
+
+	.ratio-group {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+	}
+
+	.studio-grid {
+		display: grid;
+		grid-template-columns: 315px 1fr;
+		gap: 1rem;
+		align-items: start;
+	}
+
+	.studio-sidebar {
+		display: flex;
+		flex-direction: column;
+		gap: 0.9rem;
+		padding: 0.95rem;
+	}
+
+	.quick-add-row {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0.45rem;
+	}
+
+	.add-btn {
+		font-size: 0.78rem;
+		padding: 0.5rem 0.55rem;
+		text-align: center;
+	}
+
+	.add-btn.disabled {
+		opacity: 0.5;
+		pointer-events: none;
+	}
+
+	.sidebar-block {
+		border-top: 1px solid var(--border);
+		padding-top: 0.75rem;
+	}
+
+	.block-title {
+		font-family: var(--font-display);
+		font-weight: 700;
+		font-size: 0.84rem;
+		margin-bottom: 0.55rem;
+	}
+
+	.layers-list {
+		display: flex;
+		flex-direction: column;
+		gap: 0.35rem;
+	}
+
+	.layer-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.35rem;
+		padding: 0.32rem 0.45rem;
+		border-radius: 9px;
+		border: 1px solid var(--border);
+		background: var(--surface-2);
+	}
+
+	.layer-row.selected {
+		border-color: var(--brand-primary);
+		background: color-mix(in srgb, var(--brand-primary) 16%, var(--surface));
+	}
+
+	.layer-select-btn {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		border: none;
+		background: transparent;
+		color: var(--text);
+		font-size: 0.8rem;
+		font-weight: 600;
+		text-align: left;
+		padding: 0.15rem 0;
+	}
+
+	.layer-name {
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.layer-mini-actions {
+		display: flex;
+		gap: 2px;
+	}
+
+	.layer-mini-actions button {
+		border: 1px solid var(--border);
+		background: var(--surface);
+		color: var(--text);
+		border-radius: 6px;
+		width: 24px;
+		height: 24px;
+		font-size: 0.72rem;
+		display: grid;
+		place-items: center;
+	}
+
+	.layer-mini-actions button:disabled {
+		opacity: 0.35;
+	}
+
+	.hint-chip {
+		font-size: 0.75rem;
+		padding: 0.45rem 0.6rem;
+		border-radius: 8px;
+		background: color-mix(in srgb, var(--brand-accent) 14%, var(--surface));
+		border: 1px solid color-mix(in srgb, var(--brand-accent) 40%, transparent);
+		margin-bottom: 0.6rem;
+	}
+
+	.align-row,
+	.reels-presets {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.3rem;
+		margin-bottom: 0.55rem;
+	}
+
+	.mini-pill {
+		border: 1px solid var(--border);
+		background: var(--surface-2);
+		color: var(--text);
+		border-radius: 8px;
+		padding: 0.3rem 0.55rem;
+		font-size: 0.74rem;
+		font-weight: 600;
+	}
+
+	.mini-pill.active {
+		background: var(--brand-gradient);
+		color: #ffffff;
+		border-color: transparent;
+	}
+
+	.slider-field {
+		display: flex;
+		flex-direction: column;
+		gap: 0.15rem;
+		margin-bottom: 0.5rem;
+		font-size: 0.78rem;
+	}
+
+	.swatch-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+		margin-top: 0.25rem;
+	}
+
+	.swatch {
+		width: 24px;
+		height: 24px;
+		border-radius: 999px;
+		border: 2px solid var(--border);
+	}
+
+	.swatch.active {
+		border-color: var(--brand-accent);
+		transform: scale(1.15);
+	}
+
+	.check-row {
+		display: flex;
+		align-items: center;
+		gap: 0.45rem;
+		font-size: 0.8rem;
+		font-weight: 600;
+	}
+
+	.grad-grid {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0.45rem;
+	}
+
+	.grad-btn {
+		border: 1px solid rgba(255, 255, 255, 0.2);
+		color: #ffffff;
+		border-radius: 10px;
+		padding: 0.55rem 0.4rem;
+		font-size: 0.74rem;
+		font-weight: 700;
+		text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+	}
+
+	/* PALCO INTERATIVO FLUIDO (16:9, REELS 9:16, 1:1) */
+	.studio-stage-wrap {
+		padding: 1rem;
+	}
+
+	.stage-viewport {
+		width: 100%;
+		min-height: 440px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 0.75rem;
+		border-radius: 16px;
+		background: color-mix(in srgb, var(--surface-2) 85%, transparent);
+		border: 1px dashed var(--border);
+	}
+
+	.layer-stage {
+		position: relative;
+		border-radius: 14px;
+		overflow: hidden;
+		border: 1px solid var(--border);
+		box-shadow: 0 18px 42px rgba(0, 0, 0, 0.34);
+		user-select: none;
+		touch-action: none;
+		transition:
+			width 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+			height 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+			max-width 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+			aspect-ratio 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+	}
+
+	.layer-stage.ratio-landscape {
+		width: 100%;
+		max-width: 780px;
+		height: auto;
+	}
+
+	.layer-stage.ratio-portrait {
+		height: min(600px, 68vh);
+		width: auto;
+		max-width: 100%;
+	}
+
+	.layer-stage.ratio-square {
+		width: min(490px, 100%);
+		height: auto;
+	}
+
+	.stage-bg-img {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		pointer-events: none;
+	}
+
+	.stage-item {
+		position: absolute;
+		cursor: grab;
+		padding: 4px;
+		border-radius: 8px;
+		border: 2px solid transparent;
+		transition:
+			left 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+			top 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+			transform 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+			font-size 0.3s ease;
+	}
+
+	.stage-item.is-interacting {
+		transition: none;
+	}
+
+	.stage-item:active {
+		cursor: grabbing;
+	}
+
+	.stage-item.selected {
+		border-color: #06b6d4;
+		box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.35);
+	}
+
+	/* Alças de redimensionamento e rotação no contorno (estilo GIMP / Canva) */
+	.box-handle {
+		position: absolute;
+		width: 14px;
+		height: 14px;
+		border-radius: 4px;
+		background: #ffffff;
+		border: 2.5px solid #4f46e5;
+		box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+		z-index: 10;
+	}
+
+	.box-handle.nw {
+		top: -8px;
+		left: -8px;
+		cursor: nwse-resize;
+	}
+	.box-handle.ne {
+		top: -8px;
+		right: -8px;
+		cursor: nesw-resize;
+	}
+	.box-handle.sw {
+		bottom: -8px;
+		left: -8px;
+		cursor: nesw-resize;
+	}
+	.box-handle.se {
+		bottom: -8px;
+		right: -8px;
+		cursor: nwse-resize;
+	}
+
+	.box-top-actions {
+		position: absolute;
+		top: -36px;
+		left: 50%;
+		transform: translateX(-50%);
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		z-index: 12;
+	}
+
+	.box-rotate,
+	.box-delete {
+		width: 26px;
+		height: 26px;
+		padding: 0;
+		border-radius: 999px;
+		color: #ffffff;
+		border: 2px solid #ffffff;
+		font-size: 13px;
+		font-weight: 800;
+		display: grid;
+		place-items: center;
+		box-shadow: 0 3px 8px rgba(0, 0, 0, 0.4);
+	}
+
+	.box-rotate {
+		background: #4f46e5;
+		cursor: grab;
+	}
+
+	.box-delete {
+		background: #dc2626;
+		cursor: pointer;
+		font-size: 12px;
+	}
+
+	.box-delete:hover {
+		background: #b91c1c;
+		transform: scale(1.08);
+	}
+
+	.ai-layer-box {
+		padding: 0.65rem;
+		border-radius: 10px;
+		background: color-mix(in srgb, var(--brand-primary) 10%, var(--surface));
+		border: 1px solid color-mix(in srgb, var(--brand-primary) 32%, var(--border));
+		margin-bottom: 0.65rem;
+	}
+
+	.layer-img-el {
+		display: block;
+		max-width: 320px;
+		max-height: 300px;
+		object-fit: contain;
+		pointer-events: none;
+	}
+
+	.layer-img-el.flip-x {
+		transform: scaleX(-1);
+	}
+
+	.placeholder-slot {
+		width: 190px;
+		padding: 0.9rem;
+		border-radius: 12px;
+		border: 2px dashed rgba(255, 255, 255, 0.7);
+		background: rgba(11, 15, 25, 0.68);
+		color: #ffffff;
+		text-align: center;
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+		font-size: 0.82rem;
+	}
+
+	.placeholder-slot small {
+		font-size: 0.7rem;
+		opacity: 0.85;
+	}
+
+	.stage-text-item {
+		font-weight: 800;
+		white-space: nowrap;
+		line-height: 1.1;
+		text-align: center;
+		padding: 0.2em 0.45em;
+	}
+
+	.stage-text-item.preset-impact {
+		-webkit-text-stroke: 2px var(--stroke-c);
+		text-shadow: 0 6px 16px rgba(0, 0, 0, 0.72);
+	}
+
+	.stage-text-item.preset-pill {
+		background: var(--pill-bg);
+		border-radius: 14px;
+		box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+	}
+
+	.stage-text-item.preset-translucent {
+		background: color-mix(in srgb, var(--pill-bg) 62%, transparent);
+		backdrop-filter: blur(6px);
+		border-radius: 14px;
+	}
+
+	.stage-text-item.preset-neon {
+		text-shadow: 0 0 12px var(--pill-bg), 0 0 28px var(--pill-bg);
+	}
+
+	.stage-text-item.preset-classic {
+		text-shadow: 0 3px 10px rgba(0, 0, 0, 0.75);
+	}
+
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: 0.28rem;
+		margin-bottom: 0.55rem;
+	}
+
+	.field label {
+		font-size: 0.76rem;
+		font-weight: 600;
+		color: var(--text-muted);
+	}
+
+	.full {
+		width: 100%;
+	}
+
+	.row-between {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		align-items: center;
+		gap: 0.65rem;
+	}
+
+	.row-gap {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.45rem;
+	}
+
+	.cat-pill {
+		border: 1px solid var(--border);
+		background: var(--surface-2);
+		color: var(--text-muted);
+		border-radius: 999px;
+		padding: 0.34rem 0.75rem;
+		font-size: 0.76rem;
+		font-weight: 600;
+	}
+
+	.cat-pill.active {
+		background: var(--brand-gradient);
+		color: #ffffff;
+		border-color: transparent;
+	}
+
+	.banner-err,
+	.banner-ok {
+		padding: 0.65rem 0.9rem;
+		border-radius: 10px;
+		font-size: 0.85rem;
+		font-weight: 500;
+	}
+
+	.banner-err {
+		background: rgba(239, 68, 68, 0.14);
+		border: 1px solid rgba(239, 68, 68, 0.4);
+	}
+
+	.banner-ok {
+		background: rgba(16, 185, 129, 0.14);
+		border: 1px solid rgba(16, 185, 129, 0.4);
+	}
+
+	@media (max-width: 960px) {
+		.studio-grid {
+			grid-template-columns: 1fr;
+		}
+		.prompt-input-row {
+			grid-template-columns: 1fr;
+		}
+	}
+</style>

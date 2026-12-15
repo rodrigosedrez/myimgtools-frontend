@@ -1,0 +1,1055 @@
+<script lang="ts">
+	import { api, type UserLibraryItemDto, type UserLibraryOverview } from '$lib/api';
+	import ProtectedPreviewCanvas from '$lib/components/ProtectedPreviewCanvas.svelte';
+	import { UNIVERSAL_IMAGE_ACCEPT } from '$lib/localThumbnailCache';
+	import { appState } from '$lib/stores.svelte';
+
+	let {
+		token,
+		onUpgradeClick,
+		onReuseImageInSection
+	}: {
+		token: string | null;
+		onUpgradeClick?: () => void;
+		onReuseImageInSection?: (targetSection: 'ecommerce' | 'recorte' | 'ia-studio' | 'formatos', file: File) => void;
+	} = $props();
+
+	let overview = $state<UserLibraryOverview | null>(null);
+	let loading = $state(false);
+	let uploading = $state(false);
+	let errorMsg = $state<string | null>(null);
+	let infoMsg = $state<string | null>(null);
+	let searchQuery = $state('');
+
+	// Controle da árvore expansível (categorias e subpastas)
+	let expandedCategories = $state<Record<string, boolean>>({});
+	let expandedSubFolders = $state<Record<string, boolean>>({});
+
+	// Item selecionado + prévia carregada em memória (Blob protegido)
+	let selectedItem = $state<UserLibraryItemDto | null>(null);
+	let previewBlob = $state<Blob | null>(null);
+	let loadingPreview = $state(false);
+	let downloadingAsset = $state(false);
+	let reuseMenuOpen = $state(false);
+
+	let uploadInput: HTMLInputElement | null = null;
+
+	const CATEGORY_ICONS: Record<string, string> = {
+		ecommerce: '🏪',
+		formatos: '🔄',
+		recorte: '✂️',
+		'ia-studio': '✨',
+		thumbnails: '🎬',
+		uploads: '📤'
+	};
+
+	interface TreeSubFolder {
+		name: string;
+		items: UserLibraryItemDto[];
+	}
+
+	interface TreeCategory {
+		key: string;
+		label: string;
+		icon: string;
+		total: number;
+		subFolders: TreeSubFolder[];
+	}
+
+	let filteredItems = $derived.by(() => {
+		const list = overview?.items ?? [];
+		const q = searchQuery.trim().toLowerCase();
+		if (!q) return list;
+		return list.filter(
+			(i) =>
+				i.title.toLowerCase().includes(q) ||
+				i.folderName.toLowerCase().includes(q) ||
+				i.subFolder.toLowerCase().includes(q) ||
+				i.changeDetails.toLowerCase().includes(q)
+		);
+	});
+
+	let treeNodes = $derived.by<TreeCategory[]>(() => {
+		const catMap = new Map<string, { label: string; subs: Map<string, UserLibraryItemDto[]> }>();
+
+		for (const item of filteredItems) {
+			const catKey = item.category || 'uploads';
+			let catEntry = catMap.get(catKey);
+			if (!catEntry) {
+				catEntry = { label: item.folderName || catKey, subs: new Map() };
+				catMap.set(catKey, catEntry);
+			}
+			const subKey = item.subFolder || 'Projetos';
+			let subList = catEntry.subs.get(subKey);
+			if (!subList) {
+				subList = [];
+				catEntry.subs.set(subKey, subList);
+			}
+			subList.push(item);
+		}
+
+		const result: TreeCategory[] = [];
+		for (const [key, val] of catMap.entries()) {
+			const subFolders: TreeSubFolder[] = [];
+			let total = 0;
+			for (const [subName, items] of val.subs.entries()) {
+				subFolders.push({ name: subName, items });
+				total += items.length;
+			}
+			result.push({
+				key,
+				label: val.label,
+				icon: CATEGORY_ICONS[key] ?? '📁',
+				total,
+				subFolders
+			});
+		}
+		return result;
+	});
+
+	export async function loadLibrary() {
+		if (!token) return;
+		loading = true;
+		errorMsg = null;
+		try {
+			const data = await api.getMyLibrary(token);
+			overview = data;
+
+			// Expande automaticamente todas as pastas iniciais para fácil navegação
+			const nextCats: Record<string, boolean> = { ...expandedCategories };
+			const nextSubs: Record<string, boolean> = { ...expandedSubFolders };
+			for (const item of data.items) {
+				if (nextCats[item.category] === undefined) nextCats[item.category] = true;
+				const subId = `${item.category}::${item.subFolder}`;
+				if (nextSubs[subId] === undefined) nextSubs[subId] = true;
+			}
+			expandedCategories = nextCats;
+			expandedSubFolders = nextSubs;
+
+			if (selectedItem) {
+				const stillThere = data.items.find((x) => x.id === selectedItem?.id) ?? null;
+				if (!stillThere) {
+					selectedItem = data.items[0] ?? null;
+				}
+			} else if (data.items.length > 0) {
+				selectedItem = data.items[0];
+			}
+		} catch (err) {
+			errorMsg = err instanceof Error ? err.message : String(err);
+		} finally {
+			loading = false;
+		}
+	}
+
+	// Carrega automaticamente quando o token estiver presente
+	$effect(() => {
+		if (token) {
+			void loadLibrary();
+		}
+	});
+
+	// Carrega a miniatura protegida no visualizador lateral sempre que o item selecionado muda
+	$effect(() => {
+		const item = selectedItem;
+		const activeToken = token;
+		let cancelled = false;
+
+		previewBlob = null;
+		reuseMenuOpen = false;
+
+		if (!item || !activeToken) {
+			loadingPreview = false;
+			return;
+		}
+
+		loadingPreview = true;
+		(async () => {
+			try {
+				// Para kits E-commerce, a miniatura pode estar em 'library' (miniatura enviada pelo usuário)
+				// ou em 'media' (thumbnail gerada). Tenta o serviço indicado primeiro.
+				const thumbService = item.thumbnailStorageKey.startsWith('library/')
+					? 'library'
+					: item.sourceService;
+				const blob = await api.fetchLibraryAssetBlob(activeToken, thumbService, item.thumbnailStorageKey);
+				if (!cancelled) {
+					previewBlob = blob;
+				}
+			} catch {
+				if (!cancelled) {
+					previewBlob = null;
+				}
+			} finally {
+				if (!cancelled) {
+					loadingPreview = false;
+				}
+			}
+		})();
+
+		return () => {
+			cancelled = true;
+		};
+	});
+
+	function toggleCategory(catKey: string) {
+		expandedCategories = { ...expandedCategories, [catKey]: !expandedCategories[catKey] };
+	}
+
+	function toggleSubFolder(catKey: string, subName: string) {
+		const id = `${catKey}::${subName}`;
+		expandedSubFolders = { ...expandedSubFolders, [id]: !expandedSubFolders[id] };
+	}
+
+	async function handleUploadToLibrary(files: FileList | null) {
+		if (!files || files.length === 0 || !token) return;
+		const file = files[0];
+		uploading = true;
+		errorMsg = null;
+		infoMsg = null;
+		try {
+			const created = await api.uploadLibraryImage(token, file, {
+				title: file.name,
+				subFolder: 'Meus Uploads',
+				changeDetails: 'Imagem salva pelo usuário para reutilização em projetos'
+			});
+			await loadLibrary();
+			selectedItem = created;
+			infoMsg = `"${created.title}" salvo na sua biblioteca!`;
+		} catch (err) {
+			errorMsg = err instanceof Error ? err.message : String(err);
+		} finally {
+			uploading = false;
+			if (uploadInput) uploadInput.value = '';
+		}
+	}
+
+	async function handleDownloadItem(item: UserLibraryItemDto) {
+		if (!token) return;
+		downloadingAsset = true;
+		errorMsg = null;
+		try {
+			const svc = item.assetStorageKey.startsWith('library/')
+				? 'library'
+				: item.sourceService;
+			const blob = await api.fetchLibraryAssetBlob(token, svc, item.assetStorageKey);
+			const url = URL.createObjectURL(blob);
+			const a = document.createElement('a');
+			a.href = url;
+			a.download = item.assetFileName || 'arquivo';
+			a.style.display = 'none';
+			document.body.appendChild(a);
+			a.click();
+			document.body.removeChild(a);
+			setTimeout(() => URL.revokeObjectURL(url), 1500);
+		} catch (err) {
+			errorMsg = err instanceof Error ? err.message : String(err);
+		} finally {
+			downloadingAsset = false;
+		}
+	}
+
+	async function handleDownloadSelected() {
+		if (!selectedItem) return;
+		await handleDownloadItem(selectedItem);
+	}
+
+	async function handleReuseIn(targetSection: 'ecommerce' | 'recorte' | 'ia-studio' | 'formatos') {
+		if (!selectedItem || !token || !onReuseImageInSection) return;
+		reuseMenuOpen = false;
+		try {
+			// Para kits E-commerce, reutiliza a miniatura da imagem enviada pelo usuário; para imagens comuns, usa o asset
+			const useThumb = selectedItem.isEcommerceKit;
+			const key = useThumb ? selectedItem.thumbnailStorageKey : selectedItem.assetStorageKey;
+			const svc = key.startsWith('library/') ? 'library' : selectedItem.sourceService;
+			const blob = await api.fetchLibraryAssetBlob(token, svc, key);
+			const fileName = useThumb
+				? `${selectedItem.title.replace(/[^a-z0-9_-]/gi, '_')}.webp`
+				: selectedItem.assetFileName;
+			const file = new File([blob], fileName, { type: blob.type || 'image/png' });
+			onReuseImageInSection(targetSection, file);
+		} catch (err) {
+			errorMsg = err instanceof Error ? err.message : String(err);
+		}
+	}
+
+	async function handleDeleteItem(item: UserLibraryItemDto) {
+		if (!token) return;
+		errorMsg = null;
+		infoMsg = null;
+		try {
+			await api.deleteLibraryItem(token, item.id);
+			if (selectedItem?.id === item.id) {
+				selectedItem = null;
+				previewBlob = null;
+			}
+			await loadLibrary();
+			infoMsg = `"${item.title}" removido da biblioteca.`;
+		} catch (err) {
+			errorMsg = err instanceof Error ? err.message : String(err);
+		}
+	}
+
+	async function handleDeleteSelected() {
+		if (!selectedItem) return;
+		await handleDeleteItem(selectedItem);
+	}
+
+	function formatDate(iso: string) {
+		try {
+			return new Date(iso).toLocaleString(appState.locale, {
+				day: '2-digit',
+				month: '2-digit',
+				year: 'numeric',
+				hour: '2-digit',
+				minute: '2-digit'
+			});
+		} catch {
+			return iso;
+		}
+	}
+</script>
+
+<div class="library-shell">
+	<!-- CABEÇALHO + REGRA DE RETENÇÃO POR PLANO (FREE 30 DIAS / PRO PERSISTENTE — SEM TAMANHO EM DISCO) -->
+	<section class="card library-header-card">
+		<div class="row-between" style="flex-wrap: wrap; gap: 0.75rem;">
+			<div>
+				<h2>📚 {appState.t.libraryTitle}</h2>
+				<p class="muted" style="font-size: 0.85rem;">{appState.t.librarySubtitle}</p>
+			</div>
+
+			<div class="row-gap">
+				{#if overview}
+					<span class="badge mono">
+						🗂️ {overview.currentCount} / {overview.maxItems} {appState.t.libraryItemsCount}
+					</span>
+				{/if}
+
+				<input
+					bind:this={uploadInput}
+					type="file"
+					accept={UNIVERSAL_IMAGE_ACCEPT}
+					class="hidden-file"
+					onchange={(e) => handleUploadToLibrary((e.currentTarget as HTMLInputElement).files)}
+				/>
+				<button
+					type="button"
+					class="btn btn-primary"
+					disabled={uploading || !token}
+					onclick={() => uploadInput?.click()}
+				>
+					{uploading ? appState.t.processing : appState.t.libraryUploadBtn}
+				</button>
+				<button type="button" class="btn" disabled={loading} onclick={() => loadLibrary()}>
+					🔄
+				</button>
+			</div>
+		</div>
+
+		{#if overview}
+			{#if overview.isPersistent}
+				<div class="plan-retention-banner pro">
+					<span>{appState.t.libraryProNotice}</span>
+					<span class="badge badge-ok">{appState.t.libraryPersistentLabel}</span>
+				</div>
+			{:else}
+				<div class="plan-retention-banner free">
+					<span>{appState.t.libraryFreeNotice}</span>
+					{#if onUpgradeClick}
+						<button type="button" class="btn btn-accent" onclick={onUpgradeClick}>
+							⚡ {appState.t.upgradePaidCta}
+						</button>
+					{/if}
+				</div>
+			{/if}
+		{/if}
+	</section>
+
+	{#if errorMsg}
+		<div class="banner-err">⚠️ {errorMsg}</div>
+	{/if}
+	{#if infoMsg}
+		<div class="banner-ok">✅ {infoMsg}</div>
+	{/if}
+
+	<!-- EXPLORADOR EM 2 PAINÉIS: ÁRVORE À ESQUERDA + VISUALIZADOR E DETALHES À DIREITA -->
+	<div class="library-explorer-grid">
+		<!-- PAINEL ESQUERDO: NAVEGADOR EM ÁRVORE -->
+		<aside class="card library-tree-pane">
+			<div class="tree-pane-header">
+				<strong>🌳 {appState.t.libraryTreeTitle}</strong>
+				<input
+					type="search"
+					class="tree-search"
+					placeholder={appState.t.librarySearchPlaceholder}
+					bind:value={searchQuery}
+				/>
+			</div>
+
+			{#if loading && !overview}
+				<div class="muted" style="padding: 1rem;">{appState.t.processing}</div>
+			{:else if treeNodes.length === 0}
+				<div class="tree-empty">
+					<div style="font-size: 1.8rem;">📂</div>
+					<strong>{appState.t.libraryEmptyTitle}</strong>
+					<p class="muted" style="font-size: 0.8rem;">{appState.t.libraryEmptyHint}</p>
+				</div>
+			{:else}
+				<div class="tree-root">
+					{#each treeNodes as cat}
+						<div class="tree-cat">
+							<button
+								type="button"
+								class="tree-folder-btn"
+								onclick={() => toggleCategory(cat.key)}
+							>
+								<span class="tree-caret">{expandedCategories[cat.key] ? '▾' : '▸'}</span>
+								<span>{cat.icon} {cat.label}</span>
+								<span class="tree-count">{cat.total}</span>
+							</button>
+
+							{#if expandedCategories[cat.key]}
+								<div class="tree-children">
+									{#each cat.subFolders as sub}
+										{@const subId = `${cat.key}::${sub.name}`}
+										<div class="tree-sub">
+											<button
+												type="button"
+												class="tree-subfolder-btn"
+												onclick={() => toggleSubFolder(cat.key, sub.name)}
+											>
+												<span class="tree-caret">{expandedSubFolders[subId] ? '▾' : '▸'}</span>
+												<span>📁 {sub.name}</span>
+												<span class="tree-count">{sub.items.length}</span>
+											</button>
+
+											{#if expandedSubFolders[subId]}
+												<div class="tree-leaf-list">
+													{#each sub.items as item}
+														<div
+															class="tree-leaf-row"
+															class:active={selectedItem?.id === item.id}
+															class:eviction-next={Boolean(item.willBeEvictedNext)}
+															title={item.willBeEvictedNext ? appState.t.libraryEvictionTooltip : item.title}
+														>
+															<button
+																type="button"
+																class="tree-leaf-btn"
+																onclick={() => (selectedItem = item)}
+															>
+																<span class="leaf-ico">{item.isEcommerceKit ? '📦' : '🖼️'}</span>
+																<span class="leaf-title">{item.title}</span>
+																{#if item.willBeEvictedNext}
+																	<span class="eviction-pill">
+																		{appState.t.libraryEvictionBadge}
+																	</span>
+																{/if}
+															</button>
+															<div class="leaf-quick-actions">
+																<button
+																	type="button"
+																	class="leaf-icon-btn"
+																	title={item.isEcommerceKit ? appState.t.libraryDownloadZip : appState.t.libraryDownloadAsset}
+																	onclick={(e) => {
+																		e.stopPropagation();
+																		void handleDownloadItem(item);
+																	}}
+																>
+																	⬇️
+																</button>
+																<button
+																	type="button"
+																	class="leaf-icon-btn danger"
+																	title={appState.t.libraryDeleteItem}
+																	onclick={(e) => {
+																		e.stopPropagation();
+																		void handleDeleteItem(item);
+																	}}
+																>
+																	🗑️
+																</button>
+															</div>
+															{#if item.willBeEvictedNext}
+																<div class="eviction-hover-tooltip" role="tooltip">
+																	⚠️ {appState.t.libraryEvictionTooltip}
+																</div>
+															{/if}
+														</div>
+													{/each}
+												</div>
+											{/if}
+										</div>
+									{/each}
+								</div>
+							{/if}
+						</div>
+					{/each}
+				</div>
+			{/if}
+		</aside>
+
+		<!-- PAINEL DIREITO: VISUALIZADOR LATERAL + DETALHES DA ALTERAÇÃO -->
+		<section class="card library-viewer-pane">
+			{#if !selectedItem}
+				<div class="viewer-empty">
+					<div style="font-size: 2.2rem;">🖼️</div>
+					<p class="muted">{appState.t.librarySelectItemHint}</p>
+				</div>
+			{:else}
+				<div class="viewer-head">
+					<div>
+						<h3>{selectedItem.isEcommerceKit ? '📦' : '🖼️'} {selectedItem.title}</h3>
+						<div class="muted" style="font-size: 0.8rem;">
+							{selectedItem.folderName} / {selectedItem.subFolder} · {formatDate(selectedItem.createdAtUtc)}
+						</div>
+					</div>
+
+					<div class="viewer-actions">
+						<button
+							type="button"
+							class="btn btn-primary"
+							disabled={downloadingAsset}
+							onclick={handleDownloadSelected}
+						>
+							{downloadingAsset
+								? appState.t.processing
+								: selectedItem.isEcommerceKit
+									? appState.t.libraryDownloadZip
+									: appState.t.libraryDownloadAsset}
+						</button>
+
+						{#if onReuseImageInSection}
+							<div class="reuse-dropdown">
+								<button
+									type="button"
+									class="btn btn-accent"
+									onclick={() => (reuseMenuOpen = !reuseMenuOpen)}
+								>
+									{appState.t.libraryUseInProject} ▾
+								</button>
+								{#if reuseMenuOpen}
+									<div class="reuse-popover card">
+										<button type="button" onclick={() => handleReuseIn('ecommerce')}>
+											🏪 {appState.t.railEcommerce}
+										</button>
+										<button type="button" onclick={() => handleReuseIn('recorte')}>
+											✂️ {appState.t.railCrop}
+										</button>
+										<button type="button" onclick={() => handleReuseIn('ia-studio')}>
+											✨ {appState.t.railAi}
+										</button>
+										<button type="button" onclick={() => handleReuseIn('formatos')}>
+											🔄 {appState.t.railFormat}
+										</button>
+									</div>
+								{/if}
+							</div>
+						{/if}
+
+						<button type="button" class="btn btn-danger" onclick={handleDeleteSelected}>
+							{appState.t.libraryDeleteItem}
+						</button>
+						{#if selectedItem.ownerHashShort}
+							<div class="detail-chip">
+								<span class="muted">🔐 {appState.t.libraryOwnerHashLabel}</span>
+								<strong class="mono">#{selectedItem.ownerHashShort}</strong>
+							</div>
+						{/if}
+					</div>
+				</div>
+
+				<!-- VISUALIZADOR PROTEGIDO (BLOQUEIA BOTÃO DIREITO / NOVA GUIA) -->
+				<div
+					class="viewer-stage checkerboard"
+					oncontextmenu={(e) => e.preventDefault()}
+					ondragstart={(e) => e.preventDefault()}
+				>
+					{#if loadingPreview}
+						<div class="muted">{appState.t.processing}</div>
+					{:else if previewBlob}
+						<ProtectedPreviewCanvas
+							blob={previewBlob}
+							alt={selectedItem.title}
+							maxHeight={380}
+						/>
+					{:else}
+						<div class="muted">📦 {selectedItem.assetFileName}</div>
+					{/if}
+				</div>
+
+				{#if selectedItem.willBeEvictedNext}
+					<div class="eviction-viewer-banner" title={appState.t.libraryEvictionTooltip}>
+						⚠️ {appState.t.libraryEvictionTooltip}
+					</div>
+				{/if}
+
+				{#if selectedItem.isEcommerceKit}
+					<div class="ecom-kit-note">
+						📦 {appState.t.libraryEcommerceZipNote}
+					</div>
+				{/if}
+
+				<!-- DETALHES DA ALTERAÇÃO (SEM TAMANHO EM DISCO) -->
+				<div class="details-panel">
+					<h4>📝 {appState.t.libraryDetailsTitle}</h4>
+					<p class="details-desc">{selectedItem.changeDetails}</p>
+
+					<div class="details-grid">
+						<div class="detail-chip">
+							<span class="muted">Pasta</span>
+							<strong>{selectedItem.folderName} / {selectedItem.subFolder}</strong>
+						</div>
+						<div class="detail-chip">
+							<span class="muted">Operação</span>
+							<strong class="mono">{selectedItem.operationType}</strong>
+						</div>
+						{#if selectedItem.width && selectedItem.height}
+							<div class="detail-chip">
+								<span class="muted">Dimensões</span>
+								<strong class="mono">{selectedItem.width} × {selectedItem.height} px</strong>
+							</div>
+						{/if}
+						<div class="detail-chip">
+							<span class="muted">Retenção</span>
+							{#if selectedItem.expiresAtUtc}
+								<strong class="warn-txt">
+									⏳ {appState.t.libraryExpiresInDays} {selectedItem.daysRemaining ?? 30}d
+								</strong>
+							{:else}
+								<strong class="ok-txt">♾️ {appState.t.libraryPersistentLabel}</strong>
+							{/if}
+						</div>
+						{#if selectedItem.ownerHashShort}
+							<div class="detail-chip">
+								<span class="muted">🔐 {appState.t.libraryOwnerHashLabel}</span>
+								<strong class="mono">#{selectedItem.ownerHashShort}</strong>
+							</div>
+						{/if}
+					</div>
+				</div>
+			{/if}
+		</section>
+	</div>
+</div>
+
+<style>
+	.hidden-file {
+		display: none;
+	}
+
+	.library-shell {
+		display: flex;
+		flex-direction: column;
+		gap: 1rem;
+	}
+
+	.library-header-card {
+		display: flex;
+		flex-direction: column;
+		gap: 0.85rem;
+	}
+
+	.plan-retention-banner {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		padding: 0.7rem 0.95rem;
+		border-radius: 12px;
+		font-size: 0.84rem;
+		font-weight: 600;
+	}
+
+	.plan-retention-banner.free {
+		background: color-mix(in srgb, #f59e0b 14%, var(--surface-2));
+		border: 1px solid color-mix(in srgb, #f59e0b 45%, var(--border));
+		color: var(--text);
+	}
+
+	.plan-retention-banner.pro {
+		background: color-mix(in srgb, #10b981 12%, var(--surface-2));
+		border: 1px solid color-mix(in srgb, #10b981 40%, var(--border));
+		color: var(--text);
+	}
+
+	.library-explorer-grid {
+		display: grid;
+		grid-template-columns: 310px minmax(0, 1fr);
+		gap: 1rem;
+		align-items: start;
+	}
+
+	.library-tree-pane {
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+		padding: 0.95rem;
+		max-height: 760px;
+		overflow-y: auto;
+	}
+
+	.tree-pane-header {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+	}
+
+	.tree-search {
+		width: 100%;
+		padding: 0.5rem 0.7rem;
+		border-radius: 10px;
+		border: 1px solid var(--border);
+		background: var(--surface-2);
+		color: var(--text);
+		font-size: 0.83rem;
+	}
+
+	.tree-empty {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		text-align: center;
+		gap: 0.45rem;
+		padding: 1.5rem 0.75rem;
+	}
+
+	.tree-root {
+		display: flex;
+		flex-direction: column;
+		gap: 0.35rem;
+	}
+
+	.tree-folder-btn,
+	.tree-subfolder-btn,
+	.tree-leaf-btn {
+		width: 100%;
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		border: 1px solid transparent;
+		background: transparent;
+		color: var(--text);
+		border-radius: 9px;
+		padding: 0.42rem 0.55rem;
+		cursor: pointer;
+		text-align: left;
+		font-size: 0.84rem;
+		transition: background 0.12s ease, border-color 0.12s ease;
+	}
+
+	.tree-folder-btn {
+		font-weight: 700;
+		background: var(--surface-2);
+	}
+
+	.tree-subfolder-btn {
+		font-weight: 600;
+		font-size: 0.81rem;
+		color: var(--text-muted);
+	}
+
+	.tree-folder-btn:hover,
+	.tree-subfolder-btn:hover,
+	.tree-leaf-btn:hover {
+		background: color-mix(in srgb, var(--brand-primary) 10%, var(--surface-2));
+	}
+
+	.tree-leaf-btn.active {
+		background: color-mix(in srgb, var(--brand-primary) 18%, var(--surface-2));
+		border-color: var(--brand-primary);
+		font-weight: 700;
+	}
+
+	.tree-caret {
+		width: 14px;
+		display: inline-block;
+		color: var(--text-muted);
+		flex-shrink: 0;
+	}
+
+	.tree-count {
+		margin-left: auto;
+		font-size: 0.72rem;
+		padding: 0.1rem 0.42rem;
+		border-radius: 999px;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		color: var(--text-muted);
+	}
+
+	.tree-children {
+		padding-left: 0.85rem;
+		margin-top: 0.2rem;
+		border-left: 1px dashed var(--border);
+		display: flex;
+		flex-direction: column;
+		gap: 0.2rem;
+	}
+
+	.tree-leaf-list {
+		padding-left: 0.9rem;
+		margin-top: 0.15rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.15rem;
+	}
+
+	.tree-leaf-row {
+		position: relative;
+		display: flex;
+		align-items: center;
+		gap: 0.2rem;
+		border: 1px solid transparent;
+		border-radius: 9px;
+		transition: background 0.12s ease, border-color 0.12s ease;
+	}
+
+	.tree-leaf-row:hover {
+		background: color-mix(in srgb, var(--brand-primary) 10%, var(--surface-2));
+	}
+
+	.tree-leaf-row.active {
+		background: color-mix(in srgb, var(--brand-primary) 18%, var(--surface-2));
+		border-color: var(--brand-primary);
+	}
+
+	.tree-leaf-row.eviction-next {
+		border: 1px dashed #f59e0b;
+		background: color-mix(in srgb, #f59e0b 12%, var(--surface-2));
+	}
+
+	.tree-leaf-btn {
+		flex: 1;
+		min-width: 0;
+		padding: 0.4rem 0.45rem;
+		background: transparent;
+		border: none;
+	}
+
+	.eviction-pill {
+		margin-left: auto;
+		flex-shrink: 0;
+		font-size: 0.68rem;
+		font-weight: 700;
+		padding: 0.1rem 0.4rem;
+		border-radius: 999px;
+		background: rgba(245, 158, 11, 0.22);
+		color: #f59e0b;
+		border: 1px solid rgba(245, 158, 11, 0.5);
+	}
+
+	.leaf-quick-actions {
+		display: flex;
+		align-items: center;
+		gap: 0.15rem;
+		padding-right: 0.25rem;
+		flex-shrink: 0;
+	}
+
+	.leaf-icon-btn {
+		border: none;
+		background: transparent;
+		cursor: pointer;
+		font-size: 0.78rem;
+		padding: 0.2rem 0.28rem;
+		border-radius: 6px;
+		opacity: 0.72;
+		transition: opacity 0.12s ease, background 0.12s ease;
+	}
+
+	.leaf-icon-btn:hover {
+		opacity: 1;
+		background: var(--surface);
+	}
+
+	.leaf-icon-btn.danger:hover {
+		background: rgba(239, 68, 68, 0.18);
+	}
+
+	.eviction-hover-tooltip {
+		display: none;
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: calc(100% + 6px);
+		z-index: 40;
+		padding: 0.5rem 0.65rem;
+		border-radius: 9px;
+		background: #1f2937;
+		color: #fef3c7;
+		border: 1px solid #f59e0b;
+		font-size: 0.74rem;
+		line-height: 1.35;
+		box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+		pointer-events: none;
+	}
+
+	.tree-leaf-row.eviction-next:hover .eviction-hover-tooltip {
+		display: block;
+	}
+
+	.eviction-viewer-banner {
+		padding: 0.65rem 0.9rem;
+		border-radius: 10px;
+		background: color-mix(in srgb, #f59e0b 14%, var(--surface-2));
+		border: 1px dashed #f59e0b;
+		font-size: 0.82rem;
+		font-weight: 600;
+	}
+
+	.leaf-ico {
+		flex-shrink: 0;
+	}
+
+	.leaf-title {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.library-viewer-pane {
+		display: flex;
+		flex-direction: column;
+		gap: 0.9rem;
+		min-height: 480px;
+	}
+
+	.viewer-empty {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 0.5rem;
+		padding: 3rem 1rem;
+		text-align: center;
+	}
+
+	.viewer-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+	}
+
+	.viewer-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.45rem;
+		align-items: center;
+	}
+
+	.reuse-dropdown {
+		position: relative;
+	}
+
+	.reuse-popover {
+		position: absolute;
+		right: 0;
+		top: calc(100% + 6px);
+		z-index: 30;
+		min-width: 170px;
+		padding: 0.35rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+		box-shadow: 0 14px 30px rgba(0, 0, 0, 0.35);
+	}
+
+	.reuse-popover button {
+		text-align: left;
+		padding: 0.48rem 0.65rem;
+		border-radius: 8px;
+		border: none;
+		background: transparent;
+		color: var(--text);
+		font-size: 0.84rem;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.reuse-popover button:hover {
+		background: color-mix(in srgb, var(--brand-primary) 16%, var(--surface-2));
+	}
+
+	.viewer-stage {
+		min-height: 290px;
+		border-radius: 14px;
+		border: 1px solid var(--border);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 1rem;
+		overflow: hidden;
+	}
+
+	.ecom-kit-note {
+		padding: 0.6rem 0.85rem;
+		border-radius: 10px;
+		background: color-mix(in srgb, var(--brand-primary) 10%, var(--surface-2));
+		border: 1px solid color-mix(in srgb, var(--brand-primary) 30%, var(--border));
+		font-size: 0.82rem;
+	}
+
+	.details-panel {
+		padding: 0.9rem 1rem;
+		border-radius: 14px;
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+		display: flex;
+		flex-direction: column;
+		gap: 0.65rem;
+	}
+
+	.details-panel h4 {
+		margin: 0;
+		font-size: 0.92rem;
+	}
+
+	.details-desc {
+		margin: 0;
+		font-size: 0.86rem;
+		color: var(--text);
+		line-height: 1.45;
+	}
+
+	.details-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+		gap: 0.6rem;
+	}
+
+	.detail-chip {
+		padding: 0.5rem 0.7rem;
+		border-radius: 10px;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		display: flex;
+		flex-direction: column;
+		gap: 0.15rem;
+		font-size: 0.8rem;
+	}
+
+	.ok-txt {
+		color: #10b981;
+	}
+
+	.warn-txt {
+		color: #f59e0b;
+	}
+
+	.btn-danger {
+		border-color: color-mix(in srgb, #ef4444 45%, var(--border));
+		color: #ef4444;
+	}
+
+	@media (max-width: 900px) {
+		.library-explorer-grid {
+			grid-template-columns: 1fr;
+		}
+		.library-tree-pane {
+			max-height: 320px;
+		}
+	}
+</style>

@@ -1,0 +1,4573 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { fly, fade, scale } from 'svelte/transition';
+	import { cubicOut } from 'svelte/easing';
+	import {
+		api,
+		type PlatformPresetItem,
+		type PlatformSummaryResponse,
+		type ProcessedPreviewItem,
+		type ProcessedPreviewResult,
+		type UserProfile
+	} from '$lib/api';
+	import ImageDropzone from '$lib/components/ImageDropzone.svelte';
+	import GimpImageEditor from '$lib/components/GimpImageEditor.svelte';
+	import CentralLayerStudio from '$lib/components/CentralLayerStudio.svelte';
+	import ProtectedPreviewCanvas from '$lib/components/ProtectedPreviewCanvas.svelte';
+	import EcommerceCanvasEditor from '$lib/components/EcommerceCanvasEditor.svelte';
+	import UserLibraryView from '$lib/components/UserLibraryView.svelte';
+	import FlyerStudioEditor from '$lib/components/FlyerStudioEditor.svelte';
+	import { resolveBrowserSafePreview } from '$lib/localThumbnailCache';
+	import {
+		filterPortalsByRegion,
+		getPortalRegionalMeta,
+		getRegionLabel,
+		type EcommerceRegionFilter
+	} from '$lib/ecommerceRegions';
+	import {
+		buildLocalizedUrl,
+		localeToUrlSlug,
+		urlSlugToLocale,
+		type SectionKey,
+		type SupportedLocale,
+		type UrlLangSlug
+	} from '$lib/i18n';
+	import { buildSeoMetadata, DEFAULT_OG_IMAGE, SITE_NAME } from '$lib/seo';
+	import {
+		appState,
+		AI_CYCLE_CREDIT_COST,
+		AI_EDITS_PER_CYCLE,
+		NORMAL_CYCLE_CREDIT_COST,
+		NORMAL_EDITS_PER_CYCLE,
+		PROJECT_EDITS_PER_CREDIT,
+		type BrandTheme
+	} from '$lib/stores.svelte';
+
+	export type SectionSlug = SectionKey;
+
+	let {
+		langSlug = 'ptbr',
+		section = 'inicio'
+	}: {
+		langSlug: UrlLangSlug;
+		section: SectionSlug;
+	} = $props();
+
+	let sidebarExpanded = $state(true);
+	let mobileMenuOpen = $state(false);
+	let langMenuOpen = $state(false);
+	let quickPaletteOpen = $state(false);
+	let quickPaletteQuery = $state('');
+	let searchQuery = $state('');
+	let categoryFilter = $state<'all' | 'converter' | 'ecommerce' | 'crop' | 'ai' | 'video'>('all');
+
+	// Sincroniza o idioma da aplicação sempre que o segmento /ptbr, /eng ou /esp na URL mudar
+	$effect(() => {
+		const targetLocale = urlSlugToLocale(langSlug);
+		if (targetLocale && appState.locale !== targetLocale) {
+			void appState.setLocale(targetLocale, false);
+		}
+	});
+
+	// --- Auth Landing Screen state ---
+	let authMode = $state<'login' | 'register'>('login');
+	let socialProviders = $state<{
+		devMode: boolean;
+		google: { enabled: boolean; liveOAuth: boolean; authorizeUrl: string | null };
+		facebook: { enabled: boolean; liveOAuth: boolean; authorizeUrl: string | null };
+	} | null>(null);
+
+	let socialModalProvider = $state<'google' | 'facebook' | null>(null);
+	let socialEmail = $state('');
+	let socialDisplayName = $state('');
+
+	let loginIdentifier = $state('');
+	let loginPassword = $state('');
+	let regUsername = $state('');
+	let regEmail = $state('');
+	let regPassword = $state('');
+	let regConfirmPassword = $state('');
+	let adminKeyInput = $state('');
+
+	let busy = $state(false);
+	let statusMessage = $state<string | null>(null);
+	let errorMessage = $state<string | null>(null);
+	let previewResult = $state<ProcessedPreviewResult | null>(null);
+	let activePreviewItem = $state<ProcessedPreviewItem | null>(null);
+	let previewFineTuneActive = $state(false);
+	let previewFineTuneFile = $state<File | null>(null);
+	let previewFineTuneExporter = $state<(() => Promise<File>) | null>(null);
+	let lastJson = $state<unknown>(null);
+
+	// Limpa a tela de pré-visualização ao trocar de seção no menu lateral
+	$effect(() => {
+		const _s = section;
+		previewResult = null;
+		activePreviewItem = null;
+	});
+
+	// --- Instância Global do Editor GIMP (utilizável em qualquer campo de imagem) ---
+	let editorModalFile = $state<File | null>(null);
+	let editorModalCallback: ((edited: File) => void) | null = null;
+
+	function openGlobalEditor(file: File, onEdited: (edited: File) => void) {
+		editorModalFile = file;
+		editorModalCallback = onEdited;
+	}
+
+	function handleGlobalEditorApply(edited: File) {
+		editorModalCallback?.(edited);
+		editorModalFile = null;
+		editorModalCallback = null;
+		statusMessage = `Imagem editada no Editor (${edited.name}) aplicada ao campo!`;
+	}
+
+	// --- Sub-menus internos repaginados (IA Studio & Thumbnails) ---
+	let aiSubTab = $state<'remove-bg' | 'contextual'>('remove-bg');
+	let thumbSubTab = $state<'studio' | 'extract'>('studio');
+	let ecomCustomSize = $state(false);
+	let videoTargetW = $state(1280);
+	let videoTargetH = $state(720);
+
+	// --- Admin state ---
+	let adminUsers = $state<UserProfile[]>([]);
+	let adminGrantAmount = $state(100);
+
+	// --- Converter ---
+	let convFile = $state<File | null>(null);
+	let convBatchFile = $state<File | null>(null);
+	let convBatchFormats = $state<string[]>(['webp', 'png', 'jpg', 'ico']);
+	let convFormat = $state('webp');
+	let convQuality = $state(88);
+	let convIcoSizes = $state('16,32,48,64,128,256');
+
+	// --- E-Commerce dinâmico (modelo PresetsCatalogApi/wwwroot) ---
+	let ecomSummary = $state<PlatformSummaryResponse | null>(null);
+	let ecomSelectedPortal = $state<string>('');
+	let ecomPortalPresets = $state<PlatformPresetItem[]>([]);
+	let ecomPortalCache = $state<string>('');
+	let ecomSelectedPreset = $state<PlatformPresetItem | null>(null);
+	let ecomLoadingPortals = $state(false);
+	let ecomFile = $state<File | null>(null);
+	let ecomPlatform = $state('MercadoLivre');
+	let ecomWidth = $state(1200);
+	let ecomHeight = $state(1200);
+	let ecomFormat = $state('webp');
+	let ecomQuality = $state(88);
+	let ecomRegionFilter = $state<EcommerceRegionFilter>('BR');
+	let ecomRegionManuallyChanged = $state(false);
+	let ecomDropdownOpen = $state(true);
+	let ecomShowFormatsModal = $state(false);
+	let ecomComposeExporter = $state<(() => Promise<File>) | null>(null);
+	let videoFile = $state<File | null>(null);
+	let videoTime = $state(1);
+
+	let regionalEcomPortals = $derived(
+		filterPortalsByRegion(ecomSummary?.platforms ?? [], ecomRegionFilter)
+	);
+
+	let activeEcomPortalMeta = $derived(
+		ecomSelectedPortal ? getPortalRegionalMeta(ecomSelectedPortal) : null
+	);
+
+	let activeEcomTargetDims = $derived.by(() => {
+		if (ecomCustomSize) return { width: ecomWidth, height: ecomHeight };
+		if (ecomSelectedPreset) {
+			return {
+				width: ecomSelectedPreset.targetDimensions.width,
+				height: ecomSelectedPreset.targetDimensions.height
+			};
+		}
+		const mainPreset =
+			ecomPortalPresets.find((p) => p.imageType === 'ProductMain') ?? ecomPortalPresets[0];
+		return mainPreset
+			? { width: mainPreset.targetDimensions.width, height: mainPreset.targetDimensions.height }
+			: { width: 1000, height: 1000 };
+	});
+
+	// Sincroniza o filtro regional de E-commerce com a localidade/idioma ativo
+	$effect(() => {
+		if (!ecomRegionManuallyChanged) {
+			ecomRegionFilter = appState.region;
+		}
+	});
+
+	// Garante que o portal selecionado pertence à região filtrada
+	$effect(() => {
+		if (!ecomCustomSize && regionalEcomPortals.length > 0) {
+			const stillVisible = regionalEcomPortals.some((p) => p.portalName === ecomSelectedPortal);
+			if (!stillVisible && appState.token) {
+				void selectEcommercePortal(regionalEcomPortals[0].portalName);
+			}
+		}
+	});
+
+	async function getPreparedEcommerceFile(): Promise<File> {
+		if (!ecomFile) throw new Error('Selecione uma imagem primeiro.');
+		if (ecomComposeExporter) {
+			return await ecomComposeExporter();
+		}
+		return ecomFile;
+	}
+
+	async function loadEcommercePortals(forceReload = false) {
+		if (!appState.token) return;
+		if (!forceReload && ecomSummary && ecomSummary.platforms.length > 0) return;
+		ecomLoadingPortals = true;
+		try {
+			const summary = await api.getPlatformPresetsSummary(appState.token);
+			ecomSummary = summary;
+			const visible = filterPortalsByRegion(summary.platforms, ecomRegionFilter);
+			const pool = visible.length > 0 ? visible : summary.platforms;
+			if (pool.length > 0) {
+				const target =
+					pool.find((p) => p.portalName === ecomSelectedPortal)?.portalName ??
+					pool[0].portalName;
+				await selectEcommercePortal(target);
+			}
+		} catch (err) {
+			errorMessage = err instanceof Error ? err.message : String(err);
+		} finally {
+			ecomLoadingPortals = false;
+		}
+	}
+
+	async function selectEcommercePortal(portalName: string) {
+		if (!appState.token) return;
+		ecomSelectedPortal = portalName;
+		ecomCustomSize = false;
+		ecomSelectedPreset = null;
+		try {
+			const res = await api.getPresetsByPortal(appState.token, portalName);
+			ecomPortalPresets = res.items;
+			ecomPortalCache = res.cacheHeader;
+		} catch (err) {
+			errorMessage = err instanceof Error ? err.message : String(err);
+		}
+	}
+
+	// Carrega automaticamente os portais da MainApi ao abrir a seção E-commerce
+	$effect(() => {
+		if (section === 'ecommerce' && appState.token) {
+			void loadEcommercePortals(false);
+		}
+	});
+
+	// --- GIMP 4-Edge Crop ---
+	let cropFile = $state<File | null>(null);
+
+	// --- AI Studio ---
+	let aiFile = $state<File | null>(null);
+	let aiPrompt = $state('');
+	let mergeBaseFile = $state<File | null>(null);
+	let mergeOverlayFile = $state<File | null>(null);
+	let mergeTitle = $state('OFERTA');
+
+	// --- Perfil do Usuário (Alterar/Gerar Senha + Vincular Google/Facebook + Extrato) ---
+	let profileCurrentPassword = $state('');
+	let profileNewPassword = $state('');
+	let profileShowPassword = $state(false);
+	let profileDevLinkProvider = $state<'google' | 'facebook' | null>(null);
+	let profileDevLinkEmail = $state('');
+
+	let totalCreditsSpent = $derived(
+		(appState.creditsSummary?.recentTransactions ?? [])
+			.filter((t) => t.amount < 0)
+			.reduce((acc, t) => acc + Math.abs(t.amount), 0)
+	);
+
+	let totalCreditsReceived = $derived(
+		(appState.creditsSummary?.recentTransactions ?? [])
+			.filter((t) => t.amount > 0)
+			.reduce((acc, t) => acc + t.amount, 0)
+	);
+
+	function generateStrongPassword32() {
+		const bytes = new Uint8Array(16);
+		crypto.getRandomValues(bytes);
+		const hex32 = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+		profileNewPassword = hex32;
+		profileShowPassword = true;
+		if (navigator.clipboard) {
+			void navigator.clipboard.writeText(hex32).catch(() => {});
+		}
+		statusMessage = 'Senha aleatória de 32 caracteres gerada e copiada! Clique em Salvar Nova Senha para aplicar.';
+	}
+
+	async function handleSaveProfilePassword(e: SubmitEvent) {
+		e.preventDefault();
+		await runAction(async () => {
+			const token = requireToken();
+			if (profileNewPassword.trim().length < 8) {
+				throw new Error('A nova senha deve ter pelo menos 8 caracteres.');
+			}
+			const res = await api.changeMyPassword(
+				token,
+				profileNewPassword.trim(),
+				profileCurrentPassword.trim() || undefined
+			);
+			profileCurrentPassword = '';
+			profileNewPassword = '';
+			statusMessage = res.message || 'Senha atualizada com sucesso!';
+		});
+	}
+
+	function handleStartSocialLink(provider: 'google' | 'facebook') {
+		clearOutput();
+		const cfg = socialProviders?.[provider];
+		if (cfg?.liveOAuth && cfg.authorizeUrl) {
+			sessionStorage.setItem('myimgtools:social_link_mode', '1');
+			window.location.href = cfg.authorizeUrl;
+			return;
+		}
+		profileDevLinkProvider = provider;
+		profileDevLinkEmail = appState.user?.email || `usuario.${provider}@email.com`;
+	}
+
+	async function confirmProfileDevLink(e: SubmitEvent) {
+		e.preventDefault();
+		if (!profileDevLinkProvider) return;
+		const prov = profileDevLinkProvider;
+		await runAction(async () => {
+			const token = requireToken();
+			const res = await api.devLinkSocialAccount(token, prov, profileDevLinkEmail);
+			await appState.refreshUserSession();
+			profileDevLinkProvider = null;
+			statusMessage = res.message;
+		});
+	}
+
+	async function handleUnlinkSocial(provider: 'google' | 'facebook') {
+		await runAction(async () => {
+			const token = requireToken();
+			await api.unlinkSocialAccount(token, provider);
+			await appState.refreshUserSession();
+			statusMessage = `Conta ${provider.toUpperCase()} desvinculada do seu perfil.`;
+		});
+	}
+
+	// --- Presets ---
+	let presetsCache = $state<string>('');
+	let presetsList = $state<unknown[]>([]);
+
+	interface ToolTile {
+		id: string;
+		category: 'converter' | 'ecommerce' | 'crop' | 'ai' | 'video';
+		title: string;
+		subtitle: string;
+		icon: string;
+		accent: string;
+		credits: number;
+		action: () => void;
+	}
+
+	let quickTools = $derived<ToolTile[]>([
+		{
+			id: 'conv-webp',
+			category: 'converter',
+			title: appState.t.primaryActionConverter,
+			subtitle: 'WebP · AVIF · PNG · JPG',
+			icon: '🔄',
+			accent: 'tile-indigo',
+			credits: 1,
+			action: () => {
+				convFormat = 'webp';
+				navigateTo('formatos');
+			}
+		},
+		{
+			id: 'conv-ico',
+			category: 'converter',
+			title: 'Ícone Windows .ICO',
+			subtitle: '16px até 256px multi-size',
+			icon: '🪟',
+			accent: 'tile-cyan',
+			credits: 1,
+			action: () => {
+				convFormat = 'ico';
+				navigateTo('formatos');
+			}
+		},
+		{
+			id: 'conv-zip',
+			category: 'converter',
+			title: 'Conversão em Lote ZIP',
+			subtitle: 'Upload múltiplo + R2',
+			icon: '📦',
+			accent: 'tile-blue',
+			credits: 1,
+			action: () => navigateTo('formatos')
+		},
+		{
+			id: 'ecom-ml',
+			category: 'ecommerce',
+			title: 'Mercado Livre 1200²',
+			subtitle: 'Thumb WebP + ZIP R2',
+			icon: '🛒',
+			accent: 'tile-amber',
+			credits: 1,
+			action: () => {
+				applyEcommercePreset('MercadoLivre', 1200, 1200);
+				navigateTo('ecommerce');
+			}
+		},
+		{
+			id: 'ecom-shopee',
+			category: 'ecommerce',
+			title: 'Shopee 1024²',
+			subtitle: 'Otimizado p/ catálogo',
+			icon: '🛍️',
+			accent: 'tile-coral',
+			credits: 1,
+			action: () => {
+				applyEcommercePreset('Shopee', 1024, 1024);
+				navigateTo('ecommerce');
+			}
+		},
+		{
+			id: 'ecom-amazon',
+			category: 'ecommerce',
+			title: 'Amazon 1600²',
+			subtitle: 'Zoom HD + pacote ZIP',
+			icon: '📦',
+			accent: 'tile-emerald',
+			credits: 1,
+			action: () => {
+				applyEcommercePreset('Amazon', 1600, 1600);
+				navigateTo('ecommerce');
+			}
+		},
+		{
+			id: 'crop-editor',
+			category: 'crop',
+			title: appState.t.primaryActionCrop,
+			subtitle: 'Corte nos 4 lados + redimensionar',
+			icon: '✂️',
+			accent: 'tile-violet',
+			credits: 1,
+			action: () => navigateTo('recorte')
+		},
+		{
+			id: 'ai-bg',
+			category: 'ai',
+			title: 'Remover Fundo Transparente',
+			subtitle: 'Recorte automático com IA',
+			icon: '✨',
+			accent: 'tile-pink',
+			credits: 2,
+			action: () => navigateTo('ia-studio')
+		},
+		{
+			id: 'ai-context',
+			category: 'ai',
+			title: 'Fundo Contextual IA',
+			subtitle: 'Recorte + cenário sob medida',
+			icon: '🎨',
+			accent: 'tile-indigo',
+			credits: 2,
+			action: () => navigateTo('ia-studio')
+		},
+		{
+			id: 'vid-thumb',
+			category: 'video',
+			title: 'Thumbnails & Vídeo',
+			subtitle: 'Camadas IA + capa de vídeo',
+			icon: '🎬',
+			accent: 'tile-cyan',
+			credits: 2,
+			action: () => navigateTo('thumbnails')
+		},
+		{
+			id: 'flyers-studio',
+			category: 'ai',
+			title: 'Flyers & Cartazes IA',
+			subtitle: 'Camadas editáveis + 12 fontes',
+			icon: '📰',
+			accent: 'tile-coral',
+			credits: 2,
+			action: () => navigateTo('flyers')
+		}
+	]);
+
+	let filteredTools = $derived(
+		quickTools.filter((tool) => {
+			const matchCat = categoryFilter === 'all' || tool.category === categoryFilter;
+			const q = searchQuery.trim().toLowerCase();
+			const matchQ =
+				!q || tool.title.toLowerCase().includes(q) || tool.subtitle.toLowerCase().includes(q) || tool.category.includes(q);
+			return matchCat && matchQ;
+		})
+	);
+
+	let passwordScore = $derived.by(() => {
+		const p = regPassword;
+		if (!p) return 0;
+		let s = 0;
+		if (p.length >= 8) s++;
+		if (/[A-Z]/.test(p)) s++;
+		if (/[0-9]/.test(p)) s++;
+		if (/[^A-Za-z0-9]/.test(p)) s++;
+		return s;
+	});
+
+	let currentLangLabel = $derived(
+		langSlug === 'ptbr' ? '🇧🇷 PT-BR' : langSlug === 'esp' ? '🌎 ESP' : '🇺🇸 ENG'
+	);
+
+	onMount(async () => {
+		try {
+			socialProviders = await api.getSocialProviders();
+		} catch {
+			// ignora se offline
+		}
+	});
+
+	function navigateTo(nextSection: SectionSlug) {
+		mobileMenuOpen = false;
+		langMenuOpen = false;
+		void goto(buildLocalizedUrl(langSlug, nextSection));
+	}
+
+	async function changeLanguage(newLocale: SupportedLocale) {
+		langMenuOpen = false;
+		const nextSlug = localeToUrlSlug(newLocale);
+		await appState.setLocale(newLocale, true);
+		await goto(buildLocalizedUrl(nextSlug, section), { replaceState: false });
+	}
+
+	function clearOutput() {
+		errorMessage = null;
+		statusMessage = null;
+	}
+
+	function switchAuthMode(next: 'login' | 'register') {
+		clearOutput();
+		authMode = next;
+	}
+
+	function toggleBatchFormat(fmt: string) {
+		if (convBatchFormats.includes(fmt)) {
+			if (convBatchFormats.length > 1) {
+				convBatchFormats = convBatchFormats.filter((f) => f !== fmt);
+			}
+		} else {
+			convBatchFormats = [...convBatchFormats, fmt];
+		}
+	}
+
+	async function saveResultToLibraryAsync(result: ProcessedPreviewResult) {
+		const token = appState.token;
+		if (!token) return;
+		try {
+			const meta = (result.rawMeta ?? {}) as Record<string, unknown>;
+			const zipKey = typeof meta.zipArchiveStorageKey === 'string' ? meta.zipArchiveStorageKey : null;
+
+			// Regra específica de E-commerce: salvar SOMENTE o ZIP e uma miniatura da imagem enviada pelo usuário
+			if (section === 'ecommerce' && zipKey && result.zipDownload) {
+				let userThumbKey = '';
+				if (ecomFile) {
+					const safeThumb = await resolveBrowserSafePreview(ecomFile, { maxDim: 360, token });
+					if (safeThumb?.blob) {
+						const thumbFile = new File(
+							[safeThumb.blob],
+							`thumb_${ecomFile.name.replace(/\.[^.]+$/, '')}.webp`,
+							{ type: safeThumb.mimeType || 'image/webp' }
+						);
+						const uploaded = await api.uploadLibraryImage(token, thumbFile, { skipLibraryRecord: true });
+						userThumbKey = uploaded.storageKey || '';
+					}
+				}
+				if (!userThumbKey) {
+					const outputs = Array.isArray(meta.outputs) ? (meta.outputs as Array<Record<string, unknown>>) : [];
+					userThumbKey =
+						String(outputs[0]?.thumbnailStorageKey || outputs[0]?.storageKey || zipKey);
+				}
+
+				const portalLabel =
+					activeEcomPortalMeta?.labels[appState.locale] ?? (ecomSelectedPortal || 'E-commerce');
+				await api.saveLibraryItem(token, {
+					category: 'ecommerce',
+					folderName: 'E-commerce',
+					subFolder: portalLabel,
+					title: `${portalLabel} — ${ecomFile?.name ?? result.zipDownload.fileName}`,
+					operationType: 'ecommerce-kit-zip',
+					changeDetails: `${result.title} · ${result.subtitle}`,
+					sourceService: 'media',
+					thumbnailStorageKey: userThumbKey,
+					assetStorageKey: zipKey,
+					assetFileName: result.zipDownload.fileName,
+					assetContentType: 'application/zip',
+					isEcommerceKit: true,
+					width: result.primary?.width ?? null,
+					height: result.primary?.height ?? null
+				});
+				return;
+			}
+
+			// Demais operações (Formatos, Recorte, Estúdio IA, Thumbnails)
+			const directKey =
+				(typeof meta.storageKey === 'string' && meta.storageKey) ||
+				(Array.isArray(meta.outputs) && typeof (meta.outputs[0] as Record<string, unknown>)?.storageKey === 'string'
+					? String((meta.outputs[0] as Record<string, unknown>).storageKey)
+					: null);
+
+			let sourceService =
+				section === 'formatos'
+					? 'converter'
+					: section === 'ia-studio'
+						? 'ai'
+						: 'media';
+
+			let assetKey = directKey;
+			let thumbKey = directKey;
+
+			// Se a imagem foi renderizada no canvas local (ex: Thumbnail em Camadas), sobe para o storage da biblioteca
+			if (!assetKey && result.primary?.blob) {
+				const upFile = new File([result.primary.blob], result.primary.fileName, {
+					type: result.primary.contentType || 'image/png'
+				});
+				const uploaded = await api.uploadLibraryImage(token, upFile, { skipLibraryRecord: true });
+				if (uploaded.storageKey) {
+					assetKey = uploaded.storageKey;
+					thumbKey = uploaded.storageKey;
+					sourceService = 'library';
+				}
+			}
+
+			if (!assetKey) return;
+
+			const folderMap: Record<string, { folder: string; sub: string }> = {
+				formatos: { folder: 'Formatos', sub: result.primary?.format?.toUpperCase() || 'Conversão' },
+				ecommerce: { folder: 'E-commerce', sub: ecomSelectedPortal || 'Personalizado' },
+				recorte: { folder: 'Recortes', sub: 'Editor 4 Bordas' },
+				'ia-studio': { folder: 'Estúdio IA', sub: 'Manipulação IA' },
+				thumbnails: { folder: 'Thumbnails', sub: 'Camadas IA' }
+			};
+			const mapped = folderMap[section] ?? { folder: 'Projetos', sub: 'Geral' };
+
+			await api.saveLibraryItem(token, {
+				category: section,
+				folderName: mapped.folder,
+				subFolder: mapped.sub,
+				title: result.primary?.fileName || result.title,
+				operationType: section,
+				changeDetails: `${result.title} · ${result.subtitle}`,
+				sourceService,
+				thumbnailStorageKey: thumbKey || assetKey,
+				assetStorageKey: assetKey,
+				assetFileName: result.primary?.fileName || 'imagem.png',
+				assetContentType: result.primary?.contentType || 'image/png',
+				isEcommerceKit: false,
+				width: result.primary?.width ?? null,
+				height: result.primary?.height ?? null
+			});
+		} catch {
+			// Salvamento na biblioteca é best-effort para nunca interromper o fluxo principal
+		}
+	}
+
+	async function showPreview(result: ProcessedPreviewResult, countModification = true) {
+		let chargeNotice = '';
+		if (countModification) {
+			const kind = section === 'ia-studio' || section === 'thumbnails' ? 'ai' : 'normal';
+			const charge = await appState.registerProjectModification(result.title, kind);
+			chargeNotice = ` · ${charge.notice}`;
+		}
+		previewResult = result;
+		activePreviewItem = result.primary;
+		lastJson = result.rawMeta;
+		statusMessage = `${result.title}${chargeNotice}`;
+		void saveResultToLibraryAsync(result);
+	}
+
+	function triggerProtectedDownload(blob: Blob, fileName: string) {
+		const url = URL.createObjectURL(blob);
+		const a = document.createElement('a');
+		a.href = url;
+		a.download = fileName;
+		a.style.display = 'none';
+		document.body.appendChild(a);
+		a.click();
+		document.body.removeChild(a);
+		setTimeout(() => URL.revokeObjectURL(url), 1500);
+	}
+
+	async function triggerProtectedZipDownload(zipUrl: string, fileName: string) {
+		const res = await fetch(zipUrl);
+		const blob = await res.blob();
+		triggerProtectedDownload(blob, fileName);
+	}
+
+	function backToEditor() {
+		previewFineTuneActive = false;
+		previewFineTuneFile = null;
+		previewFineTuneExporter = null;
+		previewResult = null;
+		activePreviewItem = null;
+		statusMessage = null;
+	}
+
+	function openPostProcessFineTune() {
+		if (!activePreviewItem) return;
+		previewFineTuneFile = new File([activePreviewItem.blob], activePreviewItem.fileName, {
+			type: activePreviewItem.contentType || 'image/png'
+		});
+		previewFineTuneActive = true;
+	}
+
+	async function applyPostProcessFineTune() {
+		if (!previewFineTuneExporter || !activePreviewItem || !previewResult) return;
+		const adjustedFile = await previewFineTuneExporter();
+		const newBlobUrl = URL.createObjectURL(adjustedFile);
+		const updatedItem: ProcessedPreviewItem = {
+			...activePreviewItem,
+			blob: adjustedFile,
+			blobUrl: newBlobUrl,
+			fileName: adjustedFile.name,
+			contentType: adjustedFile.type || 'image/png'
+		};
+
+		const updatedGallery = previewResult.gallery.map((g) =>
+			g.fileName === activePreviewItem?.fileName ? updatedItem : g
+		);
+		previewResult = {
+			...previewResult,
+			primary:
+				previewResult.primary?.fileName === activePreviewItem.fileName
+					? updatedItem
+					: previewResult.primary,
+			gallery: updatedGallery
+		};
+		activePreviewItem = updatedItem;
+		previewFineTuneActive = false;
+		previewFineTuneFile = null;
+		statusMessage = `Ajuste fino aplicado em "${updatedItem.fileName}" — pronto para baixar!`;
+	}
+
+	function sendPreviewToGimpEditor() {
+		const item = activePreviewItem ?? previewResult?.primary;
+		if (!item) return;
+		const editedSource = new File([item.blob], item.fileName, { type: item.contentType || 'image/png' });
+		openGlobalEditor(editedSource, (newFile) => {
+			if (section === 'formatos') convFile = newFile;
+			else if (section === 'ecommerce') ecomFile = newFile;
+			else if (section === 'recorte') cropFile = newFile;
+			else if (section === 'ia-studio') aiFile = newFile;
+			else if (section === 'thumbnails') mergeBaseFile = newFile;
+			previewResult = null;
+			activePreviewItem = null;
+		});
+	}
+
+	function setResult(res: unknown, okMsg: string) {
+		lastJson = res;
+		statusMessage = okMsg;
+	}
+
+	async function runAction(fn: () => Promise<void>) {
+		clearOutput();
+		busy = true;
+		try {
+			await fn();
+		} catch (err) {
+			errorMessage = err instanceof Error ? err.message : String(err);
+		} finally {
+			busy = false;
+		}
+	}
+
+	function requireToken(): string {
+		if (!appState.token) {
+			throw new Error(appState.t.authRequiredBanner);
+		}
+		return appState.token;
+	}
+
+	function applyEcommercePreset(platform: string, w: number, h: number) {
+		ecomPlatform = platform;
+		ecomWidth = w;
+		ecomHeight = h;
+		ecomCustomSize = platform === 'Custom';
+	}
+
+	function localizedServiceName(item: { namePtBr: string; nameEnUs: string; nameEs419: string }) {
+		if (appState.locale === 'en-US') return item.nameEnUs;
+		if (appState.locale === 'es-419') return item.nameEs419;
+		return item.namePtBr;
+	}
+
+	async function handleSecureLogin(e: SubmitEvent) {
+		e.preventDefault();
+		await runAction(async () => {
+			const res = await api.loginDirect(loginIdentifier, loginPassword);
+			await appState.setSessionToken(res.access_token);
+			await goto(buildLocalizedUrl(langSlug, 'inicio'));
+			statusMessage = `Bem-vindo, ${appState.user?.username ?? loginIdentifier}!`;
+		});
+	}
+
+	async function handleSecureRegister(e: SubmitEvent) {
+		e.preventDefault();
+		await runAction(async () => {
+			if (regPassword.length < 8) {
+				throw new Error('Use uma senha segura com pelo menos 8 caracteres.');
+			}
+			if (regPassword !== regConfirmPassword) {
+				throw new Error('As senhas digitadas não coincidem.');
+			}
+			await api.registerUser(regUsername, regEmail, regPassword);
+			const res = await api.loginDirect(regUsername, regPassword);
+			await appState.setSessionToken(res.access_token);
+			await appState.setColorScheme(appState.colorScheme);
+			await goto(buildLocalizedUrl(langSlug, 'inicio'));
+			statusMessage = `Conta segura criada com 10 créditos iniciais!`;
+		});
+	}
+
+	function handleSocialAuth(provider: 'google' | 'facebook') {
+		clearOutput();
+		const cfg = socialProviders?.[provider];
+		if (cfg?.liveOAuth && cfg.authorizeUrl) {
+			window.location.href = cfg.authorizeUrl;
+			return;
+		}
+		socialModalProvider = provider;
+		socialEmail = provider === 'google' ? 'usuario.google@gmail.com' : 'usuario.facebook@fb.com';
+		socialDisplayName = provider === 'google' ? 'Google Tester' : 'Facebook Tester';
+	}
+
+	async function confirmSocialDevLogin(e: SubmitEvent) {
+		e.preventDefault();
+		if (!socialModalProvider) return;
+		const provider = socialModalProvider;
+		await runAction(async () => {
+			const res = await api.loginSocialDev(provider, socialEmail, socialDisplayName);
+			await appState.setSessionToken(res.access_token);
+			await appState.setColorScheme(appState.colorScheme);
+			socialModalProvider = null;
+			await goto(buildLocalizedUrl(langSlug, 'inicio'));
+			statusMessage = `Autenticado via ${provider.toUpperCase()} (${appState.user?.email ?? socialEmail})!`;
+		});
+	}
+
+	function userInitials(username?: string) {
+		if (!username) return 'U';
+		return username.slice(0, 2).toUpperCase();
+	}
+
+	// ===== SEO DINÂMICO (GOOGLE + BING) =====
+	let seoMeta = $derived(buildSeoMetadata(appState.locale, langSlug, section));
+
+	$effect(() => {
+		if (typeof document !== 'undefined') {
+			document.documentElement.lang = appState.locale;
+		}
+	});
+
+	// ===== UX: BREADCRUMB, ATALHOS DE TECLADO (Ctrl+K / Escape) & PALETA RÁPIDA =====
+	let currentSectionLabel = $derived.by(() => {
+		switch (section) {
+			case 'inicio':
+				return appState.t.railHome;
+			case 'formatos':
+				return appState.t.railFormat;
+			case 'ecommerce':
+				return appState.t.railEcommerce;
+			case 'recorte':
+				return appState.t.railCrop;
+			case 'ia-studio':
+				return appState.t.railAi;
+			case 'thumbnails':
+				return appState.t.railThumbnails;
+			case 'flyers':
+				return appState.t.railFlyers;
+			case 'biblioteca':
+				return appState.t.railLibrary;
+			case 'planos':
+				return appState.t.railBilling;
+			case 'conta':
+				return appState.t.railAccount;
+			default:
+				return appState.t.railHome;
+		}
+	});
+
+	let quickPaletteItems = $derived.by(() => {
+		const base: { id: string; icon: string; label: string; hint: string; run: () => void }[] = [
+			{ id: 'inicio', icon: '🏠', label: appState.t.railHome, hint: 'Página inicial', run: () => navigateTo('inicio') },
+			{ id: 'formatos', icon: '🔄', label: appState.t.tabConverter, hint: 'PNG, JPG, WebP, AVIF, ICO', run: () => navigateTo('formatos') },
+			{ id: 'ecommerce', icon: '🛒', label: appState.t.railEcommerce, hint: 'Mercado Livre, Shopee, Amazon', run: () => navigateTo('ecommerce') },
+			{ id: 'recorte', icon: '✂️', label: appState.t.railCrop, hint: 'Recorte 4 bordas com réguas', run: () => navigateTo('recorte') },
+			{ id: 'ia-studio', icon: '✨', label: appState.t.railAi, hint: 'Remover fundo e cenários IA', run: () => navigateTo('ia-studio') },
+			{ id: 'thumbnails', icon: '🎬', label: appState.t.railThumbnails, hint: 'Camadas IA + capa de vídeo', run: () => navigateTo('thumbnails') },
+			{ id: 'flyers', icon: '📰', label: appState.t.railFlyers, hint: 'Flyers e cartazes em camadas', run: () => navigateTo('flyers') },
+			{ id: 'biblioteca', icon: '📚', label: appState.t.railLibrary, hint: 'Seus arquivos e projetos salvos', run: () => navigateTo('biblioteca') },
+			{ id: 'planos', icon: '💳', label: appState.t.railBilling, hint: 'Planos e pacotes de créditos', run: () => navigateTo('planos') },
+			{ id: 'conta', icon: '👤', label: appState.t.railAccount, hint: 'Perfil, senha e extrato', run: () => navigateTo('conta') },
+			{
+				id: 'theme',
+				icon: appState.colorScheme === 'dark' ? '☀️' : '🌙',
+				label: appState.colorScheme === 'dark' ? appState.t.themeLight : appState.t.themeDark,
+				hint: 'Alternar tema claro/escuro',
+				run: () => appState.toggleColorScheme()
+			}
+		];
+		const q = quickPaletteQuery.trim().toLowerCase();
+		if (!q) return base;
+		return base.filter((i) => i.label.toLowerCase().includes(q) || i.hint.toLowerCase().includes(q));
+	});
+
+	function handleGlobalKeydown(e: KeyboardEvent) {
+		if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+			if (!appState.token) return;
+			e.preventDefault();
+			quickPaletteOpen = !quickPaletteOpen;
+			quickPaletteQuery = '';
+			return;
+		}
+		if (e.key === 'Escape') {
+			quickPaletteOpen = false;
+			langMenuOpen = false;
+			mobileMenuOpen = false;
+		}
+	}
+</script>
+
+<svelte:window onkeydown={handleGlobalKeydown} />
+
+<svelte:head>
+	<title>{seoMeta.title}</title>
+	<meta name="description" content={seoMeta.description} />
+	<meta name="keywords" content={seoMeta.keywords} />
+	<meta name="robots" content={seoMeta.robots} />
+	<meta name="googlebot" content={seoMeta.robots} />
+	<meta name="bingbot" content={seoMeta.robots} />
+	<link rel="canonical" href={seoMeta.canonicalUrl} />
+	{#each seoMeta.hreflangs as hl (hl.lang)}
+		<link rel="alternate" hreflang={hl.lang} href={hl.href} />
+	{/each}
+	<meta property="og:type" content="website" />
+	<meta property="og:site_name" content={SITE_NAME} />
+	<meta property="og:title" content={seoMeta.title} />
+	<meta property="og:description" content={seoMeta.description} />
+	<meta property="og:url" content={seoMeta.canonicalUrl} />
+	<meta property="og:image" content={DEFAULT_OG_IMAGE} />
+	<meta property="og:locale" content={seoMeta.ogLocale} />
+	{#each seoMeta.ogLocaleAlternates as altLoc (altLoc)}
+		<meta property="og:locale:alternate" content={altLoc} />
+	{/each}
+	<meta name="twitter:card" content="summary_large_image" />
+	<meta name="twitter:title" content={seoMeta.title} />
+	<meta name="twitter:description" content={seoMeta.description} />
+	<meta name="twitter:image" content={DEFAULT_OG_IMAGE} />
+	{#each seoMeta.jsonLd as schema, idx (idx)}
+		{@html `<script type="application/ld+json">${JSON.stringify(schema)}</script>`}
+	{/each}
+</svelte:head>
+
+<a class="skip-to-content" href="#main-content">Pular para o conteúdo principal</a>
+
+{#if !appState.token}
+	<!-- =========================================================================
+	     PÁGINA INICIAL DE LOGIN E CADASTRO (Google, Facebook, Login Seguro)
+	     ========================================================================= -->
+	<div class="auth-page" in:fade={{ duration: 220 }}>
+		<header class="auth-topbar">
+			<div class="brand">
+				<img src="/brand-app-icon.png" alt="MyImgTools" class="brand-icon-img" />
+				<div>
+					<div class="brand-name">MyImgTools</div>
+					<div class="brand-sub">{appState.t.brandTagline}</div>
+				</div>
+			</div>
+
+			<div class="topbar-controls">
+				<!-- Botão dedicado de Linguagem com menu /ptbr, /eng, /esp -->
+				<div class="lang-dropdown">
+					<button type="button" class="lang-btn" onclick={() => (langMenuOpen = !langMenuOpen)}>
+						🌐 {currentLangLabel} ▾
+					</button>
+					{#if langMenuOpen}
+						<div class="lang-popover card">
+							<button type="button" class:active={langSlug === 'ptbr'} onclick={() => changeLanguage('pt-BR')}>
+								🇧🇷 Português (BR) <span class="mono">/ptbr</span>
+							</button>
+							<button type="button" class:active={langSlug === 'eng'} onclick={() => changeLanguage('en-US')}>
+								🇺🇸 English (US) <span class="mono">/eng</span>
+							</button>
+							<button type="button" class:active={langSlug === 'esp'} onclick={() => changeLanguage('es-419')}>
+								🌎 Español (LatAm) <span class="mono">/esp</span>
+							</button>
+						</div>
+					{/if}
+				</div>
+
+				<select
+					class="compact-select"
+					aria-label="Brand Palette"
+					value={appState.brandTheme}
+					onchange={(e) => appState.setBrandTheme((e.currentTarget as HTMLSelectElement).value as BrandTheme)}
+				>
+					<option value="indigo-cyan">Indigo & Cyan</option>
+					<option value="emerald-graphite">Emerald & Graphite</option>
+					<option value="violet-coral">Violet & Coral</option>
+				</select>
+
+				<button class="btn" onclick={() => appState.toggleColorScheme()}>
+					{appState.colorScheme === 'dark' ? '☀️ ' + appState.t.themeLight : '🌙 ' + appState.t.themeDark}
+				</button>
+			</div>
+		</header>
+
+		<div class="auth-grid">
+			<section class="auth-showcase card">
+				<div class="showcase-hero">
+					<img src="/brand-app-icon.png" alt="MyImgTools App Icon" class="showcase-icon" />
+					<span class="badge badge-ok">🌍 /{langSlug} · {appState.locale} ({appState.region})</span>
+				</div>
+				<h1>{appState.t.heroTitle}</h1>
+				<p class="muted" style="margin-top: 0.65rem; line-height: 1.55;">{appState.t.heroSubtitle}</p>
+
+				<div class="showcase-features">
+					<div class="feature-item">
+						<span class="feature-dot">🔄</span>
+						<div>
+							<strong>{appState.t.primaryActionConverter}</strong>
+							<div class="muted">{appState.t.primaryActionConverterDesc}</div>
+						</div>
+					</div>
+					<div class="feature-item">
+						<span class="feature-dot">🛒</span>
+						<div>
+							<strong>{appState.t.primaryActionEcommerce}</strong>
+							<div class="muted">{appState.t.primaryActionEcommerceDesc}</div>
+						</div>
+					</div>
+					<div class="feature-item">
+						<span class="feature-dot">✨</span>
+						<div>
+							<strong>{appState.t.primaryActionAi}</strong>
+							<div class="muted">{appState.t.primaryActionAiDesc}</div>
+						</div>
+					</div>
+				</div>
+			</section>
+
+			<section class="auth-card card">
+				<div class="auth-switcher" role="tablist">
+					<div class="switcher-pill" class:is-register={authMode === 'register'}></div>
+					<button
+						type="button"
+						role="tab"
+						aria-selected={authMode === 'login'}
+						class:active={authMode === 'login'}
+						onclick={() => switchAuthMode('login')}
+					>
+						{appState.t.signIn}
+					</button>
+					<button
+						type="button"
+						role="tab"
+						aria-selected={authMode === 'register'}
+						class:active={authMode === 'register'}
+						onclick={() => switchAuthMode('register')}
+					>
+						{appState.t.signUp}
+					</button>
+				</div>
+
+				<div class="social-buttons">
+					<button type="button" class="btn social-btn" onclick={() => handleSocialAuth('google')}>
+						<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+							<path
+								fill="#4285F4"
+								d="M23.49 12.27c0-.79-.07-1.55-.2-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.64z"
+							/>
+							<path
+								fill="#34A853"
+								d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.1A12 12 0 0 0 12 24z"
+							/>
+							<path
+								fill="#FBBC05"
+								d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.29v-3.1H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.39l4-3.1z"
+							/>
+							<path
+								fill="#EA4335"
+								d="M12 4.76c1.76 0 3.34.61 4.59 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.61l4 3.1c.95-2.84 3.6-4.95 6.72-4.95z"
+							/>
+						</svg>
+						{appState.t.continueWithGoogle}
+					</button>
+
+					<button type="button" class="btn social-btn" onclick={() => handleSocialAuth('facebook')}>
+						<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+							<path
+								fill="#1877F2"
+								d="M24 12.07C24 5.41 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.1 10.13 24v-8.44H7.08v-3.49h3.05V9.41c0-3.02 1.79-4.7 4.53-4.7 1.31 0 2.68.24 2.68.24v2.97h-1.51c-1.49 0-1.95.93-1.95 1.89v2.26h3.33l-.53 3.49h-2.8V24C19.61 23.1 24 18.1 24 12.07z"
+							/>
+						</svg>
+						{appState.t.continueWithFacebook}
+					</button>
+				</div>
+
+				<div class="divider"><span>{appState.t.orSecureLogin}</span></div>
+
+				{#if errorMessage}
+					<div class="banner-err" style="margin-bottom: 0.85rem;">⚠️ {errorMessage}</div>
+				{/if}
+				{#if statusMessage}
+					<div class="banner-ok" style="margin-bottom: 0.85rem;">✅ {statusMessage}</div>
+				{/if}
+
+				<div class="auth-form-stage">
+					{#key authMode}
+						{#if authMode === 'login'}
+							<form
+								class="auth-form"
+								onsubmit={handleSecureLogin}
+								in:fly={{ x: -24, duration: 240, easing: cubicOut }}
+							>
+								<h2>{appState.t.secureLoginTitle}</h2>
+								<div class="field">
+									<label for="auth-id">{appState.t.identifierLabel}</label>
+									<input
+										id="auth-id"
+										type="text"
+										required
+										autocomplete="username"
+										placeholder="usuario ou nome@email.com"
+										bind:value={loginIdentifier}
+									/>
+								</div>
+								<div class="field">
+									<label for="auth-pass">{appState.t.password}</label>
+									<input
+										id="auth-pass"
+										type="password"
+										required
+										autocomplete="current-password"
+										bind:value={loginPassword}
+									/>
+								</div>
+								<button type="submit" class="btn btn-primary full" disabled={busy}>
+									{busy ? appState.t.processing : '🔐 ' + appState.t.signIn}
+								</button>
+
+								<button type="button" class="link-switch" onclick={() => switchAuthMode('register')}>
+									{appState.t.switchToRegister}
+								</button>
+							</form>
+						{:else}
+							<form
+								class="auth-form"
+								onsubmit={handleSecureRegister}
+								in:fly={{ x: 24, duration: 240, easing: cubicOut }}
+							>
+								<h2>{appState.t.secureRegisterTitle}</h2>
+								<div class="field">
+									<label for="reg-u">{appState.t.username}</label>
+									<input id="reg-u" type="text" required minlength="3" autocomplete="username" bind:value={regUsername} />
+								</div>
+								<div class="field">
+									<label for="reg-e">{appState.t.email}</label>
+									<input id="reg-e" type="email" required autocomplete="email" bind:value={regEmail} />
+								</div>
+								<div class="field">
+									<label for="reg-p">{appState.t.password}</label>
+									<input
+										id="reg-p"
+										type="password"
+										required
+										minlength="8"
+										autocomplete="new-password"
+										bind:value={regPassword}
+									/>
+									<div class="strength-bar">
+										<div class="strength-fill s-{passwordScore}" style="width: {passwordScore * 25}%;"></div>
+									</div>
+									<div class="muted" style="font-size: 0.75rem;">
+										{appState.t.passwordStrength}:
+										<strong>
+											{passwordScore <= 1 ? appState.t.weak : passwordScore <= 3 ? appState.t.medium : appState.t.strong}
+										</strong>
+										(8+ chars, A-Z, 0-9, !@#)
+									</div>
+								</div>
+								<div class="field">
+									<label for="reg-c">{appState.t.confirmPassword}</label>
+									<input
+										id="reg-c"
+										type="password"
+										required
+										autocomplete="new-password"
+										bind:value={regConfirmPassword}
+									/>
+								</div>
+
+								<button type="submit" class="btn btn-primary full" disabled={busy}>
+									{busy ? appState.t.processing : '🛡️ ' + appState.t.registerBtn}
+								</button>
+
+								<button type="button" class="link-switch" onclick={() => switchAuthMode('login')}>
+									{appState.t.switchToLogin}
+								</button>
+							</form>
+						{/if}
+					{/key}
+				</div>
+			</section>
+		</div>
+
+		{#if socialModalProvider}
+			<div class="modal-backdrop" transition:fade={{ duration: 150 }} role="dialog" aria-modal="true">
+				<form class="modal-card card" onsubmit={confirmSocialDevLogin} in:scale={{ start: 0.94, duration: 180 }}>
+					<div class="row-between" style="margin-bottom: 0.75rem;">
+						<h3>
+							{socialModalProvider === 'google' ? '🔵 Google' : '📘 Facebook'} — {appState.t.socialModalTitle}
+						</h3>
+						<button type="button" class="icon-btn" onclick={() => (socialModalProvider = null)}>✕</button>
+					</div>
+					<p class="muted" style="margin-bottom: 1rem;">{appState.t.socialModalHint}</p>
+
+					<div class="field">
+						<label for="soc-name">Nome da conta</label>
+						<input id="soc-name" type="text" required bind:value={socialDisplayName} />
+					</div>
+					<div class="field">
+						<label for="soc-email">E-mail ({socialModalProvider})</label>
+						<input id="soc-email" type="email" required bind:value={socialEmail} />
+					</div>
+
+					<div class="row-gap" style="justify-content: flex-end; margin-top: 1rem;">
+						<button type="button" class="btn" onclick={() => (socialModalProvider = null)}>Cancelar</button>
+						<button type="submit" class="btn btn-primary" disabled={busy}>
+							{busy ? appState.t.processing : appState.t.socialContinueBtn}
+						</button>
+					</div>
+				</form>
+			</div>
+		{/if}
+	</div>
+{:else}
+	<!-- =========================================================================
+	     PORTAL DESKTOP ESTILO CANVA (SEM FILA PARA USUÁRIOS + ROTAS /{lang}/{btn})
+	     ========================================================================= -->
+	<div class="canva-shell" class:sidebar-expanded={sidebarExpanded} in:fade={{ duration: 200 }}>
+		<!-- BACKDROP MOBILE PARA FECHAR O MENU AO TOCAR FORA -->
+		{#if mobileMenuOpen}
+			<button
+				type="button"
+				class="mobile-drawer-backdrop"
+				aria-label="Fechar menu lateral"
+				onclick={() => (mobileMenuOpen = false)}
+			></button>
+		{/if}
+
+		<!-- MENU LATERAL ESQUERDO COMPLETO (CADA BOTÃO COM SUA PRÓPRIA URL) -->
+		<aside class="canva-sidebar" class:open={mobileMenuOpen} aria-label="Menu principal">
+			<div class="rail-top">
+				<button
+					type="button"
+					class="rail-toggle-btn"
+					aria-label={sidebarExpanded ? 'Recolher menu lateral' : 'Expandir menu completo'}
+					aria-expanded={sidebarExpanded}
+					title={sidebarExpanded ? 'Modo barra de ícones' : 'Expandir menu completo'}
+					onclick={() => (sidebarExpanded = !sidebarExpanded)}
+				>
+					☰
+				</button>
+
+				<a class="brand-rail-btn" href={buildLocalizedUrl(langSlug, 'inicio')} title="MyImgTools — Início">
+					<img src="/brand-app-icon.png" alt="MyImgTools" class="brand-icon-img" />
+					{#if sidebarExpanded}
+						<div class="brand-text">
+							<span class="brand-name">MyImgTools</span>
+							<span class="brand-sub">Studio</span>
+						</div>
+					{/if}
+				</a>
+			</div>
+
+			<!-- Botão primário "+ Criar" -> /{lang}/formatos -->
+			<a
+				class="create-fab"
+				href={buildLocalizedUrl(langSlug, 'formatos')}
+				title={appState.t.railCreate}
+				aria-label={appState.t.railCreate}
+			>
+				<span class="fab-plus">+</span>
+				{#if sidebarExpanded}
+					<span class="fab-label">{appState.t.railCreate}</span>
+				{:else}
+					<span class="rail-mini-label">{appState.t.railCreate}</span>
+				{/if}
+			</a>
+
+			<!-- Navegação real por URL com tooltips e aria-current -->
+			<nav class="canva-nav" aria-label="Ferramentas do Estúdio">
+				<a
+					class="rail-item"
+					class:active={section === 'inicio'}
+					aria-current={section === 'inicio' ? 'page' : undefined}
+					title={appState.t.railHome}
+					aria-label={appState.t.railHome}
+					href={buildLocalizedUrl(langSlug, 'inicio')}
+					onclick={() => (mobileMenuOpen = false)}
+				>
+					<span class="rail-ico" aria-hidden="true">🏠</span>
+					<span class="rail-label">{appState.t.railHome}</span>
+				</a>
+				<a
+					class="rail-item"
+					class:active={section === 'biblioteca'}
+					aria-current={section === 'biblioteca' ? 'page' : undefined}
+					title={appState.t.railLibrary}
+					aria-label={appState.t.railLibrary}
+					href={buildLocalizedUrl(langSlug, 'biblioteca')}
+					onclick={() => (mobileMenuOpen = false)}
+				>
+					<span class="rail-ico" aria-hidden="true">📚</span>
+					<span class="rail-label">{appState.t.railLibrary}</span>
+				</a>
+				<a
+					class="rail-item"
+					class:active={section === 'formatos'}
+					aria-current={section === 'formatos' ? 'page' : undefined}
+					title={appState.t.railFormat}
+					aria-label={appState.t.railFormat}
+					href={buildLocalizedUrl(langSlug, 'formatos')}
+					onclick={() => (mobileMenuOpen = false)}
+				>
+					<span class="rail-ico" aria-hidden="true">🔄</span>
+					<span class="rail-label">{appState.t.railFormat}</span>
+				</a>
+				<a
+					class="rail-item"
+					class:active={section === 'ecommerce'}
+					aria-current={section === 'ecommerce' ? 'page' : undefined}
+					title={appState.t.railEcommerce}
+					aria-label={appState.t.railEcommerce}
+					href={buildLocalizedUrl(langSlug, 'ecommerce')}
+					onclick={() => (mobileMenuOpen = false)}
+				>
+					<span class="rail-ico" aria-hidden="true">🛒</span>
+					<span class="rail-label">{appState.t.railEcommerce}</span>
+				</a>
+				<a
+					class="rail-item"
+					class:active={section === 'recorte'}
+					aria-current={section === 'recorte' ? 'page' : undefined}
+					title={appState.t.railCrop}
+					aria-label={appState.t.railCrop}
+					href={buildLocalizedUrl(langSlug, 'recorte')}
+					onclick={() => (mobileMenuOpen = false)}
+				>
+					<span class="rail-ico" aria-hidden="true">✂️</span>
+					<span class="rail-label">{appState.t.railCrop}</span>
+				</a>
+				<a
+					class="rail-item"
+					class:active={section === 'ia-studio'}
+					aria-current={section === 'ia-studio' ? 'page' : undefined}
+					title={appState.t.railAi}
+					aria-label={appState.t.railAi}
+					href={buildLocalizedUrl(langSlug, 'ia-studio')}
+					onclick={() => (mobileMenuOpen = false)}
+				>
+					<span class="rail-ico" aria-hidden="true">✨</span>
+					<span class="rail-label">{appState.t.railAi}</span>
+				</a>
+				<a
+					class="rail-item"
+					class:active={section === 'thumbnails'}
+					aria-current={section === 'thumbnails' ? 'page' : undefined}
+					title={appState.t.railThumbnails}
+					aria-label={appState.t.railThumbnails}
+					href={buildLocalizedUrl(langSlug, 'thumbnails')}
+					onclick={() => (mobileMenuOpen = false)}
+				>
+					<span class="rail-ico" aria-hidden="true">🎬</span>
+					<span class="rail-label">{appState.t.railThumbnails}</span>
+				</a>
+				<a
+					class="rail-item"
+					class:active={section === 'flyers'}
+					aria-current={section === 'flyers' ? 'page' : undefined}
+					title={appState.t.railFlyers}
+					aria-label={appState.t.railFlyers}
+					href={buildLocalizedUrl(langSlug, 'flyers')}
+					onclick={() => (mobileMenuOpen = false)}
+				>
+					<span class="rail-ico" aria-hidden="true">📰</span>
+					<span class="rail-label">{appState.t.railFlyers}</span>
+				</a>
+
+				<div class="rail-sep" role="separator"></div>
+
+				<a
+					class="rail-item"
+					class:active={section === 'planos'}
+					aria-current={section === 'planos' ? 'page' : undefined}
+					title={appState.t.railBilling}
+					aria-label={appState.t.railBilling}
+					href={buildLocalizedUrl(langSlug, 'planos')}
+					onclick={() => (mobileMenuOpen = false)}
+				>
+					<span class="rail-ico" aria-hidden="true">💳</span>
+					<span class="rail-label">{appState.t.railBilling}</span>
+				</a>
+			</nav>
+
+			<!-- Rodapé do menu lateral -->
+			<div class="rail-bottom">
+				<button
+					class="rail-item"
+					onclick={() => appState.toggleColorScheme()}
+					title={appState.t.themeLinkedHint}
+				>
+					<span class="rail-ico">{appState.colorScheme === 'dark' ? '☀️' : '🌙'}</span>
+					<span class="rail-label">
+						{appState.colorScheme === 'dark' ? appState.t.themeLight : appState.t.themeDark}
+					</span>
+				</button>
+
+				<a class="rail-user-btn" class:active={section === 'conta'} href={buildLocalizedUrl(langSlug, 'conta')}>
+					<span class="canva-avatar">{userInitials(appState.user?.username)}</span>
+					{#if sidebarExpanded && appState.user}
+						<div class="rail-user-info">
+							<strong>{appState.user.username}</strong>
+							<span>{appState.user.planTier} · 🪙 {appState.user.creditBalance}</span>
+						</div>
+					{/if}
+				</a>
+
+				<button class="rail-item" onclick={() => appState.logout()} title={appState.t.signOut}>
+					<span class="rail-ico">🚪</span>
+					<span class="rail-label">{appState.t.signOut}</span>
+				</button>
+			</div>
+		</aside>
+
+		<!-- PALCO PRINCIPAL ARREDONDADO (ESTILO CANVA) -->
+		<div class="canva-stage">
+			<header class="canva-hero">
+				<div class="hero-top-row">
+					<div class="row-gap">
+						<button class="btn mobile-only" onclick={() => (mobileMenuOpen = !mobileMenuOpen)}>☰</button>
+						<span class="badge {appState.publicHealth?.status === 'Healthy' ? 'badge-ok' : 'badge-err'}">
+							{appState.publicHealth?.status === 'Healthy' ? '🟢 Online' : '🔴 Offline'}
+						</span>
+						{#if appState.user}
+							<a
+								class="badge user-profile-pill"
+								href={buildLocalizedUrl(langSlug, 'conta')}
+								title="Abrir Perfil do Usuário (senha, Google/Facebook e extrato de gastos)"
+							>
+								👤 {appState.user.username}
+							</a>
+							<span class="badge">🪙 {appState.user.creditBalance} {appState.t.credits}</span>
+							<span
+								class="badge"
+								title="Processamento normal (Formatos, E-commerce, Recorte): até 8 alterações antes de consumir 1 crédito."
+							>
+								⚙️ {appState.projectEditCount}/{NORMAL_EDITS_PER_CYCLE} ({NORMAL_CYCLE_CREDIT_COST} cr)
+							</span>
+							<span
+								class="badge"
+								title="Elementos/camadas com IA: até 4 alterações antes de consumir 2 créditos."
+							>
+								✨ IA {appState.projectAiEditCount}/{AI_EDITS_PER_CYCLE} ({AI_CYCLE_CREDIT_COST} cr)
+							</span>
+							<button
+								type="button"
+								class="btn-project-reset"
+								onclick={() => {
+									appState.startNewProject();
+									statusMessage = 'Novo projeto iniciado (contadores 0/8 normal · 0/4 IA).';
+								}}
+							>
+								{appState.t.newProjectBtn}
+							</button>
+						{/if}
+						<nav class="ux-breadcrumb" aria-label="Localização atual">
+							<a href={buildLocalizedUrl(langSlug, 'inicio')}>{appState.t.railHome}</a>
+							{#if section !== 'inicio'}
+								<span aria-hidden="true">›</span>
+								<strong>{currentSectionLabel}</strong>
+							{/if}
+						</nav>
+						<button
+							type="button"
+							class="quick-cmd-btn"
+							title="Ir rapidamente para qualquer ferramenta (Ctrl+K)"
+							aria-label="Abrir busca rápida de ferramentas"
+							onclick={() => {
+								quickPaletteOpen = true;
+								quickPaletteQuery = '';
+							}}
+						>
+							🔍 <span class="hide-sm">Acesso rápido</span> <kbd>Ctrl K</kbd>
+						</button>
+					</div>
+
+					<!-- Canto Direito Superior: Paleta + BOTÃO DE LINGUAGEM + ASSINE PAID -->
+					<div class="topbar-controls">
+						<select
+							class="compact-select"
+							aria-label="Brand Palette"
+							value={appState.brandTheme}
+							onchange={(e) => appState.setBrandTheme((e.currentTarget as HTMLSelectElement).value as BrandTheme)}
+						>
+							<option value="indigo-cyan">Indigo & Cyan</option>
+							<option value="emerald-graphite">Emerald & Graphite</option>
+							<option value="violet-coral">Violet & Coral</option>
+						</select>
+
+						<!-- Botão dedicado de Linguagem junto ao Assine Paid -->
+						<div class="lang-dropdown">
+							<button type="button" class="lang-btn" onclick={() => (langMenuOpen = !langMenuOpen)}>
+								🌐 {currentLangLabel} ▾
+							</button>
+							{#if langMenuOpen}
+								<div class="lang-popover card">
+									<button type="button" class:active={langSlug === 'ptbr'} onclick={() => changeLanguage('pt-BR')}>
+										🇧🇷 Português (BR) <span class="mono">/ptbr</span>
+									</button>
+									<button type="button" class:active={langSlug === 'eng'} onclick={() => changeLanguage('en-US')}>
+										🇺🇸 English (US) <span class="mono">/eng</span>
+									</button>
+									<button type="button" class:active={langSlug === 'esp'} onclick={() => changeLanguage('es-419')}>
+										🌎 Español (LatAm) <span class="mono">/esp</span>
+									</button>
+								</div>
+							{/if}
+						</div>
+
+						<a class="upgrade-pill" href={buildLocalizedUrl(langSlug, 'planos')}>
+							👑 {appState.t.upgradePaidCta}
+						</a>
+					</div>
+				</div>
+
+				{#if section === 'inicio'}
+					<div class="hero-center">
+						<h1 class="canva-title">{appState.t.canvaHeadline}</h1>
+
+						<div class="hero-mode-pills">
+							<a class="mode-pill active" href={buildLocalizedUrl(langSlug, 'formatos')}>🔄 {appState.t.tabConverter}</a>
+							<a class="mode-pill" href={buildLocalizedUrl(langSlug, 'ia-studio')}>✨ {appState.t.railAi}</a>
+							<a class="mode-pill" href={buildLocalizedUrl(langSlug, 'thumbnails')}>🎬 {appState.t.railThumbnails}</a>
+						</div>
+
+						<div class="canva-search">
+							<span class="search-ico">🔍</span>
+							<input type="search" placeholder={appState.t.searchPlaceholder} bind:value={searchQuery} />
+						</div>
+
+						<div class="category-pills">
+							<button class="cat-pill" class:active={categoryFilter === 'all'} onclick={() => (categoryFilter = 'all')}>
+								✨ Todos
+							</button>
+							<button
+								class="cat-pill"
+								class:active={categoryFilter === 'converter'}
+								onclick={() => (categoryFilter = 'converter')}
+							>
+								🔄 {appState.t.railFormat}
+							</button>
+							<button
+								class="cat-pill"
+								class:active={categoryFilter === 'ecommerce'}
+								onclick={() => (categoryFilter = 'ecommerce')}
+							>
+								🛒 {appState.t.railEcommerce}
+							</button>
+							<button
+								class="cat-pill"
+								class:active={categoryFilter === 'crop'}
+								onclick={() => (categoryFilter = 'crop')}
+							>
+								✂️ {appState.t.railCrop}
+							</button>
+							<button class="cat-pill" class:active={categoryFilter === 'ai'} onclick={() => (categoryFilter = 'ai')}>
+								✨ {appState.t.railAi}
+							</button>
+							<button
+								class="cat-pill"
+								class:active={categoryFilter === 'video'}
+								onclick={() => (categoryFilter = 'video')}
+							>
+								🎬 Vídeo
+							</button>
+						</div>
+					</div>
+				{/if}
+			</header>
+
+			<main id="main-content" class="stage-body" tabindex="-1">
+				{#if errorMessage}
+					<div class="banner-err" role="alert" aria-live="assertive">⚠️ {errorMessage}</div>
+				{/if}
+				{#if statusMessage}
+					<div class="banner-ok" role="status" aria-live="polite">✅ {statusMessage}</div>
+				{/if}
+
+				<!-- TELA DEDICADA DE PRÉ-VISUALIZAÇÃO COM TRANSIÇÃO E BOTÃO DE RETORNO -->
+				{#if previewResult}
+					<section class="preview-view card" in:fly={{ x: 28, duration: 240, easing: cubicOut }}>
+						<div class="preview-header">
+							<div class="row-gap">
+								<button type="button" class="btn" onclick={backToEditor}>
+									{appState.t.backToEditor}
+								</button>
+								<div>
+									<h2>🖼️ {previewResult.title}</h2>
+									<div class="muted">{previewResult.subtitle}</div>
+								</div>
+							</div>
+
+							<div class="row-gap">
+								{#if section === 'ecommerce' && activePreviewItem && activePreviewItem.contentType.startsWith('image/') && !previewFineTuneActive}
+									<button type="button" class="btn btn-accent" onclick={openPostProcessFineTune}>
+										{appState.t.ecomFineTuneBtn}
+									</button>
+								{/if}
+								{#if activePreviewItem && activePreviewItem.contentType.startsWith('image/') && !previewFineTuneActive}
+									<button type="button" class="btn" onclick={sendPreviewToGimpEditor}>
+										{appState.t.reopenInEditor}
+									</button>
+								{/if}
+								{#if activePreviewItem}
+									<button
+										type="button"
+										class="btn btn-primary"
+										onclick={() =>
+											activePreviewItem &&
+											triggerProtectedDownload(activePreviewItem.blob, activePreviewItem.fileName)}
+									>
+										⬇️ {appState.t.downloadResult} ({activePreviewItem.fileName})
+									</button>
+								{/if}
+								{#if previewResult.zipDownload}
+									<button
+										type="button"
+										class="btn btn-accent"
+										onclick={() =>
+											previewResult?.zipDownload &&
+											triggerProtectedZipDownload(
+												previewResult.zipDownload.blobUrl,
+												previewResult.zipDownload.fileName
+											)}
+									>
+										{appState.t.downloadZipBundle}
+									</button>
+								{/if}
+							</div>
+						</div>
+
+						{#if activePreviewItem}
+							<div class="preview-meta-bar">
+								{#if activePreviewItem.width && activePreviewItem.height}
+									<span class="badge mono">{activePreviewItem.width} × {activePreviewItem.height} px</span>
+								{/if}
+								{#if activePreviewItem.format}
+									<span class="badge mono">{activePreviewItem.format.toUpperCase()}</span>
+								{/if}
+								{#if activePreviewItem.sizeBytes}
+									<span class="badge mono">{(activePreviewItem.sizeBytes / 1024).toFixed(1)} KB</span>
+								{/if}
+								{#if previewResult.elapsedMs}
+									<span class="badge mono">⚡ {previewResult.elapsedMs} ms</span>
+								{/if}
+								{#if activePreviewItem.storedInR2}
+									<span class="badge badge-ok">☁️ Salvo na Nuvem</span>
+								{/if}
+								<span class="badge">{appState.t.protectedPreviewNotice}</span>
+							</div>
+
+							{#if previewFineTuneActive && previewFineTuneFile}
+								<div class="post-finetune-wrap">
+									<EcommerceCanvasEditor
+										file={previewFineTuneFile}
+										targetWidth={activePreviewItem.width || activeEcomTargetDims.width}
+										targetHeight={activePreviewItem.height || activeEcomTargetDims.height}
+										portalDisplayName={activePreviewItem.format || ecomSelectedPortal || 'E-commerce'}
+										onRegisterExporter={(fn) => (previewFineTuneExporter = fn)}
+									/>
+									<div class="row-gap" style="justify-content: flex-end; margin-top: 0.75rem;">
+										<button
+											type="button"
+											class="btn"
+											onclick={() => {
+												previewFineTuneActive = false;
+												previewFineTuneFile = null;
+											}}
+										>
+											{appState.t.ecomCancelFineTuneBtn}
+										</button>
+										<button type="button" class="btn btn-primary" onclick={applyPostProcessFineTune}>
+											{appState.t.ecomApplyFineTuneBtn}
+										</button>
+									</div>
+								</div>
+							{:else}
+								<div
+									class="preview-canvas checkerboard"
+									oncontextmenu={(e) => e.preventDefault()}
+									ondragstart={(e) => e.preventDefault()}
+								>
+									{#if activePreviewItem.contentType.startsWith('image/') || activePreviewItem.fileName.endsWith('.ico')}
+										<ProtectedPreviewCanvas
+											blob={activePreviewItem.blob}
+											alt={activePreviewItem.fileName}
+											maxHeight={480}
+										/>
+									{:else}
+										<div class="muted">Arquivo pronto para download: {activePreviewItem.fileName}</div>
+									{/if}
+								</div>
+							{/if}
+						{/if}
+
+						{#if previewResult.gallery.length > 1}
+							<div
+								class="preview-gallery"
+								oncontextmenu={(e) => e.preventDefault()}
+								ondragstart={(e) => e.preventDefault()}
+							>
+								{#each previewResult.gallery as item}
+									<button
+										type="button"
+										class="gallery-thumb"
+										class:active={activePreviewItem?.fileName === item.fileName}
+										onclick={() => {
+											previewFineTuneActive = false;
+											previewFineTuneFile = null;
+											activePreviewItem = item;
+										}}
+									>
+										<ProtectedPreviewCanvas blob={item.blob} alt={item.fileName} compact={true} />
+										<span class="mono">{item.format?.toUpperCase() || item.fileName}</span>
+									</button>
+								{/each}
+							</div>
+						{/if}
+					</section>
+				{:else}
+					<!-- 0. INÍCIO (/{lang}/inicio) -->
+					{#if section === 'inicio'}
+					<section>
+						<h2 class="section-heading">{appState.t.exploreToolsTitle}</h2>
+						<div class="canva-tiles-grid">
+							{#each filteredTools as tool}
+								<button class="canva-tile {tool.accent}" onclick={tool.action}>
+									<div class="canva-tile-text">
+										<strong>{tool.title}</strong>
+										<span>{tool.subtitle}</span>
+										<em class="credit-tag">🪙 {tool.credits} cr</em>
+									</div>
+									<div class="canva-tile-badge">{tool.icon}</div>
+								</button>
+							{/each}
+						</div>
+					</section>
+				{/if}
+
+				<!-- 1. FORMATOS (/{lang}/formatos) -->
+				{#if section === 'formatos'}
+					<div class="grid-2">
+						<div class="card">
+							<h2>🔄 {appState.t.primaryActionConverter}</h2>
+							<p class="muted" style="margin-bottom: 1rem;">
+								Converta entre WebP, AVIF, PNG, JPG, BMP, GIF, TIFF, TGA e ícones Windows .ICO.
+							</p>
+
+							<div class="field">
+								<ImageDropzone
+									bind:file={convFile}
+									label="Arraste sua imagem ou clique para escolher"
+									hint="Suporta PNG, JPG, WebP, AVIF, BMP, GIF, TIFF"
+									onOpenEditor={(f) => openGlobalEditor(f, (edited) => (convFile = edited))}
+								/>
+							</div>
+
+							<div class="grid-2">
+								<div class="field">
+									<label for="conv-fmt">{appState.t.targetFormat}</label>
+									<select id="conv-fmt" bind:value={convFormat}>
+										<option value="webp">WebP (Leve para Web)</option>
+										<option value="avif">AVIF (Máxima compressão)</option>
+										<option value="png">PNG (Transparência)</option>
+										<option value="jpg">JPG (Compatibilidade)</option>
+										<option value="ico">.ICO (Ícone Windows Multi-size)</option>
+										<option value="bmp">BMP</option>
+										<option value="gif">GIF</option>
+										<option value="tiff">TIFF</option>
+										<option value="tga">TGA</option>
+									</select>
+								</div>
+								<div class="field">
+									<label for="conv-q">{appState.t.quality}: <strong>{convQuality}%</strong></label>
+									<input id="conv-q" type="range" min="10" max="100" bind:value={convQuality} />
+								</div>
+							</div>
+
+							{#if convFormat === 'ico'}
+								<div class="field">
+									<label for="ico-sizes">Tamanhos inclusos no .ICO (px)</label>
+									<input id="ico-sizes" type="text" bind:value={convIcoSizes} />
+								</div>
+							{/if}
+
+							<button
+								class="btn btn-primary full"
+								disabled={busy || !convFile}
+								onclick={() =>
+									runAction(async () => {
+										const token = requireToken();
+										const res = await api.convertImage(
+											token,
+											convFile!,
+											convFormat,
+											convQuality,
+											convFormat === 'ico' ? convIcoSizes : undefined
+										);
+										await showPreview(res);
+									})}
+							>
+								{busy ? appState.t.processing : appState.t.convertNow}
+							</button>
+						</div>
+
+						<div class="card">
+							<h2>📦 Pacote Multi-Formato (ZIP)</h2>
+							<p class="muted" style="margin-bottom: 1rem;">
+								Envie uma imagem e gere simultaneamente vários formatos em um único arquivo ZIP pronto para download.
+							</p>
+
+							<div class="field">
+								<ImageDropzone
+									bind:file={convBatchFile}
+									label="Arraste uma imagem para converter em vários formatos"
+									hint="Gera todos os formatos marcados abaixo + pacote ZIP"
+									onOpenEditor={(f) => openGlobalEditor(f, (edited) => (convBatchFile = edited))}
+								/>
+							</div>
+
+							<div class="format-pills" style="margin-bottom: 0.9rem;">
+								{#each ['webp', 'png', 'jpg', 'avif', 'ico', 'bmp', 'gif'] as f}
+									<button
+										type="button"
+										class="cat-pill"
+										class:active={convBatchFormats.includes(f)}
+										onclick={() => toggleBatchFormat(f)}
+									>
+										.{f.toUpperCase()}
+									</button>
+								{/each}
+							</div>
+
+							<button
+								class="btn btn-accent full"
+								disabled={busy || !convBatchFile}
+								onclick={() =>
+									runAction(async () => {
+										const token = requireToken();
+										const res = await api.convertBatchZip(
+											token,
+											convBatchFile!,
+											convBatchFormats.join(','),
+											convQuality,
+											convIcoSizes
+										);
+										await showPreview(res);
+									})}
+							>
+								{busy ? appState.t.processing : appState.t.convertBatchZip}
+							</button>
+						</div>
+					</div>
+				{/if}
+
+				<!-- 2. E-COMMERCE REGIONAL COM MENU LATERAL DROPDOWN & EDITOR VISUAL (/{lang}/ecommerce) -->
+				{#if section === 'ecommerce'}
+					<div class="ecom-workspace-grid">
+						<!-- PEQUENO MENU LATERAL ESQUERDO (REGIÃO + DROPDOWN DE PORTAIS) -->
+						<aside class="card ecom-sidebar">
+							<div class="ecom-side-block">
+								<label class="ecom-side-label" for="ecom-region-select">
+									🌎 {appState.t.ecomRegionTitle}
+								</label>
+								<select
+									id="ecom-region-select"
+									class="ecom-region-select"
+									value={ecomRegionFilter}
+									onchange={(e) => {
+										ecomRegionManuallyChanged = true;
+										ecomRegionFilter = (e.currentTarget as HTMLSelectElement).value as EcommerceRegionFilter;
+									}}
+								>
+									<option value="BR">{getRegionLabel('BR', appState.locale)}</option>
+									<option value="US">{getRegionLabel('US', appState.locale)}</option>
+									<option value="LATAM">{getRegionLabel('LATAM', appState.locale)}</option>
+									<option value="ALL">{getRegionLabel('ALL', appState.locale)}</option>
+								</select>
+							</div>
+
+							<!-- MENU DROPDOWN DE PORTAIS FILTRADOS PELA REGIÃO -->
+							<div class="ecom-side-block">
+								<button
+									type="button"
+									class="ecom-dropdown-trigger"
+									onclick={() => (ecomDropdownOpen = !ecomDropdownOpen)}
+								>
+									<span>🏪 {appState.t.ecomPortalsMenuTitle} ({regionalEcomPortals.length})</span>
+									<span>{ecomDropdownOpen ? '▴' : '▾'}</span>
+								</button>
+
+								{#if ecomDropdownOpen}
+									<div class="ecom-dropdown-list">
+										{#if regionalEcomPortals.length > 0}
+											{#each regionalEcomPortals as p}
+												{@const meta = getPortalRegionalMeta(p.portalName, p.platform)}
+												{@const isSelected = !ecomCustomSize && ecomSelectedPortal === p.portalName}
+												<button
+													type="button"
+													class="ecom-portal-item"
+													class:active={isSelected}
+													onclick={() => selectEcommercePortal(p.portalName)}
+												>
+													<div class="ecom-portal-row">
+														<span class="ecom-portal-ico">{meta.icon}</span>
+														<div class="ecom-portal-text">
+															<strong>{meta.labels[appState.locale]}</strong>
+															<small>{meta.countries[appState.locale]}</small>
+														</div>
+														<span class="badge mono">{p.count}</span>
+													</div>
+												</button>
+											{/each}
+										{:else}
+											<div class="muted" style="font-size: 0.8rem; padding: 0.5rem;">
+												{appState.t.ecomNoPortalsInRegion}
+											</div>
+										{/if}
+
+										<button
+											type="button"
+											class="ecom-portal-item"
+											class:active={ecomCustomSize}
+											onclick={() => {
+												ecomCustomSize = true;
+												ecomSelectedPreset = null;
+											}}
+										>
+											<div class="ecom-portal-row">
+												<span class="ecom-portal-ico">⚙️</span>
+												<div class="ecom-portal-text">
+													<strong>{appState.t.ecomCustomSize}</strong>
+													<small>{ecomWidth} × {ecomHeight} px</small>
+												</div>
+											</div>
+										</button>
+									</div>
+								{/if}
+							</div>
+
+							<!-- BOTÃO SECUNDÁRIO PARA ABRIR FORMATOS FORA DA PRIMEIRA PÁGINA -->
+							<div class="ecom-side-actions">
+								<button
+									type="button"
+									class="btn full"
+									onclick={() => (ecomShowFormatsModal = true)}
+								>
+									{appState.t.ecomViewFormatsBtn}
+									{#if !ecomCustomSize}
+										({ecomPortalPresets.length})
+									{/if}
+								</button>
+
+								<div class="ecom-side-mini-row">
+									<button
+										type="button"
+										class="btn"
+										disabled={ecomLoadingPortals || busy}
+										onclick={() => loadEcommercePortals(true)}
+									>
+										{appState.t.ecomRefreshPortals}
+									</button>
+									<button
+										type="button"
+										class="btn btn-accent"
+										disabled={busy}
+										onclick={() =>
+											runAction(async () => {
+												const token = requireToken();
+												await api.syncPresets(token);
+												await loadEcommercePortals(true);
+												statusMessage = 'Portais e presets sincronizados!';
+											})}
+									>
+										{appState.t.ecomSyncCatalog}
+									</button>
+								</div>
+							</div>
+						</aside>
+
+						<!-- ÁREA PRINCIPAL: SELEÇÃO DE IMAGEM + EDITOR DE POSIÇÃO/TAMANHO + FUNDO CONTEXTUAL -->
+						<section class="card ecom-main">
+							<div class="row-between" style="margin-bottom: 0.85rem; flex-wrap: wrap; gap: 0.6rem;">
+								<div>
+									<h2>
+										{ecomCustomSize
+											? `⚙️ ${appState.t.ecomCustomSize}`
+											: `${activeEcomPortalMeta?.icon ?? '🏪'} ${(activeEcomPortalMeta?.labels[appState.locale] ?? ecomSelectedPortal) || appState.t.primaryActionEcommerce}`}
+									</h2>
+									<p class="muted" style="font-size: 0.84rem;">
+										{appState.t.ecomProductImageHint}
+									</p>
+								</div>
+								<div class="row-gap">
+									{#if !ecomCustomSize && activeEcomPortalMeta}
+										<span class="badge">{activeEcomPortalMeta.countries[appState.locale]}</span>
+									{/if}
+									{#if ecomSelectedPreset}
+										<span class="badge badge-ok">
+											{ecomSelectedPreset.name} ({ecomSelectedPreset.targetDimensions.width}×{ecomSelectedPreset.targetDimensions.height})
+										</span>
+									{/if}
+								</div>
+							</div>
+
+							{#if !ecomFile}
+								<div class="field">
+									<ImageDropzone
+										bind:file={ecomFile}
+										label={appState.t.dropzoneDefaultLabel}
+										hint={appState.t.dropzoneDefaultHint}
+										allowGimpEditor={false}
+									/>
+								</div>
+							{:else}
+								<div class="field">
+									<EcommerceCanvasEditor
+										file={ecomFile}
+										targetWidth={activeEcomTargetDims.width}
+										targetHeight={activeEcomTargetDims.height}
+										portalDisplayName={ecomCustomSize
+											? appState.t.ecomCustomSize
+											: activeEcomPortalMeta?.labels[appState.locale] ?? ecomSelectedPortal}
+										onRegisterExporter={(fn) => (ecomComposeExporter = fn)}
+										onChangeFile={() => {
+											ecomFile = null;
+											ecomComposeExporter = null;
+										}}
+										onOpenCropEditor={(f) => openGlobalEditor(f, (edited) => (ecomFile = edited))}
+									/>
+								</div>
+							{/if}
+
+							{#if ecomCustomSize}
+								<button
+									class="btn btn-primary full"
+									style="padding: 0.9rem;"
+									disabled={busy || !ecomFile}
+									onclick={() =>
+										runAction(async () => {
+											const token = requireToken();
+											const prepared = await getPreparedEcommerceFile();
+											const res = await api.processEcommerceImage(token, prepared, {
+												width: ecomWidth,
+												height: ecomHeight,
+												format: ecomFormat,
+												quality: ecomQuality,
+												platform: appState.t.ecomCustomSize
+											});
+											await showPreview(res);
+										})}
+								>
+									{busy
+										? appState.t.processing
+										: `${appState.t.ecomGenerateSingle} (${ecomWidth}×${ecomHeight} · ${ecomFormat.toUpperCase()})`}
+								</button>
+							{:else if ecomSelectedPreset}
+								<button
+									class="btn btn-primary full"
+									style="padding: 0.9rem;"
+									disabled={busy || !ecomFile}
+									onclick={() =>
+										runAction(async () => {
+											const token = requireToken();
+											const pr = ecomSelectedPreset!;
+											const prepared = await getPreparedEcommerceFile();
+											const res = await api.processEcommerceImage(token, prepared, {
+												width: pr.targetDimensions.width,
+												height: pr.targetDimensions.height,
+												format: pr.outputFormat,
+												quality: pr.quality,
+												platform: pr.name
+											});
+											await showPreview(res);
+										})}
+								>
+									{busy
+										? appState.t.processing
+										: `${appState.t.ecomGenerateSingle}: ${ecomSelectedPreset.name} (${ecomSelectedPreset.targetDimensions.width}×${ecomSelectedPreset.targetDimensions.height})`}
+								</button>
+							{:else}
+								<button
+									class="btn btn-primary full"
+									style="padding: 0.9rem;"
+									disabled={busy || !ecomFile || !ecomSelectedPortal}
+									onclick={() =>
+										runAction(async () => {
+											const token = requireToken();
+											const prepared = await getPreparedEcommerceFile();
+											const res = await api.processEcommercePortal(token, prepared, ecomSelectedPortal);
+											await showPreview(res);
+										})}
+								>
+									{busy
+										? appState.t.processing
+										: `${appState.t.ecomGenerateFullKit} · ${activeEcomPortalMeta?.labels[appState.locale] ?? ecomSelectedPortal} (${ecomPortalPresets.length})`}
+								</button>
+							{/if}
+						</section>
+					</div>
+
+					<!-- MODAL SECUNDÁRIO DE FORMATOS (FORA DA PRIMEIRA PÁGINA DO E-COMMERCE) -->
+					{#if ecomShowFormatsModal}
+						<div class="modal-backdrop" role="presentation" onclick={() => (ecomShowFormatsModal = false)}>
+							<div
+								class="card ecom-formats-modal"
+								role="dialog"
+								aria-modal="true"
+								tabindex="-1"
+								onclick={(e) => e.stopPropagation()}
+								onkeydown={(e) => {
+									if (e.key === 'Escape') ecomShowFormatsModal = false;
+								}}
+							>
+								<div class="row-between" style="margin-bottom: 0.85rem;">
+									<div>
+										<h3>📐 {appState.t.ecomFormatsModalTitle}</h3>
+										<span class="muted" style="font-size: 0.82rem;">
+											{ecomCustomSize
+												? appState.t.ecomCustomSize
+												: activeEcomPortalMeta?.labels[appState.locale] ?? ecomSelectedPortal}
+										</span>
+									</div>
+									<button type="button" class="btn" onclick={() => (ecomShowFormatsModal = false)}>
+										{appState.t.ecomHideFormatsBtn}
+									</button>
+								</div>
+
+								{#if ecomCustomSize}
+									<div class="grid-2">
+										<div class="field">
+											<label for="ecom-w">{appState.t.width}</label>
+											<input id="ecom-w" type="number" min="100" bind:value={ecomWidth} />
+										</div>
+										<div class="field">
+											<label for="ecom-h">{appState.t.height}</label>
+											<input id="ecom-h" type="number" min="100" bind:value={ecomHeight} />
+										</div>
+									</div>
+									<div class="format-pills" style="margin-bottom: 0.85rem;">
+										{#each ['webp', 'jpg', 'png', 'avif'] as f}
+											<button
+												type="button"
+												class="cat-pill"
+												class:active={ecomFormat === f}
+												onclick={() => (ecomFormat = f)}
+											>
+												.{f.toUpperCase()}
+											</button>
+										{/each}
+									</div>
+									<div class="field">
+										<label for="ecom-q">{appState.t.quality}: <strong>{ecomQuality}%</strong></label>
+										<input id="ecom-q" type="range" min="60" max="100" bind:value={ecomQuality} />
+									</div>
+								{:else}
+									{#if ecomSelectedPreset}
+										<div style="margin-bottom: 0.65rem;">
+											<button
+												type="button"
+												class="btn"
+												onclick={() => {
+													ecomSelectedPreset = null;
+													ecomShowFormatsModal = false;
+												}}
+											>
+												📦 {appState.t.ecomGenerateFullKit} ({ecomPortalPresets.length})
+											</button>
+										</div>
+									{/if}
+									<div class="portal-presets-list">
+										{#if ecomPortalPresets.length}
+											{#each ecomPortalPresets as pr}
+												<button
+													type="button"
+													class="preset-spec-card"
+													class:active={ecomSelectedPreset?.id === pr.id}
+													onclick={() => {
+														ecomSelectedPreset = ecomSelectedPreset?.id === pr.id ? null : pr;
+														ecomShowFormatsModal = false;
+													}}
+												>
+													<div class="row-between full">
+														<strong>{pr.name}</strong>
+														<span class="badge badge-ok">{pr.imageType}</span>
+													</div>
+													<div class="spec-meta mono">
+														<span>{pr.targetDimensions.width} × {pr.targetDimensions.height} px</span>
+														<span>{pr.outputFormat}</span>
+														<span>Q{pr.quality}%</span>
+													</div>
+													{#if pr.formattingSummaryText || pr.formattingDescription}
+														<div class="spec-desc">{pr.formattingSummaryText || pr.formattingDescription}</div>
+													{/if}
+												</button>
+											{/each}
+										{:else}
+											<div class="muted">{appState.t.ecomNoPortalsInRegion}</div>
+										{/if}
+									</div>
+								{/if}
+							</div>
+						</div>
+					{/if}
+				{/if}
+
+				<!-- 3. RECORTE COM RÉGUAS DO EDITOR & MARCAÇÕES MANUAIS (/{lang}/recorte) -->
+				{#if section === 'recorte'}
+					<div class="card">
+						<div class="row-between" style="margin-bottom: 1rem;">
+							<div>
+								<h2>✂️ {appState.t.primaryActionCrop}</h2>
+								<p class="muted">
+									Use as réguas do Editor, arraste as alças na imagem ou digite as marcações manuais em pixels.
+								</p>
+							</div>
+							{#if cropFile}
+								<button class="btn" onclick={() => (cropFile = null)}>🔄 Trocar Imagem</button>
+							{/if}
+						</div>
+
+						{#if !cropFile}
+							<ImageDropzone
+								bind:file={cropFile}
+								allowGimpEditor={false}
+								label="Arraste a imagem que deseja recortar ou clique para selecionar"
+								hint="Abre automaticamente no Editor com réguas em pixels e marcações manuais"
+							/>
+						{:else}
+							<GimpImageEditor
+								file={cropFile}
+								mode="inline"
+								{busy}
+								onApplyServerCrop={(opts) =>
+									runAction(async () => {
+										const token = requireToken();
+										const res = await api.cropGimp4Edges(token, opts.adjustedFile ?? cropFile!, opts);
+										await showPreview(res);
+									})}
+							/>
+						{/if}
+					</div>
+				{/if}
+
+				<!-- 4. IA STUDIO REPAGINADO — SEM MESCLAR VÍDEO (/{lang}/ia-studio) -->
+				{#if section === 'ia-studio'}
+					<div class="card">
+						<div class="row-between" style="margin-bottom: 1rem;">
+							<div>
+								<h2>✨ Estúdio de Inteligência Artificial</h2>
+								<p class="muted">Recorte neural de alta precisão e criação de cenários profissionais com IA.</p>
+							</div>
+							<div class="sub-nav-pills">
+								<button
+									type="button"
+									class="sub-pill"
+									class:active={aiSubTab === 'remove-bg'}
+									onclick={() => (aiSubTab = 'remove-bg')}
+								>
+									🪄 Remover Fundo (PNG Alpha=0)
+								</button>
+								<button
+									type="button"
+									class="sub-pill"
+									class:active={aiSubTab === 'contextual'}
+									onclick={() => (aiSubTab = 'contextual')}
+								>
+									🎨 Criar Cenário com IA
+								</button>
+							</div>
+						</div>
+
+						<div class="field">
+							<ImageDropzone
+								bind:file={aiFile}
+								label="Arraste a foto do objeto ou pessoa aqui"
+								hint="Recorte automático inteligente com fundo 100% transparente"
+								onOpenEditor={(f) => openGlobalEditor(f, (edited) => (aiFile = edited))}
+							/>
+						</div>
+
+						{#if aiSubTab === 'remove-bg'}
+							<div class="sub-panel">
+								<p class="muted" style="margin-bottom: 0.85rem;">
+									Remove o fundo deixando 100% transparente (canal Alpha=0) pronto para virar logo, selo ou foto de catálogo.
+								</p>
+								<button
+									class="btn btn-primary full"
+									disabled={busy || !aiFile}
+									onclick={() =>
+										runAction(async () => {
+											const token = requireToken();
+											const res = await api.removeBackgroundAi(token, aiFile!);
+											await showPreview(res);
+										})}
+								>
+									{busy ? appState.t.processing : '🪄 ' + appState.t.removeBgLocal}
+								</button>
+							</div>
+						{:else}
+							<div class="sub-panel">
+								<div class="preset-chips">
+									<button
+										type="button"
+										class="cat-pill"
+										onclick={() => (aiPrompt = 'Estúdio minimalista branco com iluminação suave e sombra natural')}
+									>
+										🤍 Estúdio Minimalista
+									</button>
+									<button
+										type="button"
+										class="cat-pill"
+										onclick={() => (aiPrompt = 'Mesa de madeira rústica aquecida por luz natural da manhã')}
+									>
+										🪵 Mesa de Madeira
+									</button>
+									<button
+										type="button"
+										class="cat-pill"
+										onclick={() => (aiPrompt = 'Bancada de mármore branco de luxo com reflexo suave dourado')}
+									>
+										💎 Mármore Luxo
+									</button>
+									<button
+										type="button"
+										class="cat-pill"
+										onclick={() => (aiPrompt = 'Cenário futurista com luzes neon índigo e ciano desfocadas')}
+									>
+										⚡ Neon Studio
+									</button>
+								</div>
+
+								<div class="field">
+									<label for="ai-prompt">{appState.t.contextPromptLabel}</label>
+									<textarea id="ai-prompt" rows="3" bind:value={aiPrompt}></textarea>
+								</div>
+
+								<button
+									class="btn btn-primary full"
+									disabled={busy || !aiFile}
+									onclick={() =>
+										runAction(async () => {
+											const token = requireToken();
+											const res = await api.contextualBackgroundAi(token, aiFile!, aiPrompt);
+											await showPreview(res);
+										})}
+								>
+									{busy ? appState.t.processing : '🎨 ' + appState.t.generateContextualBg}
+								</button>
+							</div>
+						{/if}
+					</div>
+				{/if}
+
+				<!-- 5. THUMBNAILS — ESTÚDIO CENTRAL DE CAMADAS COM IA + EXTRAIR CAPA (/{lang}/thumbnails) -->
+				{#if section === 'thumbnails'}
+					<div class="card">
+						<div class="row-between" style="margin-bottom: 1rem;">
+							<div>
+								<h2>🎬 Estúdio Central de Thumbnails & Camadas (IA)</h2>
+								<p class="muted">
+									Crie thumbnails com IA fatoradas em camadas editáveis (até 3 imagens com remoção de fundo + 2 textos estilo Reels) ou extraia frames de vídeo.
+								</p>
+							</div>
+							<div class="sub-nav-pills">
+								<button
+									type="button"
+									class="sub-pill"
+									class:active={thumbSubTab === 'studio'}
+									onclick={() => (thumbSubTab = 'studio')}
+								>
+									✨ Estúdio de Camadas (IA + Reels)
+								</button>
+								<button
+									type="button"
+									class="sub-pill"
+									class:active={thumbSubTab === 'extract'}
+									onclick={() => (thumbSubTab = 'extract')}
+								>
+									📸 Extrair Capa de Vídeo
+								</button>
+							</div>
+						</div>
+
+						{#if thumbSubTab === 'studio'}
+							<CentralLayerStudio
+								token={appState.token}
+								locale={appState.locale}
+								onOpenGimpEditor={(f, cb) => openGlobalEditor(f, cb)}
+								onRenderPreview={(res) => void showPreview(res, false)}
+							/>
+						{:else}
+							<div class="field">
+								<ImageDropzone
+									accept="video/*"
+									allowGimpEditor={false}
+									bind:file={videoFile}
+									label="Arraste seu vídeo (MP4, MOV, WebM) ou clique para selecionar"
+									hint="Extração rápida de frame em alta definição"
+								/>
+							</div>
+
+							<div class="ecom-options-bar" style="margin-bottom: 1rem;">
+								<div class="format-pills">
+									<button
+										type="button"
+										class="cat-pill"
+										class:active={videoTargetW === 1280 && videoTargetH === 720}
+										onclick={() => {
+											videoTargetW = 1280;
+											videoTargetH = 720;
+										}}
+									>
+										YouTube HD (1280×720)
+									</button>
+									<button
+										type="button"
+										class="cat-pill"
+										class:active={videoTargetW === 1920 && videoTargetH === 1080}
+										onclick={() => {
+											videoTargetW = 1920;
+											videoTargetH = 1080;
+										}}
+									>
+										Full HD (1920×1080)
+									</button>
+									<button
+										type="button"
+										class="cat-pill"
+										class:active={videoTargetW === 1080 && videoTargetH === 1920}
+										onclick={() => {
+											videoTargetW = 1080;
+											videoTargetH = 1920;
+										}}
+									>
+										Reels / Shorts (1080×1920)
+									</button>
+								</div>
+
+								<div class="quality-inline">
+									<label for="vid-sec">Momento do vídeo: <strong>{videoTime}s</strong></label>
+									<input id="vid-sec" type="number" min="0" step="0.5" bind:value={videoTime} />
+								</div>
+							</div>
+
+							<button
+								class="btn btn-primary full"
+								disabled={busy || !videoFile}
+								onclick={() =>
+									runAction(async () => {
+										const token = requireToken();
+										const res = await api.extractVideoThumbnail(token, videoFile!, videoTime, videoTargetW, videoTargetH);
+										await showPreview(res);
+									})}
+							>
+								{busy ? appState.t.processing : '📸 Extrair Capa do Vídeo Agora'}
+							</button>
+						{/if}
+					</div>
+				{/if}
+
+				<!-- 4.5 BIBLIOTECA DO USUÁRIO (ÁRVORE + VISUALIZADOR LATERAL) (/{lang}/biblioteca) -->
+				{#if section === 'biblioteca'}
+					<UserLibraryView
+						token={appState.token}
+						onUpgradeClick={() => navigateTo('planos')}
+						onReuseImageInSection={(targetSection, reusedFile) => {
+							if (targetSection === 'ecommerce') ecomFile = reusedFile;
+							else if (targetSection === 'recorte') cropFile = reusedFile;
+							else if (targetSection === 'ia-studio') aiFile = reusedFile;
+							else if (targetSection === 'formatos') convFile = reusedFile;
+							statusMessage = `"${reusedFile.name}" carregado da biblioteca no editor!`;
+							navigateTo(targetSection);
+						}}
+					/>
+				{/if}
+
+				<!-- 5.5 FLYERS — ESTÚDIO AVANÇADO DE FLYERS & CARTAZES EM CAMADAS (/{lang}/flyers) -->
+				{#if section === 'flyers'}
+					<div class="card">
+						<div class="row-between" style="margin-bottom: 1rem;">
+							<div>
+								<h2>📰 Estúdio de Flyers & Cartazes em Camadas (IA)</h2>
+								<p class="muted">
+									Descreva o flyer desejado para a IA separar automaticamente fundo, imagens, selos e textos em camadas editáveis com 12 fontes profissionais.
+								</p>
+							</div>
+						</div>
+						<FlyerStudioEditor
+							token={appState.token}
+							locale={appState.locale}
+							onRenderPreview={(res) => void showPreview(res, false)}
+						/>
+					</div>
+				{/if}
+
+				<!-- 6. PLANOS E ASSINATURAS (/{lang}/planos) -->
+				{#if section === 'planos'}
+					<div class="card">
+						<div class="row-between">
+							<div>
+								<h2>💳 {appState.t.regionalOffersTitle}</h2>
+								<p class="muted">
+									Região: {appState.region} · Moeda: {appState.catalog?.currency ?? '...'} · Pagamento seguro
+								</p>
+							</div>
+							<button class="btn" onclick={() => appState.loadCatalog()}>🔄 Atualizar Catálogo</button>
+						</div>
+
+						{#if appState.catalog}
+							<div class="grid-3" style="margin-top: 1rem;">
+								{#each appState.catalog.offers as offer}
+									<div class="offer-card {offer.offerType === 'Subscription' ? 'offer-featured' : ''}">
+										<div class="badge {offer.offerType === 'Subscription' ? 'badge-paid' : ''}">
+											{offer.offerType === 'Subscription' ? '⭐ Paid Priority 9' : '🪙 Credit Pack'}
+										</div>
+										<h3 style="margin-top: 0.6rem;">{offer.name}</h3>
+										<div class="offer-price">{offer.formattedPrice}</div>
+										<p class="muted" style="font-size: 0.84rem;">{offer.description}</p>
+										<div class="muted" style="font-size: 0.78rem; margin-bottom: 0.85rem;">
+											Métodos: {offer.supportedPaymentMethods.join(', ').toUpperCase()}
+										</div>
+										<button
+											class="btn btn-primary full"
+											disabled={busy}
+											onclick={() =>
+												runAction(async () => {
+													const token = requireToken();
+													const checkout = await api.createStripeCheckout(token, offer.code, appState.region);
+													setResult(checkout, 'Sessão de pagamento criada!');
+													if (checkout.checkoutUrl) window.open(checkout.checkoutUrl, '_blank', 'noopener');
+												})}
+										>
+											{appState.t.checkoutStripeBtn}
+										</button>
+									</div>
+								{/each}
+							</div>
+
+							<h3 style="margin-top: 1.5rem;">📊 {appState.t.serviceCostsTitle}</h3>
+							<div class="table-wrap">
+								<table>
+									<thead>
+										<tr>
+											<th>Operação</th>
+											<th>Créditos</th>
+											<th>Execução</th>
+										</tr>
+									</thead>
+									<tbody>
+										{#each appState.catalog.serviceCosts as cost}
+											<tr>
+												<td>{localizedServiceName(cost)}</td>
+												<td><span class="badge badge-paid">🪙 {cost.creditsCost}</span></td>
+												<td class="muted">{cost.executionMode}</td>
+											</tr>
+										{/each}
+									</tbody>
+								</table>
+							</div>
+						{/if}
+					</div>
+				{/if}
+
+				<!-- 7. PERFIL DO USUÁRIO, SENHA, LOGIN SOCIAL (GOOGLE + FACEBOOK) & EXTRATO (/{lang}/conta) -->
+				{#if section === 'conta' && appState.user}
+					<div class="profile-grid">
+						<!-- CABEÇALHO DO PERFIL + RESUMO DE CRÉDITOS E GASTOS -->
+						<section class="card">
+							<div class="row-between" style="flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1rem;">
+								<div class="row-gap">
+									<div class="profile-avatar-lg">{userInitials(appState.user.username)}</div>
+									<div>
+										<h2>👤 {appState.user.username}</h2>
+										<p class="muted" style="font-size: 0.85rem;">
+											{appState.user.email} · {appState.t.plan}: <strong>{appState.user.planTier}</strong>
+										</p>
+									</div>
+								</div>
+								<div class="row-gap">
+									<button class="btn" onclick={() => appState.refreshUserSession()}>🔄 Atualizar Perfil</button>
+								</div>
+							</div>
+
+							<div class="profile-kpi-grid">
+								<div class="profile-kpi">
+									<span class="muted">Saldo Atual</span>
+									<strong>🪙 {appState.user.creditBalance} cr</strong>
+								</div>
+								<div class="profile-kpi">
+									<span class="muted">Total de Créditos Gastos</span>
+									<strong style="color: #f97316;">− {totalCreditsSpent} cr</strong>
+								</div>
+								<div class="profile-kpi">
+									<span class="muted">Total Recebido</span>
+									<strong style="color: #10b981;">+ {totalCreditsReceived} cr</strong>
+								</div>
+								<div class="profile-kpi">
+									<span class="muted">Filtros Ativos</span>
+									<strong style="font-size: 0.9rem;">8x Local (1 cr) · 4x IA (2 cr)</strong>
+								</div>
+							</div>
+						</section>
+
+						<!-- DUAS COLUNAS: SENHA SEGURA + CONEXÕES GOOGLE E FACEBOOK -->
+						<div class="grid-2">
+							<!-- ALTERAR OU GERAR NOVA SENHA -->
+							<section class="card">
+								<h3>🔐 Senha de Acesso</h3>
+								<p class="muted" style="font-size: 0.82rem; margin-bottom: 0.85rem;">
+									Altere sua senha ou gere uma senha aleatória forte de 32 caracteres para entrar com usuário/e-mail.
+								</p>
+								<form onsubmit={handleSaveProfilePassword}>
+									<div class="field">
+										<label for="prof-curr-pass">Senha atual (opcional se entrou via Google/Facebook)</label>
+										<input
+											id="prof-curr-pass"
+											type="password"
+											autocomplete="current-password"
+											bind:value={profileCurrentPassword}
+										/>
+									</div>
+									<div class="field">
+										<label for="prof-new-pass">Nova senha (mín. 8 caracteres)</label>
+										<div class="row-gap">
+											<input
+												id="prof-new-pass"
+												type={profileShowPassword ? 'text' : 'password'}
+												required
+												minlength="8"
+												autocomplete="new-password"
+												bind:value={profileNewPassword}
+											/>
+											<button
+												type="button"
+												class="btn"
+												onclick={() => (profileShowPassword = !profileShowPassword)}
+												title="Mostrar/ocultar senha"
+											>
+												{profileShowPassword ? '🙈' : '👁️'}
+											</button>
+										</div>
+									</div>
+									<div class="row-gap" style="flex-wrap: wrap;">
+										<button type="button" class="btn btn-accent" onclick={generateStrongPassword32}>
+											🎲 Gerar Senha Forte (32 chars)
+										</button>
+										<button type="submit" class="btn btn-primary" disabled={busy || !profileNewPassword}>
+											{busy ? appState.t.processing : '💾 Salvar Nova Senha'}
+										</button>
+									</div>
+								</form>
+							</section>
+
+							<!-- CONECTAR GOOGLE E FACEBOOK AO MESMO USUÁRIO -->
+							<section class="card">
+								<h3>🔗 Contas Conectadas (Google + Facebook)</h3>
+								<p class="muted" style="font-size: 0.82rem; margin-bottom: 0.85rem;">
+									Conecte tanto sua conta do Google quanto do Facebook ao mesmo usuário para entrar por qualquer uma delas.
+								</p>
+
+								<div class="social-link-list">
+									<div class="social-link-row">
+										<div>
+											<strong>🔵 Google</strong>
+											<div class="muted" style="font-size: 0.78rem;">
+												{appState.user.googleConnected
+													? `✅ Conectado: ${appState.user.googleEmail}`
+													: '⚪ Não conectado'}
+											</div>
+										</div>
+										<div class="row-gap">
+											{#if appState.user.googleConnected}
+												<button type="button" class="btn" onclick={() => handleUnlinkSocial('google')}>
+													Desconectar
+												</button>
+											{:else}
+												<button type="button" class="btn btn-primary" onclick={() => handleStartSocialLink('google')}>
+													Conectar Google
+												</button>
+											{/if}
+										</div>
+									</div>
+
+									<div class="social-link-row">
+										<div>
+											<strong>📘 Facebook</strong>
+											<div class="muted" style="font-size: 0.78rem;">
+												{appState.user.facebookConnected
+													? `✅ Conectado: ${appState.user.facebookEmail}`
+													: '⚪ Não conectado'}
+											</div>
+										</div>
+										<div class="row-gap">
+											{#if appState.user.facebookConnected}
+												<button type="button" class="btn" onclick={() => handleUnlinkSocial('facebook')}>
+													Desconectar
+												</button>
+											{:else}
+												<button type="button" class="btn btn-primary" onclick={() => handleStartSocialLink('facebook')}>
+													Conectar Facebook
+												</button>
+											{/if}
+										</div>
+									</div>
+								</div>
+
+								{#if profileDevLinkProvider}
+									<form onsubmit={confirmProfileDevLink} style="margin-top: 0.85rem;">
+										<div class="field">
+											<label for="dev-link-email">E-mail para vincular ({profileDevLinkProvider})</label>
+											<div class="row-gap">
+												<input id="dev-link-email" type="email" required bind:value={profileDevLinkEmail} />
+												<button type="submit" class="btn btn-primary">Vincular</button>
+												<button type="button" class="btn" onclick={() => (profileDevLinkProvider = null)}>✕</button>
+											</div>
+										</div>
+									</form>
+								{/if}
+							</section>
+						</div>
+
+						<!-- EXTRATO COMPLETO DE TRANSAÇÕES E EM QUE OS CRÉDITOS FORAM GASTOS -->
+						<section class="card">
+							<div class="row-between" style="margin-bottom: 0.75rem;">
+								<div>
+									<h3>🧾 {appState.t.creditLedgerTitle} (Histórico de Gastos e Transações)</h3>
+									<p class="muted" style="font-size: 0.82rem;">
+										Veja todas as movimentações com o portal, quantos créditos gastou e exatamente em qual serviço.
+									</p>
+								</div>
+							</div>
+
+							{#if appState.creditsSummary?.recentTransactions?.length}
+								<div class="table-wrap">
+									<table>
+										<thead>
+											<tr>
+												<th>Data / Hora</th>
+												<th>Tipo</th>
+												<th>Créditos</th>
+												<th>Saldo Após</th>
+												<th>Em que gastou / Descrição</th>
+											</tr>
+										</thead>
+										<tbody>
+											{#each appState.creditsSummary.recentTransactions as tx}
+												<tr>
+													<td class="mono" style="font-size: 0.78rem;">
+														{new Date(tx.createdAtUtc).toLocaleString(appState.locale)}
+													</td>
+													<td class="mono">{tx.type}</td>
+													<td>
+														<strong style="color: {tx.amount < 0 ? '#f97316' : '#10b981'};">
+															{tx.amount > 0 ? `+${tx.amount} cr` : `${tx.amount} cr`}
+														</strong>
+													</td>
+													<td>🪙 {tx.balanceAfter}</td>
+													<td>{tx.reason}</td>
+												</tr>
+											{/each}
+										</tbody>
+									</table>
+								</div>
+							{:else}
+								<p class="muted">Nenhuma transação registrada ainda.</p>
+							{/if}
+						</section>
+					</div>
+				{/if}
+
+				<!-- FECHA O ELSE DO PREVIEW VIEW -->
+				{/if}
+			</main>
+		</div>
+
+		<!-- BARRA INFERIOR FIXA NO MOBILE (ACESSO EM 1 TOQUE COM ALVO >= 44px) -->
+		<nav class="mobile-bottom-nav" aria-label="Acesso rápido mobile">
+			<a
+				class="mb-item"
+				class:active={section === 'inicio'}
+				aria-current={section === 'inicio' ? 'page' : undefined}
+				href={buildLocalizedUrl(langSlug, 'inicio')}
+			>
+				<span aria-hidden="true">🏠</span>
+				<span>{appState.t.railHome}</span>
+			</a>
+			<a
+				class="mb-item"
+				class:active={section === 'formatos'}
+				aria-current={section === 'formatos' ? 'page' : undefined}
+				href={buildLocalizedUrl(langSlug, 'formatos')}
+			>
+				<span aria-hidden="true">🔄</span>
+				<span>{appState.t.railFormat}</span>
+			</a>
+			<a
+				class="mb-item"
+				class:active={section === 'ia-studio'}
+				aria-current={section === 'ia-studio' ? 'page' : undefined}
+				href={buildLocalizedUrl(langSlug, 'ia-studio')}
+			>
+				<span aria-hidden="true">✨</span>
+				<span>{appState.t.railAi}</span>
+			</a>
+			<a
+				class="mb-item"
+				class:active={section === 'flyers'}
+				aria-current={section === 'flyers' ? 'page' : undefined}
+				href={buildLocalizedUrl(langSlug, 'flyers')}
+			>
+				<span aria-hidden="true">📰</span>
+				<span>{appState.t.railFlyers}</span>
+			</a>
+			<a
+				class="mb-item"
+				class:active={section === 'biblioteca'}
+				aria-current={section === 'biblioteca' ? 'page' : undefined}
+				href={buildLocalizedUrl(langSlug, 'biblioteca')}
+			>
+				<span aria-hidden="true">📚</span>
+				<span>{appState.t.railLibrary}</span>
+			</a>
+		</nav>
+
+		<!-- PALETA DE COMANDOS RÁPIDOS (Ctrl+K) -->
+		{#if quickPaletteOpen}
+			<div
+				class="modal-backdrop"
+				transition:fade={{ duration: 140 }}
+				role="dialog"
+				aria-modal="true"
+				aria-label="Acesso rápido de ferramentas"
+				onclick={(e) => {
+					if (e.target === e.currentTarget) quickPaletteOpen = false;
+				}}
+			>
+				<div class="cmd-palette card">
+					<div class="cmd-head">
+						<span aria-hidden="true">🔍</span>
+						<!-- svelte-ignore a11y_autofocus -->
+						<input
+							type="search"
+							autofocus
+							placeholder="Digite uma ferramenta (Flyers, E-commerce, Formatos, IA, Biblioteca...)"
+							bind:value={quickPaletteQuery}
+							onkeydown={(e) => {
+								if (e.key === 'Enter' && quickPaletteItems[0]) {
+									quickPaletteItems[0].run();
+									quickPaletteOpen = false;
+								}
+							}}
+						/>
+						<button type="button" class="btn" onclick={() => (quickPaletteOpen = false)} aria-label="Fechar">
+							ESC
+						</button>
+					</div>
+					<div class="cmd-list" role="listbox">
+						{#each quickPaletteItems as item (item.id)}
+							<button
+								type="button"
+								class="cmd-item"
+								role="option"
+								aria-selected="false"
+								onclick={() => {
+									item.run();
+									quickPaletteOpen = false;
+								}}
+							>
+								<span class="cmd-ico" aria-hidden="true">{item.icon}</span>
+								<div class="cmd-txt">
+									<strong>{item.label}</strong>
+									<small>{item.hint}</small>
+								</div>
+							</button>
+						{:else}
+							<p class="muted" style="padding: 1rem; text-align: center;">Nenhuma ferramenta encontrada.</p>
+						{/each}
+					</div>
+				</div>
+			</div>
+		{/if}
+
+		<!-- INSTÂNCIA GLOBAL DO EDITOR (MODAL ACESSÍVEL DE QUALQUER CAMPO DE IMAGEM) -->
+		{#if editorModalFile}
+			<div class="modal-backdrop" transition:fade={{ duration: 150 }} role="dialog" aria-modal="true">
+				<GimpImageEditor
+					file={editorModalFile}
+					mode="modal"
+					onApplyLocalFile={handleGlobalEditorApply}
+					onClose={() => {
+						editorModalFile = null;
+						editorModalCallback = null;
+					}}
+				/>
+			</div>
+		{/if}
+	</div>
+{/if}
+
+<style>
+	/* ===== ESTILOS REPAGINADOS (E-COMMERCE CATÁLOGO, IA STUDIO, THUMBNAILS) ===== */
+	.ecom-catalog-wrap {
+		display: flex;
+		flex-direction: column;
+		gap: 1rem;
+	}
+
+	.ecom-metrics-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+		gap: 0.75rem;
+	}
+
+	.metric-box {
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+		padding: 0.95rem 1.05rem;
+	}
+
+	.metric-box strong {
+		font-family: var(--font-display);
+		font-size: 1.45rem;
+		font-weight: 800;
+	}
+
+	.portal-presets-list {
+		display: flex;
+		flex-direction: column;
+		gap: 0.6rem;
+		max-height: 410px;
+		overflow-y: auto;
+		padding-right: 0.25rem;
+	}
+
+	.preset-spec-card {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.35rem;
+		padding: 0.8rem 0.9rem;
+		border-radius: 12px;
+		border: 1.5px solid var(--border);
+		background: var(--surface-2);
+		color: var(--text);
+		text-align: left;
+		transition: border-color 0.14s ease, transform 0.12s ease;
+	}
+
+	.preset-spec-card:hover {
+		border-color: var(--brand-primary);
+		transform: translateY(-1px);
+	}
+
+	.preset-spec-card.active {
+		border-color: var(--brand-accent);
+		background: color-mix(in srgb, var(--brand-primary) 15%, var(--surface));
+		box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand-primary) 28%, transparent);
+	}
+
+	.spec-meta {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.55rem;
+		font-size: 0.76rem;
+		color: var(--brand-accent);
+		font-weight: 600;
+	}
+
+	.spec-desc {
+		font-size: 0.78rem;
+		color: var(--text-muted);
+		line-height: 1.35;
+	}
+
+	.marketplace-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+		gap: 0.65rem;
+	}
+
+	.mkt-card {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.2rem;
+		padding: 0.85rem 0.95rem;
+		border-radius: 14px;
+		border: 1.5px solid var(--border);
+		background: var(--surface-2);
+		color: var(--text);
+		text-align: left;
+		transition: transform 0.14s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+	}
+
+	.mkt-card:hover {
+		transform: translateY(-2px);
+		border-color: var(--brand-primary);
+	}
+
+	.mkt-card.active {
+		border-color: var(--brand-primary);
+		background: color-mix(in srgb, var(--brand-primary) 16%, var(--surface));
+		box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand-primary) 30%, transparent);
+	}
+
+	.mkt-ico {
+		font-size: 1.3rem;
+		margin-bottom: 0.15rem;
+	}
+
+	.mkt-card strong {
+		font-family: var(--font-display);
+		font-size: 0.9rem;
+	}
+
+	.mkt-card span {
+		font-size: 0.74rem;
+		color: var(--text-muted);
+	}
+
+	.ecom-options-bar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.85rem;
+		padding: 0.85rem 1rem;
+		border-radius: 12px;
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+	}
+
+	.format-pills {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.45rem;
+	}
+
+	.quality-inline {
+		display: flex;
+		align-items: center;
+		gap: 0.65rem;
+		font-size: 0.84rem;
+		min-width: 210px;
+	}
+
+	.sub-nav-pills {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem;
+		background: var(--surface-2);
+		padding: 4px;
+		border-radius: 12px;
+		border: 1px solid var(--border);
+	}
+
+	.sub-pill {
+		border: none;
+		background: transparent;
+		color: var(--text-muted);
+		padding: 0.5rem 0.9rem;
+		border-radius: 9px;
+		font-weight: 700;
+		font-size: 0.84rem;
+		transition: background 0.15s ease, color 0.15s ease;
+	}
+
+	.sub-pill.active {
+		background: var(--brand-gradient);
+		color: #ffffff;
+	}
+
+	.sub-panel {
+		margin-top: 0.5rem;
+	}
+
+	/* ===== TELA DEDICADA DE PRÉ-VISUALIZAÇÃO COM TRANSIÇÃO ===== */
+	.preview-view {
+		display: flex;
+		flex-direction: column;
+		gap: 1rem;
+	}
+
+	.preview-header {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.85rem;
+		padding-bottom: 0.9rem;
+		border-bottom: 1px solid var(--border);
+	}
+
+	.preview-meta-bar {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.45rem;
+	}
+
+	.preview-canvas {
+		min-height: 360px;
+		max-height: 540px;
+		border-radius: 16px;
+		border: 1px solid var(--border);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 1.25rem;
+		overflow: hidden;
+	}
+
+	.preview-hero-img {
+		max-width: 100%;
+		max-height: 490px;
+		object-fit: contain;
+		border-radius: 10px;
+		box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+	}
+
+	.preview-gallery {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.65rem;
+	}
+
+	.gallery-thumb {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 0.35rem;
+		padding: 0.45rem;
+		border-radius: 12px;
+		border: 1.5px solid var(--border);
+		background: var(--surface-2);
+		color: var(--text);
+		font-size: 0.74rem;
+		font-weight: 700;
+	}
+
+	.gallery-thumb.active {
+		border-color: var(--brand-primary);
+		box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand-primary) 35%, transparent);
+	}
+
+	.gallery-thumb img {
+		width: 72px;
+		height: 72px;
+		object-fit: contain;
+		border-radius: 8px;
+		background: var(--surface);
+	}
+
+	.tech-details {
+		margin-top: 0.25rem;
+	}
+
+	.tech-details summary {
+		cursor: pointer;
+		font-size: 0.8rem;
+		font-weight: 600;
+	}
+	/* ===== BOTÃO DE LINGUAGEM DEDICADO ===== */
+	.lang-dropdown {
+		position: relative;
+	}
+
+	.lang-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		border: 1px solid var(--border);
+		background: var(--surface);
+		color: var(--text);
+		border-radius: 999px;
+		padding: 0.48rem 0.9rem;
+		font-weight: 700;
+		font-size: 0.82rem;
+		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+	}
+
+	.lang-btn:hover {
+		border-color: var(--brand-primary);
+	}
+
+	.lang-popover {
+		position: absolute;
+		right: 0;
+		top: calc(100% + 8px);
+		min-width: 225px;
+		padding: 0.45rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+		z-index: 90;
+	}
+
+	.lang-popover button {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		border: none;
+		background: transparent;
+		color: var(--text);
+		padding: 0.55rem 0.7rem;
+		border-radius: 9px;
+		font-size: 0.84rem;
+		font-weight: 600;
+		text-align: left;
+	}
+
+	.lang-popover button:hover {
+		background: var(--surface-2);
+	}
+
+	.lang-popover button.active {
+		background: color-mix(in srgb, var(--brand-primary) 18%, var(--surface));
+		color: var(--brand-primary);
+	}
+
+	/* ===== ÍCONE OFICIAL ===== */
+	.brand-icon-img {
+		width: 36px;
+		height: 36px;
+		border-radius: 10px;
+		object-fit: cover;
+		flex-shrink: 0;
+		box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);
+	}
+
+	.showcase-icon {
+		width: 68px;
+		height: 68px;
+		border-radius: 18px;
+		object-fit: cover;
+		box-shadow: 0 10px 26px rgba(79, 70, 229, 0.38);
+	}
+
+	/* ===== AUTH LANDING PAGE + MODAL SOCIAL ===== */
+	.auth-page {
+		min-height: 100vh;
+		max-width: 1160px;
+		margin: 0 auto;
+		padding: 1.25rem;
+		display: flex;
+		flex-direction: column;
+		gap: 1.5rem;
+	}
+
+	.auth-topbar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		padding: 0.8rem 1rem;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		box-shadow: var(--shadow);
+	}
+
+	.auth-grid {
+		display: grid;
+		grid-template-columns: 1.1fr 0.9fr;
+		gap: 1.5rem;
+		align-items: stretch;
+	}
+
+	.auth-showcase {
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		padding: 2rem;
+	}
+
+	.showcase-hero {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		margin-bottom: 1.25rem;
+	}
+
+	.showcase-features {
+		margin-top: 1.5rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.9rem;
+	}
+
+	.feature-item {
+		display: flex;
+		align-items: flex-start;
+		gap: 0.75rem;
+		padding: 0.75rem;
+		border-radius: 12px;
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+	}
+
+	.feature-dot {
+		font-size: 1.2rem;
+	}
+
+	.auth-card {
+		padding: 1.75rem;
+		display: flex;
+		flex-direction: column;
+	}
+
+	.auth-switcher {
+		position: relative;
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+		border-radius: 12px;
+		padding: 4px;
+		margin-bottom: 1.15rem;
+	}
+
+	.switcher-pill {
+		position: absolute;
+		top: 4px;
+		left: 4px;
+		width: calc(50% - 4px);
+		height: calc(100% - 8px);
+		background: var(--brand-gradient);
+		border-radius: 9px;
+		transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+	}
+
+	.switcher-pill.is-register {
+		transform: translateX(100%);
+	}
+
+	.auth-switcher button {
+		position: relative;
+		z-index: 1;
+		border: none;
+		background: transparent;
+		color: var(--text-muted);
+		padding: 0.6rem;
+		font-weight: 700;
+		font-size: 0.9rem;
+	}
+
+	.auth-switcher button.active {
+		color: #ffffff;
+	}
+
+	.social-buttons {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0.65rem;
+	}
+
+	.social-btn {
+		background: var(--surface-2);
+		font-size: 0.84rem;
+		padding: 0.65rem 0.75rem;
+	}
+
+	.divider {
+		display: flex;
+		align-items: center;
+		margin: 1rem 0;
+		color: var(--text-muted);
+		font-size: 0.78rem;
+	}
+
+	.divider::before,
+	.divider::after {
+		content: '';
+		flex: 1;
+		border-bottom: 1px solid var(--border);
+	}
+
+	.divider span {
+		padding: 0 0.75rem;
+	}
+
+	.auth-form-stage {
+		overflow: hidden;
+	}
+
+	.auth-form h2 {
+		font-size: 1.15rem;
+		margin-bottom: 0.95rem;
+	}
+
+	.strength-bar {
+		height: 6px;
+		background: var(--surface-2);
+		border-radius: 999px;
+		overflow: hidden;
+		margin-top: 0.25rem;
+	}
+
+	.strength-fill {
+		height: 100%;
+		transition: width 0.2s ease, background-color 0.2s ease;
+	}
+
+	.strength-fill.s-1 {
+		background: #ef4444;
+	}
+	.strength-fill.s-2,
+	.strength-fill.s-3 {
+		background: #f59e0b;
+	}
+	.strength-fill.s-4 {
+		background: #10b981;
+	}
+
+	.link-switch {
+		margin-top: 0.9rem;
+		width: 100%;
+		border: none;
+		background: transparent;
+		color: var(--brand-accent);
+		font-weight: 600;
+		font-size: 0.86rem;
+	}
+
+	.modal-backdrop {
+		position: fixed;
+		inset: 0;
+		background: rgba(5, 8, 20, 0.65);
+		backdrop-filter: blur(4px);
+		display: grid;
+		place-items: center;
+		z-index: 100;
+		padding: 1rem;
+	}
+
+	.modal-card {
+		width: 100%;
+		max-width: 440px;
+	}
+
+	/* ===== LAYOUT DESKTOP ESTILO CANVA ===== */
+	.canva-shell {
+		display: grid;
+		grid-template-columns: 78px 1fr;
+		min-height: 100vh;
+		background: color-mix(in srgb, var(--brand-primary) 7%, var(--bg));
+		transition: grid-template-columns 0.22s ease;
+	}
+
+	.canva-shell.sidebar-expanded {
+		grid-template-columns: 236px 1fr;
+	}
+
+	.canva-sidebar {
+		display: flex;
+		flex-direction: column;
+		align-items: stretch;
+		padding: 0.85rem 0.65rem;
+		gap: 0.65rem;
+		position: sticky;
+		top: 0;
+		height: 100vh;
+		overflow-y: auto;
+	}
+
+	.rail-top {
+		display: flex;
+		align-items: center;
+		gap: 0.55rem;
+		justify-content: center;
+	}
+
+	.canva-shell.sidebar-expanded .rail-top {
+		justify-content: flex-start;
+		padding: 0 0.25rem;
+	}
+
+	.rail-toggle-btn {
+		border: 1px solid var(--border);
+		background: var(--surface);
+		color: var(--text);
+		border-radius: 10px;
+		width: 36px;
+		height: 36px;
+		font-size: 1rem;
+		flex-shrink: 0;
+	}
+
+	.brand-rail-btn {
+		display: flex;
+		align-items: center;
+		gap: 0.55rem;
+		text-decoration: none;
+		color: var(--text);
+	}
+
+	.canva-shell:not(.sidebar-expanded) .brand-rail-btn {
+		display: none;
+	}
+
+	.brand-text {
+		display: flex;
+		flex-direction: column;
+		line-height: 1.1;
+	}
+
+	.create-fab {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 0.25rem;
+		text-decoration: none;
+		color: var(--text);
+		padding: 0.25rem;
+	}
+
+	.canva-shell.sidebar-expanded .create-fab {
+		flex-direction: row;
+		background: var(--brand-gradient);
+		color: #ffffff;
+		border-radius: 12px;
+		padding: 0.65rem 1rem;
+		gap: 0.55rem;
+		font-weight: 700;
+		box-shadow: 0 8px 20px rgba(79, 70, 229, 0.34);
+	}
+
+	.fab-plus {
+		width: 42px;
+		height: 42px;
+		border-radius: 999px;
+		background: var(--brand-gradient);
+		color: #ffffff;
+		font-size: 1.5rem;
+		line-height: 1;
+		display: grid;
+		place-items: center;
+		box-shadow: 0 6px 16px rgba(79, 70, 229, 0.36);
+	}
+
+	.canva-shell.sidebar-expanded .fab-plus {
+		width: auto;
+		height: auto;
+		background: transparent;
+		box-shadow: none;
+		font-size: 1.25rem;
+	}
+
+	.rail-mini-label {
+		font-size: 0.7rem;
+		font-weight: 600;
+		color: var(--text-muted);
+	}
+
+	.canva-nav {
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+		flex: 1;
+	}
+
+	.rail-item {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 0.22rem;
+		padding: 0.5rem 0.35rem;
+		border-radius: 12px;
+		border: none;
+		background: transparent;
+		color: var(--text-muted);
+		font-weight: 600;
+		text-decoration: none;
+		transition: background 0.15s ease, color 0.15s ease;
+	}
+
+	.canva-shell.sidebar-expanded .rail-item {
+		flex-direction: row;
+		justify-content: flex-start;
+		gap: 0.75rem;
+		padding: 0.62rem 0.85rem;
+	}
+
+	.rail-item:hover {
+		background: color-mix(in srgb, var(--brand-primary) 12%, transparent);
+		color: var(--text);
+	}
+
+	.rail-item.active {
+		background: color-mix(in srgb, var(--brand-primary) 18%, var(--surface));
+		color: var(--brand-primary);
+		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand-primary) 35%, transparent);
+	}
+
+	.rail-ico {
+		font-size: 1.15rem;
+		line-height: 1;
+	}
+
+	.rail-label {
+		font-size: 0.69rem;
+	}
+
+	.canva-shell.sidebar-expanded .rail-label {
+		font-size: 0.88rem;
+	}
+
+	.rail-sep {
+		height: 1px;
+		background: var(--border);
+		margin: 0.35rem 0.5rem;
+	}
+
+	.rail-bottom {
+		display: flex;
+		flex-direction: column;
+		gap: 0.35rem;
+		border-top: 1px solid var(--border);
+		padding-top: 0.65rem;
+	}
+
+	.rail-user-btn {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.65rem;
+		padding: 0.45rem;
+		border-radius: 12px;
+		border: 1px solid transparent;
+		background: transparent;
+		color: var(--text);
+		text-decoration: none;
+	}
+
+	.canva-shell.sidebar-expanded .rail-user-btn {
+		justify-content: flex-start;
+		background: var(--surface);
+		border-color: var(--border);
+	}
+
+	.rail-user-btn.active {
+		border-color: var(--brand-primary);
+	}
+
+	.canva-avatar {
+		width: 36px;
+		height: 36px;
+		border-radius: 999px;
+		background: #10b981;
+		color: #ffffff;
+		font-weight: 800;
+		font-size: 0.82rem;
+		display: grid;
+		place-items: center;
+		flex-shrink: 0;
+	}
+
+	.rail-user-info {
+		display: flex;
+		flex-direction: column;
+		font-size: 0.78rem;
+		min-width: 0;
+	}
+
+	.rail-user-info span {
+		color: var(--text-muted);
+		font-size: 0.72rem;
+	}
+
+	.canva-stage {
+		margin: 0.65rem 0.65rem 0.65rem 0;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: 20px;
+		box-shadow: var(--shadow);
+		overflow: hidden;
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+
+	.canva-hero {
+		padding: 1rem 1.5rem 1.5rem;
+		background: linear-gradient(
+			115deg,
+			color-mix(in srgb, var(--brand-accent) 22%, var(--surface)) 0%,
+			color-mix(in srgb, var(--brand-primary) 12%, var(--surface)) 50%,
+			color-mix(in srgb, var(--brand-primary) 26%, var(--surface)) 100%
+		);
+		border-bottom: 1px solid var(--border);
+	}
+
+	.hero-top-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+	}
+
+	.upgrade-pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+		text-decoration: none;
+		border: 1px solid rgba(245, 158, 11, 0.45);
+		background: var(--surface);
+		color: var(--text);
+		border-radius: 999px;
+		padding: 0.48rem 0.95rem;
+		font-weight: 700;
+		font-size: 0.82rem;
+		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+	}
+
+	.hero-center {
+		max-width: 780px;
+		margin: 1.25rem auto 0.25rem;
+		text-align: center;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 0.9rem;
+	}
+
+	.canva-title {
+		font-size: clamp(1.75rem, 3.2vw, 2.5rem);
+		font-weight: 800;
+		letter-spacing: -0.03em;
+		background: var(--brand-gradient);
+		-webkit-background-clip: text;
+		-webkit-text-fill-color: transparent;
+	}
+
+	.hero-mode-pills {
+		display: flex;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+		justify-content: center;
+	}
+
+	.mode-pill {
+		text-decoration: none;
+		border: 1px solid var(--border);
+		background: var(--surface);
+		color: var(--text-muted);
+		border-radius: 999px;
+		padding: 0.42rem 0.95rem;
+		font-weight: 600;
+		font-size: 0.84rem;
+	}
+
+	.mode-pill.active {
+		border-color: var(--brand-primary);
+		color: var(--brand-primary);
+		background: color-mix(in srgb, var(--brand-primary) 12%, var(--surface));
+	}
+
+	.canva-search {
+		width: 100%;
+		max-width: 640px;
+		display: flex;
+		align-items: center;
+		background: var(--surface);
+		border: 1.5px solid color-mix(in srgb, var(--brand-primary) 45%, var(--border));
+		border-radius: 14px;
+		padding: 0.2rem 0.85rem;
+		box-shadow: 0 8px 24px rgba(15, 23, 42, 0.09);
+	}
+
+	.canva-search input {
+		border: none;
+		background: transparent;
+		box-shadow: none;
+		padding: 0.65rem 0.5rem;
+		font-size: 0.95rem;
+	}
+
+	.search-ico {
+		font-size: 1rem;
+		opacity: 0.7;
+	}
+
+	.category-pills {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.45rem;
+		justify-content: center;
+	}
+
+	.cat-pill {
+		border: 1px solid var(--border);
+		background: var(--surface);
+		color: var(--text-muted);
+		border-radius: 999px;
+		padding: 0.38rem 0.85rem;
+		font-size: 0.8rem;
+		font-weight: 600;
+	}
+
+	.cat-pill.active {
+		background: var(--brand-gradient);
+		color: #ffffff;
+		border-color: transparent;
+	}
+
+	.stage-body {
+		padding: 1.4rem 1.6rem 2.5rem;
+		display: flex;
+		flex-direction: column;
+		gap: 1.15rem;
+	}
+
+	.section-heading {
+		font-size: 1.18rem;
+		margin-bottom: 0.85rem;
+	}
+
+	.canva-tiles-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+		gap: 0.85rem;
+	}
+
+	.canva-tile {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		padding: 1rem 1.05rem;
+		border-radius: 14px;
+		border: 1px solid var(--border);
+		color: var(--text);
+		text-align: left;
+		transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+	}
+
+	.canva-tile:hover {
+		transform: translateY(-2px);
+		border-color: var(--brand-primary);
+		box-shadow: 0 10px 22px rgba(79, 70, 229, 0.16);
+	}
+
+	.tile-indigo {
+		background: color-mix(in srgb, #4f46e5 14%, var(--surface));
+	}
+	.tile-cyan {
+		background: color-mix(in srgb, #06b6d4 15%, var(--surface));
+	}
+	.tile-blue {
+		background: color-mix(in srgb, #3b82f6 14%, var(--surface));
+	}
+	.tile-amber {
+		background: color-mix(in srgb, #f59e0b 15%, var(--surface));
+	}
+	.tile-coral {
+		background: color-mix(in srgb, #ff5a5f 14%, var(--surface));
+	}
+	.tile-emerald {
+		background: color-mix(in srgb, #10b981 14%, var(--surface));
+	}
+	.tile-violet {
+		background: color-mix(in srgb, #7c3aed 15%, var(--surface));
+	}
+	.tile-pink {
+		background: color-mix(in srgb, #ec4899 14%, var(--surface));
+	}
+
+	.canva-tile-text {
+		display: flex;
+		flex-direction: column;
+		gap: 0.2rem;
+	}
+
+	.canva-tile-text strong {
+		font-family: var(--font-display);
+		font-size: 0.94rem;
+	}
+
+	.canva-tile-text span {
+		font-size: 0.76rem;
+		color: var(--text-muted);
+	}
+
+	.credit-tag {
+		font-style: normal;
+		font-size: 0.72rem;
+		font-weight: 700;
+		color: var(--brand-primary);
+		margin-top: 0.15rem;
+	}
+
+	.canva-tile-badge {
+		width: 48px;
+		height: 48px;
+		border-radius: 12px;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		display: grid;
+		place-items: center;
+		font-size: 1.45rem;
+		flex-shrink: 0;
+		box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
+	}
+
+	.brand {
+		display: flex;
+		align-items: center;
+		gap: 0.65rem;
+	}
+
+	.brand-name {
+		font-family: var(--font-display);
+		font-weight: 800;
+		font-size: 1.05rem;
+	}
+
+	.brand-sub {
+		font-size: 0.72rem;
+		color: var(--text-muted);
+	}
+
+	.topbar-controls {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem;
+	}
+
+	.ecom-workspace-grid {
+		display: grid;
+		grid-template-columns: 280px minmax(0, 1fr);
+		gap: 1rem;
+		align-items: start;
+	}
+
+	.ecom-sidebar {
+		display: flex;
+		flex-direction: column;
+		gap: 0.9rem;
+		padding: 1rem;
+		position: sticky;
+		top: 0.75rem;
+	}
+
+	.ecom-side-block {
+		display: flex;
+		flex-direction: column;
+		gap: 0.45rem;
+	}
+
+	.ecom-side-label {
+		font-size: 0.78rem;
+		font-weight: 700;
+		color: var(--text-muted);
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
+	}
+
+	.ecom-region-select {
+		width: 100%;
+		padding: 0.55rem 0.7rem;
+		border-radius: 10px;
+		border: 1px solid var(--border);
+		background: var(--surface-2);
+		color: var(--text);
+		font-weight: 600;
+		font-size: 0.86rem;
+	}
+
+	.ecom-dropdown-trigger {
+		width: 100%;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 0.6rem 0.75rem;
+		border-radius: 10px;
+		border: 1px solid var(--border);
+		background: var(--surface-2);
+		color: var(--text);
+		font-weight: 700;
+		font-size: 0.84rem;
+		cursor: pointer;
+	}
+
+	.ecom-dropdown-list {
+		display: flex;
+		flex-direction: column;
+		gap: 0.4rem;
+		max-height: 360px;
+		overflow-y: auto;
+		padding-right: 2px;
+	}
+
+	.ecom-portal-item {
+		width: 100%;
+		text-align: left;
+		padding: 0.58rem 0.65rem;
+		border-radius: 11px;
+		border: 1px solid var(--border);
+		background: var(--surface);
+		color: var(--text);
+		cursor: pointer;
+		transition: border-color 0.14s ease, background 0.14s ease;
+	}
+
+	.ecom-portal-item:hover {
+		border-color: var(--brand-primary);
+	}
+
+	.ecom-portal-item.active {
+		border-color: var(--brand-primary);
+		background: color-mix(in srgb, var(--brand-primary) 14%, var(--surface));
+	}
+
+	.ecom-portal-row {
+		display: flex;
+		align-items: center;
+		gap: 0.55rem;
+	}
+
+	.ecom-portal-ico {
+		font-size: 1.15rem;
+		flex-shrink: 0;
+	}
+
+	.ecom-portal-text {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+	}
+
+	.ecom-portal-text strong {
+		font-size: 0.84rem;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.ecom-portal-text small {
+		font-size: 0.72rem;
+		color: var(--text-muted);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.ecom-side-actions {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+		padding-top: 0.5rem;
+		border-top: 1px solid var(--border);
+	}
+
+	.ecom-side-mini-row {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0.45rem;
+	}
+
+	.ecom-main {
+		display: flex;
+		flex-direction: column;
+		gap: 0.65rem;
+	}
+
+	.ecom-formats-modal {
+		width: 100%;
+		max-width: 640px;
+		max-height: 82vh;
+		overflow-y: auto;
+		padding: 1.25rem;
+	}
+
+	@media (max-width: 900px) {
+		.ecom-workspace-grid {
+			grid-template-columns: 1fr;
+		}
+		.ecom-sidebar {
+			position: static;
+		}
+	}
+
+	.user-profile-pill {
+		text-decoration: none;
+		color: var(--text);
+		border-color: color-mix(in srgb, var(--brand-primary) 50%, var(--border));
+		font-weight: 700;
+		cursor: pointer;
+	}
+
+	.user-profile-pill:hover {
+		border-color: var(--brand-primary);
+		background: color-mix(in srgb, var(--brand-primary) 16%, var(--surface));
+	}
+
+	.profile-grid {
+		display: flex;
+		flex-direction: column;
+		gap: 1rem;
+	}
+
+	.profile-avatar-lg {
+		width: 52px;
+		height: 52px;
+		border-radius: 16px;
+		background: var(--brand-gradient);
+		color: #ffffff;
+		font-weight: 800;
+		font-size: 1.15rem;
+		display: grid;
+		place-items: center;
+		flex-shrink: 0;
+	}
+
+	.profile-kpi-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+		gap: 0.75rem;
+	}
+
+	.profile-kpi {
+		padding: 0.75rem 0.9rem;
+		border-radius: 12px;
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+	}
+
+	.profile-kpi strong {
+		font-size: 1.15rem;
+	}
+
+	.social-link-list {
+		display: flex;
+		flex-direction: column;
+		gap: 0.65rem;
+	}
+
+	.social-link-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		padding: 0.7rem 0.85rem;
+		border-radius: 12px;
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+	}
+
+	.btn-project-reset {
+		border: 1px solid var(--border);
+		background: var(--surface);
+		color: var(--text-muted);
+		border-radius: 999px;
+		padding: 0.28rem 0.65rem;
+		font-size: 0.74rem;
+		font-weight: 600;
+		cursor: pointer;
+		transition: border-color 0.14s ease, color 0.14s ease;
+	}
+
+	.btn-project-reset:hover {
+		border-color: var(--brand-primary);
+		color: var(--text);
+	}
+
+	.compact-select {
+		width: auto;
+		padding: 0.42rem 0.65rem;
+		font-size: 0.8rem;
+	}
+
+	.icon-btn {
+		border: 1px solid var(--border);
+		background: var(--surface-2);
+		color: var(--text);
+		border-radius: 8px;
+		width: 30px;
+		height: 30px;
+		display: grid;
+		place-items: center;
+	}
+
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: 0.35rem;
+		margin-bottom: 0.8rem;
+	}
+
+	.field label {
+		font-size: 0.82rem;
+		font-weight: 600;
+		color: var(--text-muted);
+	}
+
+	.full {
+		width: 100%;
+	}
+
+	.muted {
+		color: var(--text-muted);
+		font-size: 0.86rem;
+	}
+
+	.row-between {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		align-items: center;
+		gap: 0.75rem;
+	}
+
+	.row-gap {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		align-items: center;
+	}
+
+	.preset-chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.45rem;
+		margin: 0.75rem 0;
+	}
+
+	.banner-err,
+	.banner-ok {
+		padding: 0.75rem 1rem;
+		border-radius: 10px;
+		font-size: 0.88rem;
+		font-weight: 500;
+	}
+
+	.banner-err {
+		background: rgba(239, 68, 68, 0.14);
+		border: 1px solid rgba(239, 68, 68, 0.4);
+	}
+
+	.banner-ok {
+		background: rgba(16, 185, 129, 0.14);
+		border: 1px solid rgba(16, 185, 129, 0.4);
+	}
+
+	.crop-preview-box,
+	.result-stage {
+		margin-top: 0.85rem;
+		min-height: 220px;
+		border-radius: 12px;
+		border: 1px dashed var(--border);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 0.75rem;
+		overflow: hidden;
+	}
+
+	.preview-img {
+		max-width: 100%;
+		max-height: 360px;
+		object-fit: contain;
+		border-radius: 8px;
+	}
+
+	.offer-card {
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+		border-radius: 12px;
+		padding: 1rem;
+		display: flex;
+		flex-direction: column;
+	}
+
+	.offer-featured {
+		border-color: var(--brand-primary);
+		box-shadow: 0 0 0 1px var(--brand-primary);
+	}
+
+	.offer-price {
+		font-family: var(--font-display);
+		font-size: 1.55rem;
+		font-weight: 800;
+		margin: 0.35rem 0;
+		background: var(--brand-gradient);
+		-webkit-background-clip: text;
+		-webkit-text-fill-color: transparent;
+	}
+
+	.table-wrap {
+		overflow-x: auto;
+		margin-top: 0.75rem;
+	}
+
+	table {
+		width: 100%;
+		border-collapse: collapse;
+		font-size: 0.85rem;
+	}
+
+	th,
+	td {
+		text-align: left;
+		padding: 0.6rem 0.75rem;
+		border-bottom: 1px solid var(--border);
+	}
+
+	th {
+		color: var(--text-muted);
+		font-weight: 600;
+	}
+
+	.ux-breadcrumb {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		font-size: 0.82rem;
+		color: var(--text-muted);
+		padding: 0.28rem 0.65rem;
+		border-radius: 999px;
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+	}
+
+	.ux-breadcrumb a {
+		color: var(--text-muted);
+		font-weight: 600;
+	}
+
+	.ux-breadcrumb a:hover {
+		color: var(--text);
+	}
+
+	.ux-breadcrumb strong {
+		color: var(--text);
+		font-weight: 700;
+	}
+
+	.quick-cmd-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		padding: 0.34rem 0.7rem;
+		border-radius: 999px;
+		border: 1px solid var(--border);
+		background: var(--surface-2);
+		color: var(--text);
+		font-size: 0.8rem;
+		font-weight: 600;
+		cursor: pointer;
+		transition: border-color 0.16s ease, transform 0.15s ease;
+	}
+
+	.quick-cmd-btn:hover {
+		border-color: var(--brand-primary);
+		transform: translateY(-1px);
+	}
+
+	.quick-cmd-btn kbd {
+		font-family: var(--font-mono);
+		font-size: 0.7rem;
+		padding: 0.1rem 0.35rem;
+		border-radius: 5px;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		color: var(--text-muted);
+	}
+
+	.cmd-palette {
+		width: min(560px, 94vw);
+		padding: 0.75rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.65rem;
+	}
+
+	.cmd-head {
+		display: flex;
+		align-items: center;
+		gap: 0.55rem;
+		padding-bottom: 0.55rem;
+		border-bottom: 1px solid var(--border);
+	}
+
+	.cmd-head input {
+		flex: 1;
+		border: none;
+		background: transparent;
+		font-size: 0.95rem;
+		padding: 0.35rem;
+	}
+
+	.cmd-head input:focus {
+		outline: none;
+	}
+
+	.cmd-list {
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+		max-height: 55vh;
+		overflow-y: auto;
+	}
+
+	.cmd-item {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		width: 100%;
+		text-align: left;
+		padding: 0.65rem 0.8rem;
+		border-radius: 10px;
+		border: 1px solid transparent;
+		background: transparent;
+		color: var(--text);
+		cursor: pointer;
+	}
+
+	.cmd-item:hover,
+	.cmd-item:focus-visible {
+		background: var(--surface-2);
+		border-color: var(--brand-primary);
+	}
+
+	.cmd-ico {
+		font-size: 1.2rem;
+		width: 28px;
+		text-align: center;
+	}
+
+	.cmd-txt {
+		display: flex;
+		flex-direction: column;
+		gap: 0.1rem;
+	}
+
+	.cmd-txt small {
+		color: var(--text-muted);
+		font-size: 0.78rem;
+	}
+
+	.mobile-drawer-backdrop {
+		display: none;
+	}
+
+	.mobile-bottom-nav {
+		display: none;
+	}
+
+	.mobile-only {
+		display: none;
+	}
+
+	@media (max-width: 900px) {
+		.auth-grid {
+			grid-template-columns: 1fr;
+		}
+		.canva-shell,
+		.canva-shell.sidebar-expanded {
+			grid-template-columns: 1fr;
+			padding-bottom: 68px;
+		}
+		.mobile-drawer-backdrop {
+			display: block;
+			position: fixed;
+			inset: 0;
+			z-index: 55;
+			background: rgba(2, 6, 23, 0.58);
+			border: none;
+			cursor: pointer;
+		}
+		.canva-sidebar {
+			position: fixed;
+			left: -260px;
+			width: 240px;
+			background: var(--surface);
+			border-right: 1px solid var(--border);
+			z-index: 60;
+			transition: left 0.22s ease;
+		}
+		.canva-sidebar.open {
+			left: 0;
+		}
+		.canva-stage {
+			margin: 0;
+			border-radius: 0;
+			border: none;
+		}
+		.mobile-only {
+			display: inline-flex;
+		}
+		.hide-sm {
+			display: none;
+		}
+		.mobile-bottom-nav {
+			display: grid;
+			grid-template-columns: repeat(5, 1fr);
+			position: fixed;
+			left: 0;
+			right: 0;
+			bottom: 0;
+			z-index: 50;
+			background: color-mix(in srgb, var(--surface) 95%, transparent);
+			backdrop-filter: blur(12px);
+			border-top: 1px solid var(--border);
+			padding: 0.25rem 0.25rem calc(0.25rem + env(safe-area-inset-bottom));
+		}
+		.mb-item {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			min-height: 48px;
+			gap: 0.15rem;
+			font-size: 0.68rem;
+			font-weight: 600;
+			color: var(--text-muted);
+			border-radius: 10px;
+		}
+		.mb-item.active {
+			color: var(--brand-accent);
+			background: color-mix(in srgb, var(--brand-primary) 16%, transparent);
+		}
+	}
+</style>

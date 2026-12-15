@@ -1,0 +1,17 @@
+# Segredos e variáveis locais (NUNCA versionar!)
+.env
+.env.*
+!.env.example
+.dev.vars
+
+# Dependências e builds
+node_modules/
+build/
+dist/
+.svelte-kit/
+.wrangler/
+
+# Logs e OS
+*.log
+.DS_Store
+Thumbs.db

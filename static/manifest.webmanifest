@@ -1,0 +1,19 @@
+{
+  "name": "MyImgTools — Estúdio de Imagens, E-commerce & IA",
+  "short_name": "MyImgTools",
+  "description": "Converta formatos de imagem, produza kits para e-commerce, remova fundos com IA e crie thumbnails e flyers em camadas.",
+  "start_url": "/ptbr/inicio",
+  "display": "standalone",
+  "background_color": "#0b1120",
+  "theme_color": "#4f46e5",
+  "orientation": "any",
+  "categories": ["photo", "design", "productivity", "utilities"],
+  "icons": [
+    {
+      "src": "/brand-app-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

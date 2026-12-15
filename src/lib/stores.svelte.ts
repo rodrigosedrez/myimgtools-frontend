@@ -1,0 +1,407 @@
+import {
+	detectAutomaticLocale,
+	DICTIONARIES,
+	localeToRegion,
+	type BillingRegion,
+	type SupportedLocale
+} from './i18n';
+import { api, type RegionalBillingCatalog, type UserCreditsSummary, type UserProfile } from './api';
+
+export type ColorScheme = 'dark' | 'light';
+export type BrandTheme = 'indigo-cyan' | 'emerald-graphite' | 'violet-coral';
+
+const TOKEN_KEY = 'myimgtools:access_token';
+const ADMIN_KEY_STORAGE = 'myimgtools:admin_key';
+const GUEST_THEME_KEY = 'myimgtools:theme:guest';
+const BRAND_THEME_KEY = 'myimgtools:brand_theme';
+const PROJECT_STATE_KEY = 'myimgtools:open_project_edits';
+
+export const PROJECT_EDITS_PER_CREDIT = 8;
+export const NORMAL_EDITS_PER_CYCLE = 8;
+export const NORMAL_CYCLE_CREDIT_COST = 1;
+export const AI_EDITS_PER_CYCLE = 4;
+export const AI_CYCLE_CREDIT_COST = 2;
+
+export type ModificationKind = 'normal' | 'ai';
+
+export interface ProjectEditChargeResult {
+	kind: ModificationKind;
+	charged: boolean;
+	creditsCharged: number;
+	editCountInCycle: number;
+	cycleLimit: number;
+	remainingFreeInCycle: number;
+	totalEditsInProject: number;
+	creditsSpentInProject: number;
+	notice: string;
+}
+
+function userThemeKey(userId: string) {
+	return `myimgtools:theme:user:${userId}`;
+}
+
+class AppState {
+	locale = $state<SupportedLocale>('pt-BR');
+	region = $state<BillingRegion>('BR');
+	localeSource = $state<string>('auto');
+
+	colorScheme = $state<ColorScheme>('dark');
+	brandTheme = $state<BrandTheme>('indigo-cyan');
+
+	token = $state<string | null>(null);
+	adminKey = $state<string>('');
+	user = $state<UserProfile | null>(null);
+	creditsSummary = $state<UserCreditsSummary | null>(null);
+	catalog = $state<RegionalBillingCatalog | null>(null);
+	publicHealth = $state<Record<string, unknown> | null>(null);
+	galleryAvailable = $state<boolean>(false);
+
+	// Filtro de tentativas até acertar (antes do download):
+	// - Processamento normal (Formatos, E-commerce, Recorte): 8 alterações = 1 crédito
+	// - Elementos/camadas com IA: 4 alterações por camada = 2 créditos
+	projectId = $state<string>('proj_default');
+	projectEditCount = $state<number>(0); // 0..7 (normais -> 1 cr na 8ª)
+	projectAiEditCount = $state<number>(0); // 0..3 (IA -> 2 cr na 4ª)
+	layerAiEditCounts = $state<Record<string, number>>({});
+	projectTotalEdits = $state<number>(0);
+	projectCreditsSpent = $state<number>(0);
+
+	t = $derived(DICTIONARIES[this.locale]);
+
+	init() {
+		if (typeof window === 'undefined') return;
+
+		// 1. Identificação automática da localidade (en-US / pt-BR / es-419)
+		const detected = detectAutomaticLocale();
+		this.locale = detected.locale;
+		this.region = detected.region;
+		this.localeSource = detected.source;
+
+		// 2. Identidade visual (paleta de marca) e tema inicial de visitante
+		const savedBrand = localStorage.getItem(BRAND_THEME_KEY) as BrandTheme | null;
+		if (savedBrand === 'indigo-cyan' || savedBrand === 'emerald-graphite' || savedBrand === 'violet-coral') {
+			this.brandTheme = savedBrand;
+		}
+		const guestTheme = localStorage.getItem(GUEST_THEME_KEY) as ColorScheme | null;
+		this.colorScheme = guestTheme === 'light' ? 'light' : 'dark';
+		this.applyDomAttributes();
+
+		// 3. Restaura sessão se houver token salvo
+		this.token = localStorage.getItem(TOKEN_KEY);
+		this.adminKey = localStorage.getItem(ADMIN_KEY_STORAGE) || '';
+		this.restoreOpenProjectState();
+
+		void this.refreshPublicData();
+		if (this.token) {
+			void this.refreshUserSession();
+		}
+	}
+
+	applyDomAttributes() {
+		if (typeof document === 'undefined') return;
+		document.documentElement.setAttribute('data-theme', this.colorScheme);
+		document.documentElement.setAttribute('data-brand-theme', this.brandTheme);
+		document.documentElement.setAttribute('lang', this.locale);
+	}
+
+	async setLocale(newLocale: SupportedLocale, persistToUser = true) {
+		this.locale = newLocale;
+		this.region = localeToRegion(newLocale);
+		this.localeSource = 'manual';
+		this.applyDomAttributes();
+		await this.loadCatalog();
+
+		if (persistToUser && this.token && this.user) {
+			try {
+				this.user = await api.updateMyPreferences(this.token, undefined, newLocale);
+			} catch {
+				// mantém escolha local se offline
+			}
+		}
+	}
+
+	async toggleColorScheme() {
+		const next: ColorScheme = this.colorScheme === 'dark' ? 'light' : 'dark';
+		await this.setColorScheme(next);
+	}
+
+	async setColorScheme(next: ColorScheme) {
+		this.colorScheme = next;
+		this.applyDomAttributes();
+
+		if (typeof window !== 'undefined') {
+			if (this.user) {
+				localStorage.setItem(userThemeKey(this.user.id), next);
+			} else {
+				localStorage.setItem(GUEST_THEME_KEY, next);
+			}
+		}
+
+		// Persiste o tema claro/escuro vinculado à conta do usuário no PostgreSQL (MainApi)
+		if (this.token && this.user) {
+			try {
+				this.user = await api.updateMyPreferences(this.token, next, undefined);
+			} catch {
+				// fallback já salvo em localStorage por userId
+			}
+		}
+	}
+
+	setBrandTheme(theme: BrandTheme) {
+		this.brandTheme = theme;
+		if (typeof window !== 'undefined') {
+			localStorage.setItem(BRAND_THEME_KEY, theme);
+		}
+		this.applyDomAttributes();
+	}
+
+	async refreshPublicData() {
+		await Promise.all([this.loadCatalog(), this.loadHealth()]);
+	}
+
+	async loadCatalog() {
+		try {
+			this.catalog = await api.getBillingCatalog(this.region);
+		} catch {
+			// ignora se API estiver subindo
+		}
+	}
+
+	async loadHealth() {
+		try {
+			this.publicHealth = await api.getPublicHealth();
+		} catch {
+			this.publicHealth = { status: 'Offline' };
+		}
+	}
+
+	async setSessionToken(token: string, adminKey?: string) {
+		this.token = token;
+		if (typeof window !== 'undefined') {
+			localStorage.setItem(TOKEN_KEY, token);
+			if (adminKey !== undefined) {
+				this.adminKey = adminKey;
+				localStorage.setItem(ADMIN_KEY_STORAGE, adminKey);
+			}
+		}
+		await this.refreshUserSession();
+	}
+
+	async refreshUserSession() {
+		if (!this.token) return;
+		try {
+			const profile = await api.getMe(this.token);
+			this.user = profile;
+
+			// Vincula tema escuro/claro salvo no usuário (PostgreSQL -> fallback localStorage por userId)
+			const savedPerUser =
+				typeof window !== 'undefined'
+					? (localStorage.getItem(userThemeKey(profile.id)) as ColorScheme | null)
+					: null;
+			const resolvedTheme: ColorScheme =
+				profile.preferredTheme === 'light' || profile.preferredTheme === 'dark'
+					? profile.preferredTheme
+					: savedPerUser || this.colorScheme;
+
+			this.colorScheme = resolvedTheme;
+			if (typeof window !== 'undefined') {
+				localStorage.setItem(userThemeKey(profile.id), resolvedTheme);
+			}
+			this.applyDomAttributes();
+
+			this.creditsSummary = await api.getMyCredits(this.token);
+			void this.refreshGalleryStatus();
+		} catch {
+			this.logout();
+		}
+	}
+
+	async refreshGalleryStatus() {
+		if (!this.token) {
+			this.galleryAvailable = false;
+			return;
+		}
+		try {
+			const status = await api.getStockGalleryStatus(this.token);
+			this.galleryAvailable = Boolean(status.available);
+		} catch {
+			this.galleryAvailable = false;
+		}
+	}
+
+	restoreOpenProjectState() {
+		if (typeof sessionStorage === 'undefined') return;
+		try {
+			const raw = sessionStorage.getItem(PROJECT_STATE_KEY);
+			if (raw) {
+				const parsed = JSON.parse(raw) as {
+					projectId?: string;
+					projectEditCount?: number;
+					projectAiEditCount?: number;
+					layerAiEditCounts?: Record<string, number>;
+					projectTotalEdits?: number;
+					projectCreditsSpent?: number;
+				};
+				this.projectId = parsed.projectId || this.generateProjectId();
+				this.projectEditCount = Math.max(0, Math.min(NORMAL_EDITS_PER_CYCLE - 1, Number(parsed.projectEditCount) || 0));
+				this.projectAiEditCount = Math.max(0, Math.min(AI_EDITS_PER_CYCLE - 1, Number(parsed.projectAiEditCount) || 0));
+				this.layerAiEditCounts = parsed.layerAiEditCounts ?? {};
+				this.projectTotalEdits = Math.max(0, Number(parsed.projectTotalEdits) || 0);
+				this.projectCreditsSpent = Math.max(0, Number(parsed.projectCreditsSpent) || 0);
+				return;
+			}
+		} catch {
+			// ignora storage corrompido
+		}
+		this.projectId = this.generateProjectId();
+		this.persistOpenProjectState();
+	}
+
+	private generateProjectId(): string {
+		return `proj_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+	}
+
+	private persistOpenProjectState() {
+		if (typeof sessionStorage === 'undefined') return;
+		try {
+			sessionStorage.setItem(
+				PROJECT_STATE_KEY,
+				JSON.stringify({
+					projectId: this.projectId,
+					projectEditCount: this.projectEditCount,
+					projectAiEditCount: this.projectAiEditCount,
+					layerAiEditCounts: this.layerAiEditCounts,
+					projectTotalEdits: this.projectTotalEdits,
+					projectCreditsSpent: this.projectCreditsSpent
+				})
+			);
+		} catch {
+			// ignora erro de quota
+		}
+	}
+
+	startNewProject() {
+		this.projectId = this.generateProjectId();
+		this.projectEditCount = 0;
+		this.projectAiEditCount = 0;
+		this.layerAiEditCounts = {};
+		this.projectTotalEdits = 0;
+		this.projectCreditsSpent = 0;
+		this.persistOpenProjectState();
+	}
+
+	/**
+	 * Filtro de tentativas até acertar (antes do botão Baixar):
+	 * - Elementos que usam IA (por camada): até 4 alterações -> 2 créditos na 4ª.
+	 * - Elementos normais de processamento: até 8 alterações -> 1 crédito na 8ª.
+	 */
+	async registerProjectModification(
+		reason: string,
+		kind: ModificationKind = 'normal',
+		layerKey?: string
+	): Promise<ProjectEditChargeResult> {
+		const isAi = kind === 'ai';
+		const cycleLimit = isAi ? AI_EDITS_PER_CYCLE : NORMAL_EDITS_PER_CYCLE;
+		const creditCost = isAi ? AI_CYCLE_CREDIT_COST : NORMAL_CYCLE_CREDIT_COST;
+
+		const currentCount = isAi
+			? layerKey
+				? (this.layerAiEditCounts[layerKey] ?? 0)
+				: this.projectAiEditCount
+			: this.projectEditCount;
+
+		const nextCount = currentCount + 1;
+		const nextTotal = this.projectTotalEdits + 1;
+
+		if (nextCount < cycleLimit) {
+			if (isAi) {
+				if (layerKey) {
+					this.layerAiEditCounts = { ...this.layerAiEditCounts, [layerKey]: nextCount };
+				}
+				this.projectAiEditCount = nextCount;
+			} else {
+				this.projectEditCount = nextCount;
+			}
+			this.projectTotalEdits = nextTotal;
+			this.persistOpenProjectState();
+			const remaining = cycleLimit - nextCount;
+			return {
+				kind,
+				charged: false,
+				creditsCharged: 0,
+				editCountInCycle: nextCount,
+				cycleLimit,
+				remainingFreeInCycle: remaining,
+				totalEditsInProject: nextTotal,
+				creditsSpentInProject: this.projectCreditsSpent,
+				notice: isAi
+					? `Tentativa IA ${nextCount}/${cycleLimit} (0 cr gastos · faltam ${remaining} ajuste(s) para ${creditCost} créditos).`
+					: `Tentativa ${nextCount}/${cycleLimit} (0 cr gastos · faltam ${remaining} ajuste(s) para ${creditCost} crédito).`
+			};
+		}
+
+		// Atingiu o limite do ciclo (4ª tentativa IA = 2 cr | 8ª tentativa normal = 1 cr) -> debita via MainApi
+		if (this.token) {
+			const cycleNumber = this.projectCreditsSpent + 1;
+			const safeLayer = layerKey ? `:${layerKey}` : '';
+			const extRef = `project:${this.projectId}:${kind}${safeLayer}:cycle:${cycleNumber}`;
+			const tx = await api.consumeMyCredits(
+				this.token,
+				creditCost,
+				isAi
+					? `IA (${cycleLimit} tentativas · ${creditCost} cr): ${reason}`
+					: `Processamento (${cycleLimit} tentativas · ${creditCost} cr): ${reason}`,
+				extRef
+			);
+
+			if (this.user) {
+				this.user = { ...this.user, creditBalance: tx.balanceAfter };
+			}
+			if (this.creditsSummary) {
+				this.creditsSummary = {
+					...this.creditsSummary,
+					creditBalance: tx.balanceAfter,
+					recentTransactions: [tx, ...this.creditsSummary.recentTransactions].slice(0, 50)
+				};
+			}
+		}
+
+		if (isAi) {
+			if (layerKey) {
+				this.layerAiEditCounts = { ...this.layerAiEditCounts, [layerKey]: 0 };
+			}
+			this.projectAiEditCount = 0;
+		} else {
+			this.projectEditCount = 0;
+		}
+		this.projectTotalEdits = nextTotal;
+		this.projectCreditsSpent += creditCost;
+		this.persistOpenProjectState();
+
+		return {
+			kind,
+			charged: true,
+			creditsCharged: creditCost,
+			editCountInCycle: cycleLimit,
+			cycleLimit,
+			remainingFreeInCycle: cycleLimit,
+			totalEditsInProject: nextTotal,
+			creditsSpentInProject: this.projectCreditsSpent,
+			notice: `${cycleLimit}ª tentativa concluída! ${creditCost} crédito(s) consumido(s) (saldo atual: ${this.user?.creditBalance ?? '—'} cr).`
+		};
+	}
+
+	logout() {
+		this.token = null;
+		this.user = null;
+		this.creditsSummary = null;
+		if (typeof window !== 'undefined') {
+			localStorage.removeItem(TOKEN_KEY);
+			const guestTheme = localStorage.getItem(GUEST_THEME_KEY) as ColorScheme | null;
+			this.colorScheme = guestTheme === 'light' ? 'light' : 'dark';
+		}
+		this.applyDomAttributes();
+	}
+}
+
+export const appState = new AppState();

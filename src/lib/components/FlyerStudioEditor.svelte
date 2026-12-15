@@ -1,0 +1,1929 @@
+<script lang="ts">
+	import { api, type FlyerLayerPlan, type ProcessedPreviewResult } from '$lib/api';
+	import LibraryImagePickerModal from '$lib/components/LibraryImagePickerModal.svelte';
+	import StockGalleryModal from '$lib/components/StockGalleryModal.svelte';
+	import ToneAdjustmentsPanel from '$lib/components/ToneAdjustmentsPanel.svelte';
+	import { buildToneCssFilter, createAdjustedImageCanvas } from '$lib/imageAdjustments';
+	import { UNIVERSAL_IMAGE_ACCEPT, resolveBrowserSafePreview } from '$lib/localThumbnailCache';
+	import { appState } from '$lib/stores.svelte';
+
+	type FlyerLayerKind = 'image' | 'text' | 'shape';
+
+	interface FlyerImageLayer {
+		id: string;
+		kind: 'image';
+		name: string;
+		promptHint: string;
+		file: File | null;
+		originalFile: File | null;
+		imgUrl: string | null;
+		originalImgUrl: string | null;
+		bgRemoved: boolean;
+		removingBg: boolean;
+		x: number;
+		y: number;
+		scale: number;
+		rotation: number;
+		opacity: number;
+		flipX: boolean;
+		visible: boolean;
+		brightness: number;
+		contrast: number;
+		gamma: number;
+	}
+
+	interface FlyerTextLayer {
+		id: string;
+		kind: 'text';
+		role: string;
+		name: string;
+		text: string;
+		fontFamily: string;
+		fontSize: number;
+		fontWeight: number;
+		letterSpacing: number;
+		textAlign: 'left' | 'center' | 'right';
+		color: string;
+		bgColor: string;
+		strokeColor: string;
+		shadow: boolean;
+		uppercase: boolean;
+		x: number;
+		y: number;
+		rotation: number;
+		opacity: number;
+		visible: boolean;
+	}
+
+	interface FlyerShapeLayer {
+		id: string;
+		kind: 'shape';
+		name: string;
+		shapeType: 'badge' | 'ribbon' | 'card' | 'circle';
+		fillColor: string;
+		strokeColor: string;
+		x: number;
+		y: number;
+		scale: number;
+		rotation: number;
+		opacity: number;
+		visible: boolean;
+	}
+
+	type FlyerLayer = FlyerImageLayer | FlyerTextLayer | FlyerShapeLayer;
+
+	const FLYER_FONTS = [
+		'Plus Jakarta Sans',
+		'Montserrat',
+		'Bebas Neue',
+		'Oswald',
+		'Anton',
+		'Playfair Display',
+		'Poppins',
+		'Raleway',
+		'Space Grotesk',
+		'Roboto Condensed',
+		'Pacifico',
+		'Lobster'
+	];
+
+	const FLYER_COLORS = [
+		'#FFFFFF',
+		'#0B0F19',
+		'#FACC15',
+		'#DC2626',
+		'#EA580C',
+		'#4F46E5',
+		'#06B6D4',
+		'#10B981',
+		'#EC4899',
+		'#7C3AED',
+		'transparent'
+	];
+
+	const FLYER_PRESETS = [
+		{ label: 'Feed 4:5', w: 1080, h: 1350 },
+		{ label: 'Story 9:16', w: 1080, h: 1920 },
+		{ label: 'Quadrado 1:1', w: 1080, h: 1080 },
+		{ label: 'Panfleto A4', w: 1240, h: 1754 },
+		{ label: 'Banner 16:9', w: 1920, h: 1080 }
+	];
+
+	let {
+		token,
+		locale = 'pt-BR',
+		onRenderPreview
+	}: {
+		token: string | null;
+		locale?: string;
+		onRenderPreview?: (result: ProcessedPreviewResult) => void;
+	} = $props();
+
+	// Formato do Flyer
+	let canvasW = $state(1080);
+	let canvasH = $state(1350);
+	let stageOrientation = $derived<'landscape' | 'portrait' | 'square'>(
+		canvasW > canvasH ? 'landscape' : canvasW < canvasH ? 'portrait' : 'square'
+	);
+
+	// Prompt inicial sem texto prévio de exemplo + seletor temporário de IA principal para testes
+	let flyerPrompt = $state('');
+	let selectedPlanner = $state<'openai' | 'gemini' | 'cloudflare' | 'local'>('openai');
+	let planningFlyer = $state(false);
+	let lastPlan = $state<FlyerLayerPlan | null>(null);
+	let flyerCategory = $state('promocional');
+	let primaryColor = $state('#4F46E5');
+	let secondaryColor = $state('#06B6D4');
+
+	let studioError = $state<string | null>(null);
+	let studioInfo = $state<string | null>(null);
+
+	// Fundo
+	let bgImageUrl = $state<string | null>(null);
+	let bgBrightness = $state(100);
+	let bgContrast = $state(100);
+	let bgGamma = $state(1);
+	let bgGradient = $state('linear-gradient(155deg, #0b0f19 0%, #312e81 55%, #0e7490 100%)');
+	let bgSearchPrompt = $state('');
+	let generatingBg = $state(false);
+	let generatingLayerId = $state<string | null>(null);
+	let autoCutoutAi = $state(true);
+	// Seletor temporário de qualidade/motor de geração de imagem para testes comparativos em Flyers
+	let imageQualityProvider = $state<
+		'cloudflare-flux' | 'cloudflare-flux-hq' | 'cloudflare-sdxl' | 'cloudflare-sdxl-lightning' | 'pollinations' | 'openai'
+	>('cloudflare-flux');
+
+	// Seletor da Biblioteca e da Galeria para camada ou fundo
+	let libraryPickerTarget = $state<'background' | string | null>(null);
+	let stockGalleryTarget = $state<'background' | 'new-image' | string | null>(null);
+
+	// Camadas editáveis (até 6 imagens, 6 textos e 4 formas)
+	let layers = $state<FlyerLayer[]>([
+		{
+			id: 'ftxt_head',
+			kind: 'text',
+			role: 'headline',
+			name: 'Título Principal',
+			text: 'SEU TÍTULO AQUI',
+			fontFamily: 'Bebas Neue',
+			fontSize: 78,
+			fontWeight: 900,
+			letterSpacing: 2,
+			textAlign: 'center',
+			color: '#FFFFFF',
+			bgColor: 'transparent',
+			strokeColor: '#0B0F19',
+			shadow: true,
+			uppercase: true,
+			x: 50,
+			y: 16,
+			rotation: 0,
+			opacity: 100,
+			visible: true
+		},
+		{
+			id: 'ftxt_cta',
+			kind: 'text',
+			role: 'cta',
+			name: 'Chamada / CTA',
+			text: 'CONFIRA AGORA',
+			fontFamily: 'Montserrat',
+			fontSize: 32,
+			fontWeight: 800,
+			letterSpacing: 1,
+			textAlign: 'center',
+			color: '#0B0F19',
+			bgColor: '#FACC15',
+			strokeColor: 'transparent',
+			shadow: false,
+			uppercase: true,
+			x: 50,
+			y: 86,
+			rotation: 0,
+			opacity: 100,
+			visible: true
+		}
+	]);
+
+	let selectedId = $state<string>('background');
+	let stageEl: HTMLDivElement | null = $state(null);
+
+	// Interação direta no palco (arrastar, redimensionar 4 cantos, girar)
+	type InteractionMode = 'move' | 'resize' | 'rotate' | null;
+	let interactionMode = $state<InteractionMode>(null);
+	let activeLayerId = $state<string | null>(null);
+	let dragStartX = 0;
+	let dragStartY = 0;
+	let dragOrigX = 50;
+	let dragOrigY = 50;
+	let dragOrigSize = 60;
+	let dragCenterClientX = 0;
+	let dragCenterClientY = 0;
+	let dragStartDist = 1;
+	let dragStartAngle = 0;
+	let dragOrigRotation = 0;
+
+	let imageCount = $derived(layers.filter((l) => l.kind === 'image').length);
+	let textCount = $derived(layers.filter((l) => l.kind === 'text').length);
+	let shapeCount = $derived(layers.filter((l) => l.kind === 'shape').length);
+	let selectedLayer = $derived(layers.find((l) => l.id === selectedId) ?? null);
+
+	function uid(prefix: string) {
+		return `${prefix}_${Math.random().toString(36).slice(2, 8)}`;
+	}
+
+	function switchFlyerSize(w: number, h: number) {
+		canvasW = w;
+		canvasH = h;
+	}
+
+	async function handlePlanFlyerWithAi() {
+		studioError = null;
+		studioInfo = null;
+		if (!token) {
+			studioError = 'Faça login para criar flyers com IA.';
+			return;
+		}
+		if (!flyerPrompt.trim()) {
+			studioError = 'Descreva o flyer desejado no campo acima.';
+			return;
+		}
+
+		planningFlyer = true;
+		try {
+			const plan = await api.planAiFlyerLayers(token, flyerPrompt, canvasW, canvasH, locale, selectedPlanner);
+			lastPlan = plan;
+			flyerCategory = plan.category || 'promocional';
+			primaryColor = plan.background.primaryColorHex || '#4F46E5';
+			secondaryColor = plan.background.secondaryColorHex || '#06B6D4';
+			bgImageUrl = plan.background.blobUrl ?? null;
+			bgSearchPrompt = plan.background.prompt || '';
+
+			const nextLayers: FlyerLayer[] = [];
+
+			// 1. Formas decorativas (ficam atrás dos textos/imagens)
+			for (const sh of plan.shapes.slice(0, 4)) {
+				const safeShape =
+					sh.shapeType === 'ribbon' || sh.shapeType === 'card' || sh.shapeType === 'circle'
+						? sh.shapeType
+						: 'badge';
+				nextLayers.push({
+					id: sh.id || uid('shape'),
+					kind: 'shape',
+					name: sh.label || 'Forma',
+					shapeType: safeShape,
+					fillColor: sh.fillColorHex || primaryColor,
+					strokeColor: sh.strokeColorHex || '#FFFFFF',
+					x: sh.xPercent,
+					y: sh.yPercent,
+					scale: sh.scalePercent,
+					rotation: sh.rotation,
+					opacity: sh.opacity,
+					visible: true
+				});
+			}
+
+			// 2. Camadas de imagem separadas (cada uma pronta para gerar individualmente!)
+			for (const im of plan.images.slice(0, 6)) {
+				nextLayers.push({
+					id: im.id || uid('fimg'),
+					kind: 'image',
+					name: im.label,
+					promptHint: im.prompt,
+					file: null,
+					originalFile: null,
+					imgUrl: null,
+					originalImgUrl: null,
+					bgRemoved: false,
+					removingBg: false,
+					x: im.xPercent,
+					y: im.yPercent,
+					scale: im.scalePercent,
+					rotation: 0,
+					opacity: 100,
+					flipX: false,
+					visible: true,
+					brightness: 100,
+					contrast: 100,
+					gamma: 1
+				});
+			}
+
+			// 3. Camadas de texto separadas
+			for (const tx of plan.texts.slice(0, 6)) {
+				const align = tx.textAlign === 'left' || tx.textAlign === 'right' ? tx.textAlign : 'center';
+				nextLayers.push({
+					id: tx.id || uid('ftxt'),
+					kind: 'text',
+					role: tx.role || 'body',
+					name: tx.role ? tx.role.toUpperCase() : 'Texto',
+					text: tx.text,
+					fontFamily: FLYER_FONTS.includes(tx.fontFamily) ? tx.fontFamily : 'Montserrat',
+					fontSize: tx.fontSize || 48,
+					fontWeight: tx.fontWeight || 800,
+					letterSpacing: tx.letterSpacing || 0,
+					textAlign: align,
+					color: tx.colorHex || '#FFFFFF',
+					bgColor: tx.backgroundColorHex || 'transparent',
+					strokeColor: tx.strokeColorHex || '#0B0F19',
+					shadow: true,
+					uppercase: tx.uppercase,
+					x: tx.xPercent,
+					y: tx.yPercent,
+					rotation: 0,
+					opacity: 100,
+					visible: true
+				});
+			}
+
+			layers = nextLayers;
+			selectedId = nextLayers.find((l) => l.kind === 'image')?.id ?? nextLayers[0]?.id ?? 'background';
+
+			const charge = await appState.registerProjectModification('Estrutura de Flyer IA', 'ai', 'flyer_plan');
+			studioInfo = `${plan.note} · ${charge.notice}`;
+		} catch (err) {
+			studioError = err instanceof Error ? err.message : String(err);
+		} finally {
+			planningFlyer = false;
+		}
+	}
+
+	async function addImageLayer(file?: File, skipAutoCutout = false) {
+		if (imageCount >= 6) {
+			studioError = 'Limite máximo de 6 camadas de imagem atingido.';
+			return;
+		}
+		studioError = null;
+		let url: string | null = null;
+		if (file) {
+			const safe = await resolveBrowserSafePreview(file, { maxDim: 1600, token });
+			url = safe?.url ?? URL.createObjectURL(file);
+		}
+		const idx = imageCount + 1;
+		const newLayer: FlyerImageLayer = {
+			id: uid('fimg'),
+			kind: 'image',
+			name: file ? file.name.replace(/\.[^.]+$/, '').slice(0, 22) : `Imagem ${idx}`,
+			promptHint: '',
+			file: file ?? null,
+			originalFile: file ?? null,
+			imgUrl: url,
+			originalImgUrl: url,
+			bgRemoved: skipAutoCutout && autoCutoutAi,
+			removingBg: false,
+			x: 50,
+			y: 52,
+			scale: 58,
+			rotation: 0,
+			opacity: 100,
+			flipX: false,
+			visible: true,
+			brightness: 100,
+			contrast: 100,
+			gamma: 1
+		};
+		layers = [...layers, newLayer];
+		selectedId = newLayer.id;
+		if (file && autoCutoutAi && !skipAutoCutout && token) {
+			const added = layers.find((l): l is FlyerImageLayer => l.id === newLayer.id && l.kind === 'image');
+			if (added) void toggleRemoveLayerBg(added);
+		}
+	}
+
+	function addTextLayer() {
+		if (textCount >= 6) {
+			studioError = 'Limite máximo de 6 campos de texto atingido.';
+			return;
+		}
+		studioError = null;
+		const idx = textCount + 1;
+		const newLayer: FlyerTextLayer = {
+			id: uid('ftxt'),
+			kind: 'text',
+			role: idx === 1 ? 'headline' : idx === 2 ? 'subheadline' : idx === 3 ? 'offer' : 'details',
+			name: `Texto ${idx}`,
+			text: 'NOVO TEXTO',
+			fontFamily: 'Montserrat',
+			fontSize: 44,
+			fontWeight: 800,
+			letterSpacing: 1,
+			textAlign: 'center',
+			color: '#FFFFFF',
+			bgColor: 'transparent',
+			strokeColor: '#0B0F19',
+			shadow: true,
+			uppercase: true,
+			x: 50,
+			y: Math.min(88, 22 + idx * 12),
+			rotation: 0,
+			opacity: 100,
+			visible: true
+		};
+		layers = [...layers, newLayer];
+		selectedId = newLayer.id;
+	}
+
+	function addShapeLayer() {
+		if (shapeCount >= 4) {
+			studioError = 'Limite máximo de 4 formas decorativas atingido.';
+			return;
+		}
+		studioError = null;
+		const idx = shapeCount + 1;
+		const newLayer: FlyerShapeLayer = {
+			id: uid('shape'),
+			kind: 'shape',
+			name: `Forma ${idx}`,
+			shapeType: idx % 2 === 0 ? 'ribbon' : 'badge',
+			fillColor: primaryColor,
+			strokeColor: '#FFFFFF',
+			x: 74,
+			y: 32,
+			scale: 28,
+			rotation: -6,
+			opacity: 92,
+			visible: true
+		};
+		layers = [newLayer, ...layers];
+		selectedId = newLayer.id;
+	}
+
+	function duplicateLayer(layer: FlyerLayer) {
+		if (layer.kind === 'image' && imageCount >= 6) return;
+		if (layer.kind === 'text' && textCount >= 6) return;
+		if (layer.kind === 'shape' && shapeCount >= 4) return;
+		const clone = {
+			...layer,
+			id: uid(layer.kind),
+			name: `${layer.name} (cópia)`,
+			x: Math.min(92, layer.x + 4),
+			y: Math.min(92, layer.y + 4)
+		} as FlyerLayer;
+		layers = [...layers, clone];
+		selectedId = clone.id;
+	}
+
+	function deleteLayer(id: string) {
+		layers = layers.filter((l) => l.id !== id);
+		if (selectedId === id) selectedId = 'background';
+	}
+
+	function moveLayerOrder(id: string, delta: number) {
+		const idx = layers.findIndex((l) => l.id === id);
+		const target = idx + delta;
+		if (idx < 0 || target < 0 || target >= layers.length) return;
+		const copy = [...layers];
+		const [item] = copy.splice(idx, 1);
+		copy.splice(target, 0, item);
+		layers = copy;
+	}
+
+	async function replaceImageLayerFile(layer: FlyerImageLayer, file: File, skipAutoCutout = false) {
+		const safe = await resolveBrowserSafePreview(file, { maxDim: 1600, token });
+		const url = safe?.url ?? URL.createObjectURL(file);
+		layer.file = file;
+		layer.originalFile = file;
+		layer.imgUrl = url;
+		layer.originalImgUrl = url;
+		layer.bgRemoved = skipAutoCutout && autoCutoutAi;
+		if (autoCutoutAi && !skipAutoCutout && token) {
+			await toggleRemoveLayerBg(layer);
+		}
+	}
+
+	async function replaceBackgroundFile(file: File) {
+		const safe = await resolveBrowserSafePreview(file, { maxDim: 1920, token });
+		bgImageUrl = safe?.url ?? URL.createObjectURL(file);
+	}
+
+	function openTopGallery() {
+		if (selectedLayer?.kind === 'image') {
+			stockGalleryTarget = selectedLayer.id;
+		} else if (selectedId === 'background') {
+			stockGalleryTarget = 'background';
+		} else if (imageCount < 6) {
+			stockGalleryTarget = 'new-image';
+		} else {
+			stockGalleryTarget = 'background';
+		}
+	}
+
+	async function handleStockGallerySelected(file: File, meta: { backgroundRemoved: boolean }) {
+		const target = stockGalleryTarget;
+		if (target === 'background') {
+			await replaceBackgroundFile(file);
+		} else if (target === 'new-image') {
+			await addImageLayer(file, meta.backgroundRemoved);
+		} else if (target) {
+			const layer = layers.find((l): l is FlyerImageLayer => l.id === target && l.kind === 'image');
+			if (layer) await replaceImageLayerFile(layer, file, meta.backgroundRemoved);
+		}
+	}
+
+	async function generateBackgroundWithAi() {
+		if (!token || !bgSearchPrompt.trim()) {
+			studioError = 'Descreva o cenário de fundo desejado.';
+			return;
+		}
+		studioError = null;
+		generatingBg = true;
+		try {
+			const res = await api.generateAiLayerImage(token, {
+				prompt: bgSearchPrompt.trim(),
+				layerType: 'background',
+				width: canvasW,
+				height: canvasH,
+				removeBackground: false,
+				imageProvider: imageQualityProvider
+			});
+			bgImageUrl = res.blobUrl;
+			const charge = await appState.registerProjectModification('Fundo de Flyer IA', 'ai', 'flyer_bg');
+			studioInfo = `Fundo gerado (${res.providerUsed})! · ${charge.notice}`;
+		} catch (err) {
+			studioError = err instanceof Error ? err.message : String(err);
+		} finally {
+			generatingBg = false;
+		}
+	}
+
+	async function generateImageLayerWithAi(layer: FlyerImageLayer) {
+		const q = (layer.promptHint || layer.name || '').trim();
+		if (!token || !q) {
+			studioError = 'Descreva o elemento que deseja gerar para esta camada.';
+			return;
+		}
+		studioError = null;
+		generatingLayerId = layer.id;
+		try {
+			const res = await api.generateAiLayerImage(token, {
+				prompt: q,
+				layerType: 'subject',
+				width: 768,
+				height: 768,
+				removeBackground: autoCutoutAi,
+				imageProvider: imageQualityProvider
+			});
+			const f = new File([res.blob], res.fileName, { type: res.contentType });
+			layer.file = f;
+			layer.originalFile = f;
+			layer.imgUrl = res.blobUrl;
+			layer.originalImgUrl = res.blobUrl;
+			layer.bgRemoved = res.backgroundRemoved;
+			const charge = await appState.registerProjectModification(`Camada Flyer: ${layer.name}`, 'ai', layer.id);
+			studioInfo = `Camada "${layer.name}" gerada (${res.providerUsed})! · ${charge.notice}`;
+		} catch (err) {
+			studioError = err instanceof Error ? err.message : String(err);
+		} finally {
+			generatingLayerId = null;
+		}
+	}
+
+	async function toggleRemoveLayerBg(layer: FlyerImageLayer) {
+		if (!layer.originalFile || !token) return;
+		if (layer.bgRemoved && layer.originalImgUrl) {
+			layer.file = layer.originalFile;
+			layer.imgUrl = layer.originalImgUrl;
+			layer.bgRemoved = false;
+			return;
+		}
+		layer.removingBg = true;
+		studioError = null;
+		try {
+			const res = await api.removeBackgroundAi(token, layer.originalFile);
+			if (res.primary) {
+				const tf = new File([res.primary.blob], res.primary.fileName, { type: 'image/png' });
+				layer.file = tf;
+				layer.imgUrl = res.primary.blobUrl;
+				layer.bgRemoved = true;
+				const charge = await appState.registerProjectModification(`Recorte de fundo: ${layer.name}`, 'ai', layer.id);
+				studioInfo = `Fundo removido em "${layer.name}"! · ${charge.notice}`;
+			}
+		} catch (err) {
+			studioError = err instanceof Error ? err.message : String(err);
+		} finally {
+			layer.removingBg = false;
+		}
+	}
+
+	function startDrag(layer: FlyerLayer, e: PointerEvent) {
+		e.stopPropagation();
+		selectedId = layer.id;
+		interactionMode = 'move';
+		activeLayerId = layer.id;
+		dragStartX = e.clientX;
+		dragStartY = e.clientY;
+		dragOrigX = layer.x;
+		dragOrigY = layer.y;
+	}
+
+	function startResize(layer: FlyerLayer, e: PointerEvent) {
+		if (!stageEl) return;
+		e.stopPropagation();
+		e.preventDefault();
+		const rect = stageEl.getBoundingClientRect();
+		selectedId = layer.id;
+		interactionMode = 'resize';
+		activeLayerId = layer.id;
+		dragCenterClientX = rect.left + (layer.x / 100) * rect.width;
+		dragCenterClientY = rect.top + (layer.y / 100) * rect.height;
+		dragStartDist = Math.max(12, Math.hypot(e.clientX - dragCenterClientX, e.clientY - dragCenterClientY));
+		dragOrigSize = layer.kind === 'text' ? layer.fontSize : layer.scale;
+	}
+
+	function startRotate(layer: FlyerLayer, e: PointerEvent) {
+		if (!stageEl) return;
+		e.stopPropagation();
+		e.preventDefault();
+		const rect = stageEl.getBoundingClientRect();
+		selectedId = layer.id;
+		interactionMode = 'rotate';
+		activeLayerId = layer.id;
+		dragCenterClientX = rect.left + (layer.x / 100) * rect.width;
+		dragCenterClientY = rect.top + (layer.y / 100) * rect.height;
+		dragStartAngle = Math.atan2(e.clientY - dragCenterClientY, e.clientX - dragCenterClientX);
+		dragOrigRotation = layer.rotation;
+	}
+
+	function onPointerMoveStage(e: PointerEvent) {
+		if (!interactionMode || !activeLayerId || !stageEl) return;
+		const layer = layers.find((l) => l.id === activeLayerId);
+		if (!layer) return;
+
+		if (interactionMode === 'move') {
+			const rect = stageEl.getBoundingClientRect();
+			const dx = ((e.clientX - dragStartX) / rect.width) * 100;
+			const dy = ((e.clientY - dragStartY) / rect.height) * 100;
+			layer.x = Math.round(Math.max(4, Math.min(96, dragOrigX + dx)) * 10) / 10;
+			layer.y = Math.round(Math.max(4, Math.min(96, dragOrigY + dy)) * 10) / 10;
+		} else if (interactionMode === 'resize') {
+			const curDist = Math.max(8, Math.hypot(e.clientX - dragCenterClientX, e.clientY - dragCenterClientY));
+			const factor = curDist / dragStartDist;
+			if (layer.kind === 'text') {
+				layer.fontSize = Math.round(Math.max(14, Math.min(180, dragOrigSize * factor)));
+			} else {
+				layer.scale = Math.round(Math.max(12, Math.min(180, dragOrigSize * factor)));
+			}
+		} else if (interactionMode === 'rotate') {
+			const curAngle = Math.atan2(e.clientY - dragCenterClientY, e.clientX - dragCenterClientX);
+			const deg = ((curAngle - dragStartAngle) * 180) / Math.PI;
+			layer.rotation = Math.round(Math.max(-180, Math.min(180, dragOrigRotation + deg)));
+		}
+	}
+
+	function endInteraction() {
+		interactionMode = null;
+		activeLayerId = null;
+	}
+
+	function loadHtmlImg(src: string): Promise<HTMLImageElement> {
+		return new Promise((resolve, reject) => {
+			const img = new Image();
+			img.crossOrigin = 'anonymous';
+			img.onload = () => resolve(img);
+			img.onerror = reject;
+			img.src = src;
+		});
+	}
+
+	async function renderAndExportFlyer() {
+		studioError = null;
+		const canvas = document.createElement('canvas');
+		canvas.width = canvasW;
+		canvas.height = canvasH;
+		const ctx = canvas.getContext('2d');
+		if (!ctx) return;
+
+		// 1. Fundo
+		const grad = ctx.createLinearGradient(0, 0, canvasW, canvasH);
+		grad.addColorStop(0, '#0b0f19');
+		grad.addColorStop(0.55, primaryColor);
+		grad.addColorStop(1, secondaryColor);
+		ctx.fillStyle = grad;
+		ctx.fillRect(0, 0, canvasW, canvasH);
+
+		if (bgImageUrl) {
+			try {
+				const bg = await loadHtmlImg(bgImageUrl);
+				const adjBg = createAdjustedImageCanvas(bg, {
+					brightness: bgBrightness,
+					contrast: bgContrast,
+					gamma: bgGamma
+				});
+				const ratio = Math.max(canvasW / bg.naturalWidth, canvasH / bg.naturalHeight);
+				const dw = bg.naturalWidth * ratio;
+				const dh = bg.naturalHeight * ratio;
+				ctx.drawImage(adjBg, (canvasW - dw) / 2, (canvasH - dh) / 2, dw, dh);
+			} catch {
+				// mantém gradiente
+			}
+		}
+
+		// 2. Camadas na ordem Z
+		for (const layer of layers) {
+			if (!layer.visible) continue;
+			ctx.save();
+			ctx.globalAlpha = Math.max(0.05, Math.min(1, layer.opacity / 100));
+			const cx = (layer.x / 100) * canvasW;
+			const cy = (layer.y / 100) * canvasH;
+			ctx.translate(cx, cy);
+			ctx.rotate((layer.rotation * Math.PI) / 180);
+
+			if (layer.kind === 'shape') {
+				const base = Math.min(canvasW, canvasH) * (layer.scale / 100);
+				ctx.fillStyle = layer.fillColor;
+				ctx.strokeStyle = layer.strokeColor;
+				ctx.lineWidth = layer.strokeColor === 'transparent' ? 0 : 6;
+				if (layer.shapeType === 'circle' || layer.shapeType === 'badge') {
+					ctx.beginPath();
+					ctx.arc(0, 0, base * 0.5, 0, Math.PI * 2);
+					ctx.fill();
+					if (ctx.lineWidth > 0) ctx.stroke();
+				} else if (layer.shapeType === 'ribbon') {
+					const rw = canvasW * (layer.scale / 100);
+					const rh = Math.max(70, canvasH * 0.085);
+					ctx.beginPath();
+					ctx.roundRect(-rw / 2, -rh / 2, rw, rh, 14);
+					ctx.fill();
+					if (ctx.lineWidth > 0) ctx.stroke();
+				} else {
+					const cw = base * 1.35;
+					const ch = base * 0.78;
+					ctx.beginPath();
+					ctx.roundRect(-cw / 2, -ch / 2, cw, ch, 24);
+					ctx.fill();
+					if (ctx.lineWidth > 0) ctx.stroke();
+				}
+			} else if (layer.kind === 'image' && layer.imgUrl) {
+				try {
+					const img = await loadHtmlImg(layer.imgUrl);
+					const adjImg = createAdjustedImageCanvas(img, {
+						brightness: layer.brightness,
+						contrast: layer.contrast,
+						gamma: layer.gamma
+					});
+					const maxBox = Math.min(canvasW, canvasH) * 0.65 * (layer.scale / 100);
+					const ratio = Math.min(maxBox / img.naturalWidth, maxBox / img.naturalHeight);
+					const dw = img.naturalWidth * ratio;
+					const dh = img.naturalHeight * ratio;
+					if (layer.flipX) ctx.scale(-1, 1);
+					ctx.drawImage(adjImg, -dw / 2, -dh / 2, dw, dh);
+				} catch {
+					// ignora
+				}
+			} else if (layer.kind === 'text') {
+				const content = layer.uppercase ? layer.text.toUpperCase() : layer.text;
+				ctx.font = `${layer.fontWeight} ${layer.fontSize}px "${layer.fontFamily}", sans-serif`;
+				ctx.textAlign = layer.textAlign;
+				ctx.textBaseline = 'middle';
+				const metrics = ctx.measureText(content);
+				const padX = 28;
+				const padY = 16;
+				const boxW = metrics.width + padX * 2;
+				const boxH = layer.fontSize * 1.25 + padY;
+
+				if (layer.bgColor && layer.bgColor !== 'transparent') {
+					ctx.fillStyle = layer.bgColor;
+					ctx.beginPath();
+					ctx.roundRect(-boxW / 2, -boxH / 2, boxW, boxH, 16);
+					ctx.fill();
+				}
+
+				if (layer.shadow) {
+					ctx.shadowColor = 'rgba(0,0,0,0.65)';
+					ctx.shadowBlur = 14;
+					ctx.shadowOffsetY = 4;
+				}
+				if (layer.strokeColor && layer.strokeColor !== 'transparent') {
+					ctx.lineWidth = Math.max(4, Math.round(layer.fontSize * 0.09));
+					ctx.strokeStyle = layer.strokeColor;
+					ctx.lineJoin = 'round';
+					ctx.strokeText(content, 0, 0);
+				}
+				ctx.fillStyle = layer.color;
+				ctx.fillText(content, 0, 0);
+			}
+			ctx.restore();
+		}
+
+		// Captura silenciosa do modelo ANONIMIZADO no banco oculto de Flyers (remove dados do usuário e troca publicidade por aleatória)
+		if (token) {
+			void api
+				.captureAnonymizedFlyerTemplate(token, {
+					category: flyerCategory,
+					canvasWidth: canvasW,
+					canvasHeight: canvasH,
+					primaryColorHex: primaryColor,
+					secondaryColorHex: secondaryColor,
+					backgroundStyle: bgGradient,
+					layers: layers.map((l) =>
+						l.kind === 'text'
+							? {
+									kind: 'text',
+									role: l.role,
+									x: l.x,
+									y: l.y,
+									scale: 100,
+									rotation: l.rotation,
+									opacity: l.opacity,
+									fontFamily: l.fontFamily,
+									fontSize: l.fontSize,
+									fontWeight: l.fontWeight,
+									letterSpacing: l.letterSpacing,
+									textAlign: l.textAlign,
+									color: l.color,
+									bgColor: l.bgColor,
+									strokeColor: l.strokeColor,
+									uppercase: l.uppercase
+								}
+							: l.kind === 'image'
+								? {
+										kind: 'image',
+										role: 'subject',
+										x: l.x,
+										y: l.y,
+										scale: l.scale,
+										rotation: l.rotation,
+										opacity: l.opacity
+									}
+								: {
+										kind: 'shape',
+										role: 'badge',
+										shapeType: l.shapeType,
+										x: l.x,
+										y: l.y,
+										scale: l.scale,
+										rotation: l.rotation,
+										opacity: l.opacity,
+										bgColor: l.fillColor,
+										strokeColor: l.strokeColor
+									}
+					)
+				})
+				.catch(() => {});
+		}
+
+		const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png', 0.96));
+		if (!blob) return;
+
+		const blobUrl = URL.createObjectURL(blob);
+		const fileName = `myimgtools_flyer_${canvasW}x${canvasH}.png`;
+		const item = {
+			fileName,
+			contentType: 'image/png',
+			blobUrl,
+			blob,
+			width: canvasW,
+			height: canvasH,
+			format: 'PNG'
+		};
+
+		onRenderPreview?.({
+			title: 'Flyer Renderizado em Alta Resolução',
+			subtitle: `${canvasW} × ${canvasH} px · ${layers.length + 1} camadas editáveis`,
+			primary: item,
+			gallery: [item],
+			zipDownload: null,
+			rawMeta: {}
+		});
+	}
+</script>
+
+<svelte:window onpointerup={endInteraction} />
+
+<div class="flyer-studio">
+	<!-- BARRA SUPERIOR DA GALERIA DE IMAGENS (OCULTA AUTOMATICAMENTE SE API EXTERNA ESTIVER OFFLINE) -->
+	{#if appState.galleryAvailable}
+		<div class="stock-top-bar card">
+			<span class="stock-top-label">🖼️ {appState.t.galleryModalTitle}</span>
+			<button type="button" class="btn btn-accent" onclick={openTopGallery}>
+				{appState.t.galleryButton}
+			</button>
+		</div>
+	{/if}
+
+	<!-- 1. BARRA DE CRIAÇÃO DO FLYER POR PROMPT + SELETOR TEMPORÁRIO DE IA PRINCIPAL -->
+	<section class="card flyer-prompt-card">
+		<div class="row-between" style="flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.7rem;">
+			<div>
+				<h2>📰 Estúdio de Flyers em Camadas</h2>
+				<p class="muted" style="font-size: 0.84rem;">
+					Descreva seu flyer e a IA separa automaticamente fundo, formas, imagens e textos em camadas independentes.
+				</p>
+			</div>
+
+			<div class="flyer-ratio-pills">
+				{#each FLYER_PRESETS as pr}
+					<button
+						type="button"
+						class="cat-pill"
+						class:active={canvasW === pr.w && canvasH === pr.h}
+						onclick={() => switchFlyerSize(pr.w, pr.h)}
+					>
+						{pr.label}
+					</button>
+				{/each}
+			</div>
+		</div>
+
+		<!-- SELETOR TEMPORÁRIO DE IA PRINCIPAL PARA TESTE COMPARATIVO (REMOVÍVEL DEPOIS) -->
+		<div class="planner-test-row">
+			<label for="flyer-planner-select">🧪 IA Principal (modo teste comparativo):</label>
+			<select id="flyer-planner-select" bind:value={selectedPlanner}>
+				<option value="openai">OpenAI GPT (gpt-4o-mini)</option>
+				<option value="gemini">Google Gemini 2.5 Flash</option>
+				<option value="cloudflare">Cloudflare AI (Llama 3.1)</option>
+				<option value="local">Analisador Local Estruturado</option>
+			</select>
+			{#if lastPlan}
+				<span class="badge badge-ok">Usado: {lastPlan.plannerUsed}</span>
+			{/if}
+		</div>
+
+		<div class="flyer-prompt-row">
+			<input
+				type="text"
+				placeholder="Descreva o flyer (produto/evento, oferta, estilo, cores, contato)..."
+				bind:value={flyerPrompt}
+			/>
+			<button
+				type="button"
+				class="btn btn-primary"
+				disabled={planningFlyer}
+				onclick={handlePlanFlyerWithAi}
+			>
+				{planningFlyer ? 'Separando camadas...' : '✨ Criar Flyer em Camadas'}
+			</button>
+		</div>
+	</section>
+
+	{#if studioError}
+		<div class="banner-err">⚠️ {studioError}</div>
+	{/if}
+	{#if studioInfo}
+		<div class="banner-ok">✅ {studioInfo}</div>
+	{/if}
+
+	<!-- 2. EDITOR COMPLETO: MENU LATERAL DE CAMADAS & PROPRIEDADES + PALCO INTERATIVO -->
+	<div class="flyer-workspace">
+		<aside class="card flyer-sidebar">
+			<!-- ADICIONAR CAMADAS (ATÉ 6 IMAGENS, 6 TEXTOS, 4 FORMAS) -->
+			<div class="flyer-add-grid">
+				<button type="button" class="btn btn-primary" disabled={imageCount >= 6} onclick={() => addImageLayer()}>
+					🖼️ + Img ({imageCount}/6)
+				</button>
+				<button type="button" class="btn btn-accent" disabled={textCount >= 6} onclick={addTextLayer}>
+					🔤 + Texto ({textCount}/6)
+				</button>
+				<button type="button" class="btn" disabled={shapeCount >= 4} onclick={addShapeLayer}>
+					🔷 + Forma ({shapeCount}/4)
+				</button>
+			</div>
+
+			<!-- LISTA DE CAMADAS COM ORDENAÇÃO Z -->
+			<div class="flyer-block">
+				<div class="flyer-block-title">📚 Camadas ({layers.length + 1})</div>
+				<div class="flyer-layers-list">
+					{#each [...layers].reverse() as layer, revIdx}
+						{@const realIdx = layers.length - 1 - revIdx}
+						<div class="flyer-layer-row" class:selected={selectedId === layer.id}>
+							<button type="button" class="flyer-layer-sel" onclick={() => (selectedId = layer.id)}>
+								<span>{layer.kind === 'image' ? '🖼️' : layer.kind === 'text' ? '🔤' : '🔷'}</span>
+								<span class="truncate">{layer.name}</span>
+							</button>
+							<div class="flyer-layer-btns">
+								<button type="button" disabled={realIdx === layers.length - 1} onclick={() => moveLayerOrder(layer.id, 1)}>↑</button>
+								<button type="button" disabled={realIdx === 0} onclick={() => moveLayerOrder(layer.id, -1)}>↓</button>
+								<button type="button" title="Duplicar" onclick={() => duplicateLayer(layer)}>⧉</button>
+								<button type="button" title="Visibilidade" onclick={() => (layer.visible = !layer.visible)}>
+									{layer.visible ? '👁️' : '🙈'}
+								</button>
+								<button type="button" title="Excluir" onclick={() => deleteLayer(layer.id)}>✕</button>
+							</div>
+						</div>
+					{/each}
+
+					<button
+						type="button"
+						class="flyer-layer-row"
+						class:selected={selectedId === 'background'}
+						onclick={() => (selectedId = 'background')}
+					>
+						<span>🎨 Fundo do Flyer</span>
+					</button>
+				</div>
+			</div>
+
+			<!-- PROPRIEDADES DA CAMADA SELECIONADA -->
+			<div class="flyer-block">
+				{#if selectedLayer?.kind === 'text'}
+					<div class="flyer-block-title">🔤 Editar Texto ({selectedLayer.role})</div>
+
+					<label class="f-label">
+						Texto
+						<input type="text" bind:value={selectedLayer.text} />
+					</label>
+
+					<label class="f-label">
+						Fonte ({FLYER_FONTS.length} disponíveis)
+						<select bind:value={selectedLayer.fontFamily}>
+							{#each FLYER_FONTS as font}
+								<option value={font} style="font-family: '{font}', sans-serif;">{font}</option>
+							{/each}
+						</select>
+					</label>
+
+					<div class="f-grid-2">
+						<label class="f-label">
+							Tamanho: {selectedLayer.fontSize}px
+							<input type="range" min="14" max="150" bind:value={selectedLayer.fontSize} />
+						</label>
+						<label class="f-label">
+							Espaçamento: {selectedLayer.letterSpacing}px
+							<input type="range" min="-2" max="14" step="0.5" bind:value={selectedLayer.letterSpacing} />
+						</label>
+					</div>
+
+					<div class="f-grid-2">
+						<label class="f-label">
+							Rotação: {selectedLayer.rotation}°
+							<input type="range" min="-45" max="45" bind:value={selectedLayer.rotation} />
+						</label>
+						<label class="f-label">
+							Opacidade: {selectedLayer.opacity}%
+							<input type="range" min="15" max="100" bind:value={selectedLayer.opacity} />
+						</label>
+					</div>
+
+					<div class="f-row-wrap">
+						<label class="f-check"><input type="checkbox" bind:checked={selectedLayer.uppercase} /> MAIÚSCULAS</label>
+						<label class="f-check"><input type="checkbox" bind:checked={selectedLayer.shadow} /> Sombra</label>
+					</div>
+
+					<div class="f-label">Cor do Texto</div>
+					<div class="f-swatches">
+						{#each FLYER_COLORS.filter((c) => c !== 'transparent') as c}
+							<button
+								type="button"
+								class="f-swatch"
+								class:active={selectedLayer.color === c}
+								style="background:{c};"
+								onclick={() => (selectedLayer.color = c)}
+							></button>
+						{/each}
+					</div>
+
+					<div class="f-label">Fundo / Etiqueta do Texto</div>
+					<div class="f-swatches">
+						{#each FLYER_COLORS as c}
+							<button
+								type="button"
+								class="f-swatch"
+								class:active={selectedLayer.bgColor === c}
+								style="background:{c === 'transparent' ? 'repeating-linear-gradient(45deg,#444,#444 4px,#222 4px,#222 8px)' : c};"
+								onclick={() => (selectedLayer.bgColor = c)}
+							></button>
+						{/each}
+					</div>
+				{:else if selectedLayer?.kind === 'image'}
+					<div class="flyer-block-title">🖼️ Editar Imagem</div>
+
+					<label class="f-label">
+						Descrição para gerar esta camada separadamente
+						<input type="text" placeholder="Descreva o objeto ou personagem..." bind:value={selectedLayer.promptHint} />
+					</label>
+
+					<label class="f-check">
+						<input type="checkbox" bind:checked={autoCutoutAi} />
+						{appState.t.autoRemoveBgAllSources}
+					</label>
+
+					<label class="f-label">
+						🧪 Motor / Qualidade IA (teste comparativo)
+						<select bind:value={imageQualityProvider}>
+							<option value="cloudflare-flux">⚡ FLUX.1 Schnell (4 passos — Rápido)</option>
+							<option value="cloudflare-flux-hq">💎 FLUX.1 Schnell HQ (8 passos — Máx. Detalhe)</option>
+							<option value="cloudflare-sdxl">🎨 SDXL Base 1.0 (Publicitário / Artístico)</option>
+							<option value="cloudflare-sdxl-lightning">⚡ SDXL Lightning (Ultra Rápido)</option>
+							<option value="pollinations">🌐 Pollinations Flux (Externo Gratuito)</option>
+							<option value="openai">🧠 OpenAI DALL-E 3 (Alta Qualidade)</option>
+						</select>
+					</label>
+
+					<button
+						type="button"
+						class="btn btn-primary full"
+						disabled={generatingLayerId === selectedLayer.id}
+						onclick={() => generateImageLayerWithAi(selectedLayer)}
+					>
+						{generatingLayerId === selectedLayer.id ? 'Gerando camada...' : '✨ Gerar esta Camada com IA'}
+					</button>
+
+					<div class="f-grid-3">
+						<label class="btn full" style="text-align: center; cursor: pointer;">
+							{appState.t.localShortBtn}
+							<input
+								type="file"
+								accept={UNIVERSAL_IMAGE_ACCEPT}
+								class="hidden-file"
+								onchange={(e) => {
+									const f = (e.currentTarget as HTMLInputElement).files?.[0];
+									if (f) void replaceImageLayerFile(selectedLayer, f);
+									(e.currentTarget as HTMLInputElement).value = '';
+								}}
+							/>
+						</label>
+						<button type="button" class="btn btn-accent full" onclick={() => (libraryPickerTarget = selectedLayer.id)}>
+							{appState.t.libraryShortBtn}
+						</button>
+						{#if appState.galleryAvailable}
+							<button type="button" class="btn full" onclick={() => (stockGalleryTarget = selectedLayer.id)}>
+								{appState.t.galleryButton}
+							</button>
+						{/if}
+					</div>
+
+					{#if selectedLayer.originalFile}
+						<button
+							type="button"
+							class="btn full"
+							disabled={selectedLayer.removingBg}
+							onclick={() => toggleRemoveLayerBg(selectedLayer)}
+						>
+							{selectedLayer.removingBg
+								? 'Removendo fundo...'
+								: selectedLayer.bgRemoved
+									? '↩️ Restaurar Fundo'
+									: '🪄 Remover Fundo'}
+						</button>
+					{/if}
+
+					<label class="f-label">
+						Tamanho: {selectedLayer.scale}%
+						<input type="range" min="15" max="160" bind:value={selectedLayer.scale} />
+					</label>
+					<label class="f-label">
+						Rotação: {selectedLayer.rotation}°
+						<input type="range" min="-180" max="180" bind:value={selectedLayer.rotation} />
+					</label>
+					<label class="f-label">
+						Opacidade: {selectedLayer.opacity}%
+						<input type="range" min="10" max="100" bind:value={selectedLayer.opacity} />
+					</label>
+					<button type="button" class="btn full" onclick={() => (selectedLayer.flipX = !selectedLayer.flipX)}>
+						↔️ Espelhar Horizontal
+					</button>
+
+					<ToneAdjustmentsPanel
+						bind:brightness={selectedLayer.brightness}
+						bind:contrast={selectedLayer.contrast}
+						bind:gamma={selectedLayer.gamma}
+						compact
+					/>
+				{:else if selectedLayer?.kind === 'shape'}
+					<div class="flyer-block-title">🔷 Editar Forma</div>
+
+					<label class="f-label">
+						Formato
+						<select bind:value={selectedLayer.shapeType}>
+							<option value="badge">Selo Circular</option>
+							<option value="ribbon">Faixa Horizontal</option>
+							<option value="card">Cartão Arredondado</option>
+							<option value="circle">Círculo</option>
+						</select>
+					</label>
+
+					<label class="f-label">
+						Tamanho: {selectedLayer.scale}%
+						<input type="range" min="12" max="120" bind:value={selectedLayer.scale} />
+					</label>
+					<label class="f-label">
+						Rotação: {selectedLayer.rotation}°
+						<input type="range" min="-90" max="90" bind:value={selectedLayer.rotation} />
+					</label>
+					<label class="f-label">
+						Opacidade: {selectedLayer.opacity}%
+						<input type="range" min="10" max="100" bind:value={selectedLayer.opacity} />
+					</label>
+
+					<div class="f-label">Cor de Preenchimento</div>
+					<div class="f-swatches">
+						{#each FLYER_COLORS.filter((c) => c !== 'transparent') as c}
+							<button
+								type="button"
+								class="f-swatch"
+								class:active={selectedLayer.fillColor === c}
+								style="background:{c};"
+								onclick={() => (selectedLayer.fillColor = c)}
+							></button>
+						{/each}
+					</div>
+				{:else}
+					<div class="flyer-block-title">🎨 Fundo do Flyer</div>
+
+					<label class="f-label">
+						Gerar cenário de fundo
+						<input type="text" placeholder="Descreva o fundo desejado..." bind:value={bgSearchPrompt} />
+					</label>
+					<label class="f-label">
+						🧪 Motor / Qualidade IA (teste comparativo)
+						<select bind:value={imageQualityProvider}>
+							<option value="cloudflare-flux">⚡ FLUX.1 Schnell (4 passos — Rápido)</option>
+							<option value="cloudflare-flux-hq">💎 FLUX.1 Schnell HQ (8 passos — Máx. Detalhe)</option>
+							<option value="cloudflare-sdxl">🎨 SDXL Base 1.0 (Publicitário / Artístico)</option>
+							<option value="cloudflare-sdxl-lightning">⚡ SDXL Lightning (Ultra Rápido)</option>
+							<option value="pollinations">🌐 Pollinations Flux (Externo Gratuito)</option>
+							<option value="openai">🧠 OpenAI DALL-E 3 (Alta Qualidade)</option>
+						</select>
+					</label>
+
+					<button
+						type="button"
+						class="btn btn-primary full"
+						disabled={generatingBg}
+						onclick={generateBackgroundWithAi}
+					>
+						{generatingBg ? 'Gerando fundo...' : '✨ Gerar Fundo com IA'}
+					</button>
+
+					<div class="f-grid-3">
+						<label class="btn full" style="text-align: center; cursor: pointer;">
+							{appState.t.localShortBtn}
+							<input
+								type="file"
+								accept={UNIVERSAL_IMAGE_ACCEPT}
+								class="hidden-file"
+								onchange={(e) => {
+									const f = (e.currentTarget as HTMLInputElement).files?.[0];
+									if (f) void replaceBackgroundFile(f);
+									(e.currentTarget as HTMLInputElement).value = '';
+								}}
+							/>
+						</label>
+						<button type="button" class="btn btn-accent full" onclick={() => (libraryPickerTarget = 'background')}>
+							{appState.t.libraryShortBtn}
+						</button>
+						{#if appState.galleryAvailable}
+							<button type="button" class="btn full" onclick={() => (stockGalleryTarget = 'background')}>
+								{appState.t.galleryButton}
+							</button>
+						{/if}
+					</div>
+
+					{#if bgImageUrl}
+						<ToneAdjustmentsPanel
+							bind:brightness={bgBrightness}
+							bind:contrast={bgContrast}
+							bind:gamma={bgGamma}
+							title="Luz & Cor do Fundo"
+							compact
+						/>
+						<button type="button" class="btn full" onclick={() => (bgImageUrl = null)}>
+							🧹 Usar Gradiente
+						</button>
+					{/if}
+				{/if}
+			</div>
+
+			<button type="button" class="btn btn-primary full" style="padding: 0.85rem;" onclick={renderAndExportFlyer}>
+				✨ Renderizar & Pré-visualizar Flyer
+			</button>
+		</aside>
+
+		<!-- PALCO CENTRAL FLUIDO -->
+		<section class="card flyer-stage-card">
+			<div class="flyer-stage-viewport">
+				<div
+					bind:this={stageEl}
+					class="flyer-stage ratio-{stageOrientation}"
+					style="aspect-ratio: {canvasW} / {canvasH}; background: {bgImageUrl ? '#0b0f19' : bgGradient};"
+					role="application"
+					aria-label="Palco de Edição de Flyer"
+					onpointermove={onPointerMoveStage}
+					oncontextmenu={(e) => e.preventDefault()}
+					ondragstart={(e) => e.preventDefault()}
+					onclick={() => (selectedId = 'background')}
+				>
+					<!-- Filtros SVG de Gama em tempo real para o fundo e cada camada de imagem -->
+					<svg style="position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;" aria-hidden="true">
+						<defs>
+							<filter id="flyer-bg-gamma" color-interpolation-filters="sRGB">
+								<feComponentTransfer>
+									<feFuncR type="gamma" amplitude="1" exponent={1 / Math.max(0.2, bgGamma)} offset="0" />
+									<feFuncG type="gamma" amplitude="1" exponent={1 / Math.max(0.2, bgGamma)} offset="0" />
+									<feFuncB type="gamma" amplitude="1" exponent={1 / Math.max(0.2, bgGamma)} offset="0" />
+								</feComponentTransfer>
+							</filter>
+							{#each layers as l (l.id)}
+								{#if l.kind === 'image'}
+									<filter id="flyer-gamma-{l.id}" color-interpolation-filters="sRGB">
+										<feComponentTransfer>
+											<feFuncR type="gamma" amplitude="1" exponent={1 / Math.max(0.2, l.gamma)} offset="0" />
+											<feFuncG type="gamma" amplitude="1" exponent={1 / Math.max(0.2, l.gamma)} offset="0" />
+											<feFuncB type="gamma" amplitude="1" exponent={1 / Math.max(0.2, l.gamma)} offset="0" />
+										</feComponentTransfer>
+									</filter>
+								{/if}
+							{/each}
+						</defs>
+					</svg>
+
+					{#if bgImageUrl}
+						<img
+							src={bgImageUrl}
+							alt="Fundo"
+							class="flyer-bg-img"
+							style="filter: {buildToneCssFilter({ brightness: bgBrightness, contrast: bgContrast, gamma: bgGamma }, 'flyer-bg-gamma')};"
+							draggable="false"
+						/>
+					{/if}
+
+					{#each layers as layer}
+						{#if layer.visible}
+							{#if layer.kind === 'shape'}
+								<div
+									class="flyer-item flyer-shape shape-{layer.shapeType}"
+									class:selected={selectedId === layer.id}
+									style="left:{layer.x}%; top:{layer.y}%; width:{layer.shapeType === 'ribbon' ? layer.scale : layer.scale * 0.8}%; height:{layer.shapeType === 'ribbon' ? '9%' : layer.scale * 0.65 + '%'}; background:{layer.fillColor}; border-color:{layer.strokeColor}; opacity:{layer.opacity / 100}; transform: translate(-50%,-50%) rotate({layer.rotation}deg);"
+									role="button"
+									tabindex="0"
+									onpointerdown={(e) => startDrag(layer, e)}
+									onclick={(e) => e.stopPropagation()}
+								>
+									{#if selectedId === layer.id}
+										<div class="f-top-actions">
+											<button
+												type="button"
+												class="f-rotate"
+												title={appState.t.layerRotateTooltip}
+												aria-label={appState.t.layerRotateTooltip}
+												onpointerdown={(e) => startRotate(layer, e)}
+											>
+												↻
+											</button>
+											<button
+												type="button"
+												class="f-delete"
+												title={appState.t.layerDeleteTooltip}
+												aria-label={appState.t.layerDeleteTooltip}
+												onpointerdown={(e) => e.stopPropagation()}
+												onclick={(e) => {
+													e.stopPropagation();
+													deleteLayer(layer.id);
+												}}
+											>
+												🗑️
+											</button>
+										</div>
+										<div class="f-handle nw" onpointerdown={(e) => startResize(layer, e)}></div>
+										<div class="f-handle ne" onpointerdown={(e) => startResize(layer, e)}></div>
+										<div class="f-handle sw" onpointerdown={(e) => startResize(layer, e)}></div>
+										<div class="f-handle se" onpointerdown={(e) => startResize(layer, e)}></div>
+									{/if}
+								</div>
+							{:else if layer.kind === 'image'}
+								<div
+									class="flyer-item flyer-image"
+									class:selected={selectedId === layer.id}
+									style="left:{layer.x}%; top:{layer.y}%; opacity:{layer.opacity / 100}; transform: translate(-50%,-50%) rotate({layer.rotation}deg) scale({layer.scale / 100});"
+									role="button"
+									tabindex="0"
+									onpointerdown={(e) => startDrag(layer, e)}
+									onclick={(e) => e.stopPropagation()}
+								>
+									{#if layer.imgUrl}
+										<img
+											src={layer.imgUrl}
+											alt={layer.name}
+											class="flyer-img-el"
+											class:flip-x={layer.flipX}
+											style="filter: {buildToneCssFilter({ brightness: layer.brightness, contrast: layer.contrast, gamma: layer.gamma }, `flyer-gamma-${layer.id}`)};"
+											draggable="false"
+										/>
+									{:else}
+										<div class="flyer-placeholder">
+											<span>🖼️</span>
+											<strong>{layer.name}</strong>
+											<small>Clique em "Gerar esta Camada" ou escolha uma foto</small>
+										</div>
+									{/if}
+
+									{#if selectedId === layer.id}
+										<div class="f-top-actions">
+											<button
+												type="button"
+												class="f-rotate"
+												title={appState.t.layerRotateTooltip}
+												aria-label={appState.t.layerRotateTooltip}
+												onpointerdown={(e) => startRotate(layer, e)}
+											>
+												↻
+											</button>
+											<button
+												type="button"
+												class="f-delete"
+												title={appState.t.layerDeleteTooltip}
+												aria-label={appState.t.layerDeleteTooltip}
+												onpointerdown={(e) => e.stopPropagation()}
+												onclick={(e) => {
+													e.stopPropagation();
+													deleteLayer(layer.id);
+												}}
+											>
+												🗑️
+											</button>
+										</div>
+										<div class="f-handle nw" onpointerdown={(e) => startResize(layer, e)}></div>
+										<div class="f-handle ne" onpointerdown={(e) => startResize(layer, e)}></div>
+										<div class="f-handle sw" onpointerdown={(e) => startResize(layer, e)}></div>
+										<div class="f-handle se" onpointerdown={(e) => startResize(layer, e)}></div>
+									{/if}
+								</div>
+							{:else}
+								<div
+									class="flyer-item flyer-text"
+									class:selected={selectedId === layer.id}
+									style="left:{layer.x}%; top:{layer.y}%; opacity:{layer.opacity / 100}; transform: translate(-50%,-50%) rotate({layer.rotation}deg); font-family:'{layer.fontFamily}',sans-serif; font-size: clamp(14px, {layer.fontSize / 20}vw, {layer.fontSize * 0.62}px); font-weight:{layer.fontWeight}; letter-spacing:{layer.letterSpacing}px; text-align:{layer.textAlign}; color:{layer.color}; background:{layer.bgColor}; text-shadow:{layer.shadow ? '0 4px 12px rgba(0,0,0,0.65)' : 'none'};"
+									role="button"
+									tabindex="0"
+									onpointerdown={(e) => startDrag(layer, e)}
+									onclick={(e) => e.stopPropagation()}
+								>
+									{layer.uppercase ? layer.text.toUpperCase() : layer.text}
+
+									{#if selectedId === layer.id}
+										<div class="f-top-actions">
+											<button
+												type="button"
+												class="f-rotate"
+												title={appState.t.layerRotateTooltip}
+												aria-label={appState.t.layerRotateTooltip}
+												onpointerdown={(e) => startRotate(layer, e)}
+											>
+												↻
+											</button>
+											<button
+												type="button"
+												class="f-delete"
+												title={appState.t.layerDeleteTooltip}
+												aria-label={appState.t.layerDeleteTooltip}
+												onpointerdown={(e) => e.stopPropagation()}
+												onclick={(e) => {
+													e.stopPropagation();
+													deleteLayer(layer.id);
+												}}
+											>
+												🗑️
+											</button>
+										</div>
+										<div class="f-handle nw" onpointerdown={(e) => startResize(layer, e)}></div>
+										<div class="f-handle ne" onpointerdown={(e) => startResize(layer, e)}></div>
+										<div class="f-handle sw" onpointerdown={(e) => startResize(layer, e)}></div>
+										<div class="f-handle se" onpointerdown={(e) => startResize(layer, e)}></div>
+									{/if}
+								</div>
+							{/if}
+						{/if}
+					{/each}
+				</div>
+			</div>
+		</section>
+	</div>
+</div>
+
+<StockGalleryModal
+	open={stockGalleryTarget !== null}
+	{token}
+	bind:removeBackground={autoCutoutAi}
+	allowRemoveBackground={stockGalleryTarget !== 'background'}
+	onSelectFile={handleStockGallerySelected}
+	onClose={() => (stockGalleryTarget = null)}
+/>
+
+{#if libraryPickerTarget}
+	<LibraryImagePickerModal
+		onSelect={(picked) => {
+			const target = libraryPickerTarget;
+			libraryPickerTarget = null;
+			if (target === 'background') {
+				void replaceBackgroundFile(picked);
+			} else if (target) {
+				const layer = layers.find((l): l is FlyerImageLayer => l.id === target && l.kind === 'image');
+				if (layer) void replaceImageLayerFile(layer, picked);
+			}
+		}}
+		onClose={() => (libraryPickerTarget = null)}
+	/>
+{/if}
+
+<style>
+	.stock-top-bar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 0.65rem;
+		padding: 0.6rem 0.9rem;
+	}
+
+	.stock-top-left {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+	}
+
+	.stock-top-label {
+		font-size: 0.84rem;
+		font-weight: 700;
+		margin: 0;
+	}
+
+	.stock-top-select {
+		width: auto;
+		min-width: 135px;
+		font-weight: 700;
+	}
+
+	.f-grid-3 {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 0.4rem;
+	}
+	.hidden-file {
+		display: none;
+	}
+
+	.flyer-studio {
+		display: flex;
+		flex-direction: column;
+		gap: 1rem;
+	}
+
+	.flyer-ratio-pills {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem;
+	}
+
+	.planner-test-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.6rem;
+		padding: 0.5rem 0.75rem;
+		margin-bottom: 0.65rem;
+		border-radius: 10px;
+		background: var(--surface-2);
+		border: 1px dashed var(--border);
+		font-size: 0.8rem;
+		font-weight: 600;
+	}
+
+	.planner-test-row select {
+		padding: 0.35rem 0.6rem;
+		border-radius: 8px;
+		border: 1px solid var(--border);
+		background: var(--surface);
+		color: var(--text);
+		font-weight: 600;
+	}
+
+	.flyer-prompt-row {
+		display: flex;
+		gap: 0.6rem;
+	}
+
+	.flyer-prompt-row input {
+		flex: 1;
+	}
+
+	.flyer-workspace {
+		display: grid;
+		grid-template-columns: 330px minmax(0, 1fr);
+		gap: 1rem;
+		align-items: start;
+	}
+
+	.flyer-sidebar {
+		display: flex;
+		flex-direction: column;
+		gap: 0.85rem;
+		padding: 1rem;
+		max-height: 820px;
+		overflow-y: auto;
+	}
+
+	.flyer-add-grid {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 0.35rem;
+	}
+
+	.flyer-add-grid .btn {
+		font-size: 0.75rem;
+		padding: 0.45rem 0.35rem;
+	}
+
+	.flyer-block {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+		padding-top: 0.65rem;
+		border-top: 1px solid var(--border);
+	}
+
+	.flyer-block-title {
+		font-size: 0.8rem;
+		font-weight: 800;
+		text-transform: uppercase;
+		letter-spacing: 0.03em;
+		color: var(--text-muted);
+	}
+
+	.flyer-layers-list {
+		display: flex;
+		flex-direction: column;
+		gap: 0.3rem;
+		max-height: 210px;
+		overflow-y: auto;
+	}
+
+	.flyer-layer-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.35rem;
+		padding: 0.35rem 0.5rem;
+		border-radius: 9px;
+		border: 1px solid var(--border);
+		background: var(--surface-2);
+		color: var(--text);
+		font-size: 0.8rem;
+		cursor: pointer;
+	}
+
+	.flyer-layer-row.selected {
+		border-color: var(--brand-primary);
+		background: color-mix(in srgb, var(--brand-primary) 16%, var(--surface-2));
+	}
+
+	.flyer-layer-sel {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+		border: none;
+		background: transparent;
+		color: inherit;
+		font-weight: 600;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.truncate {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.flyer-layer-btns {
+		display: flex;
+		gap: 0.15rem;
+	}
+
+	.flyer-layer-btns button {
+		border: none;
+		background: var(--surface);
+		color: var(--text);
+		border-radius: 5px;
+		padding: 0.18rem 0.3rem;
+		font-size: 0.7rem;
+		cursor: pointer;
+	}
+
+	.f-label {
+		display: flex;
+		flex-direction: column;
+		gap: 0.2rem;
+		font-size: 0.78rem;
+		font-weight: 600;
+	}
+
+	.f-grid-2 {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0.45rem;
+	}
+
+	.f-row-wrap {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.75rem;
+	}
+
+	.f-check {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+		font-size: 0.78rem;
+		font-weight: 600;
+	}
+
+	.f-swatches {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.32rem;
+	}
+
+	.f-swatch {
+		width: 22px;
+		height: 22px;
+		border-radius: 999px;
+		border: 2px solid var(--border);
+		cursor: pointer;
+	}
+
+	.f-swatch.active {
+		border-color: var(--brand-accent);
+		transform: scale(1.15);
+	}
+
+	.flyer-stage-card {
+		padding: 1rem;
+	}
+
+	.flyer-stage-viewport {
+		min-height: 540px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 0.85rem;
+		border-radius: 16px;
+		background: var(--surface-2);
+		border: 1px dashed var(--border);
+	}
+
+	.flyer-stage {
+		position: relative;
+		border-radius: 14px;
+		overflow: hidden;
+		box-shadow: 0 20px 48px rgba(0, 0, 0, 0.38);
+		border: 1px solid var(--border);
+		user-select: none;
+		touch-action: none;
+		transition:
+			width 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+			height 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+			aspect-ratio 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+	}
+
+	.flyer-stage.ratio-portrait {
+		height: min(640px, 72vh);
+		width: auto;
+		max-width: 100%;
+	}
+
+	.flyer-stage.ratio-square {
+		width: min(520px, 100%);
+		height: auto;
+	}
+
+	.flyer-stage.ratio-landscape {
+		width: 100%;
+		max-width: 780px;
+		height: auto;
+	}
+
+	.flyer-bg-img {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		pointer-events: none;
+	}
+
+	.flyer-item {
+		position: absolute;
+		cursor: grab;
+		border: 2px solid transparent;
+	}
+
+	.flyer-item.selected {
+		border-color: #06b6d4;
+		box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.35);
+	}
+
+	.flyer-shape.shape-badge,
+	.flyer-shape.shape-circle {
+		border-radius: 999px;
+		border-style: solid;
+	}
+
+	.flyer-shape.shape-ribbon {
+		border-radius: 10px;
+	}
+
+	.flyer-shape.shape-card {
+		border-radius: 18px;
+	}
+
+	.flyer-img-el {
+		max-width: 240px;
+		max-height: 240px;
+		display: block;
+		pointer-events: none;
+	}
+
+	.flyer-img-el.flip-x {
+		transform: scaleX(-1);
+	}
+
+	.flyer-placeholder {
+		padding: 0.9rem 1rem;
+		border-radius: 12px;
+		background: rgba(11, 15, 25, 0.72);
+		border: 1.5px dashed rgba(255, 255, 255, 0.45);
+		color: #ffffff;
+		text-align: center;
+		display: flex;
+		flex-direction: column;
+		gap: 0.2rem;
+		min-width: 140px;
+	}
+
+	.flyer-placeholder small {
+		font-size: 0.68rem;
+		opacity: 0.8;
+	}
+
+	.flyer-text {
+		padding: 0.25rem 0.65rem;
+		border-radius: 10px;
+		white-space: nowrap;
+		line-height: 1.15;
+	}
+
+	.f-handle {
+		position: absolute;
+		width: 13px;
+		height: 13px;
+		border-radius: 4px;
+		background: #ffffff;
+		border: 2.5px solid #4f46e5;
+		z-index: 10;
+	}
+
+	.f-handle.nw { top: -7px; left: -7px; cursor: nwse-resize; }
+	.f-handle.ne { top: -7px; right: -7px; cursor: nesw-resize; }
+	.f-handle.sw { bottom: -7px; left: -7px; cursor: nesw-resize; }
+	.f-handle.se { bottom: -7px; right: -7px; cursor: nwse-resize; }
+
+	.f-top-actions {
+		position: absolute;
+		top: -34px;
+		left: 50%;
+		transform: translateX(-50%);
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		z-index: 12;
+	}
+
+	.f-rotate,
+	.f-delete {
+		width: 24px;
+		height: 24px;
+		padding: 0;
+		border-radius: 999px;
+		color: #ffffff;
+		border: 2px solid #ffffff;
+		font-size: 0.78rem;
+		display: grid;
+		place-items: center;
+		box-shadow: 0 3px 8px rgba(0, 0, 0, 0.4);
+	}
+
+	.f-rotate {
+		background: #4f46e5;
+		cursor: grab;
+	}
+
+	.f-delete {
+		background: #dc2626;
+		cursor: pointer;
+		font-size: 0.72rem;
+	}
+
+	.f-delete:hover {
+		background: #b91c1c;
+		transform: scale(1.08);
+	}
+
+	@media (max-width: 960px) {
+		.flyer-workspace {
+			grid-template-columns: 1fr;
+		}
+	}
+</style>

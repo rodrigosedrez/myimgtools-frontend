@@ -1,0 +1,261 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset
+  xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+  xmlns:xhtml="http://www.w3.org/1999/xhtml">
+
+  <!-- Página Inicial (PT-BR / EN-US / ES-419) -->
+  <url>
+    <loc>https://myimgtools.net/ptbr/inicio</loc>
+    <lastmod>2026-12-14</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://myimgtools.net/ptbr/inicio" />
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://myimgtools.net/eng/home" />
+    <xhtml:link rel="alternate" hreflang="es-419" href="https://myimgtools.net/esp/inicio" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://myimgtools.net/eng/home" />
+  </url>
+  <url>
+    <loc>https://myimgtools.net/eng/home</loc>
+    <lastmod>2026-12-14</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://myimgtools.net/ptbr/inicio" />
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://myimgtools.net/eng/home" />
+    <xhtml:link rel="alternate" hreflang="es-419" href="https://myimgtools.net/esp/inicio" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://myimgtools.net/eng/home" />
+  </url>
+  <url>
+    <loc>https://myimgtools.net/esp/inicio</loc>
+    <lastmod>2026-12-14</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://myimgtools.net/ptbr/inicio" />
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://myimgtools.net/eng/home" />
+    <xhtml:link rel="alternate" hreflang="es-419" href="https://myimgtools.net/esp/inicio" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://myimgtools.net/eng/home" />
+  </url>
+
+  <!-- Troca de Formato -->
+  <url>
+    <loc>https://myimgtools.net/ptbr/formatos</loc>
+    <lastmod>2026-12-14</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://myimgtools.net/ptbr/formatos" />
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://myimgtools.net/eng/formats" />
+    <xhtml:link rel="alternate" hreflang="es-419" href="https://myimgtools.net/esp/formatos" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://myimgtools.net/eng/formats" />
+  </url>
+  <url>
+    <loc>https://myimgtools.net/eng/formats</loc>
+    <lastmod>2026-12-14</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://myimgtools.net/ptbr/formatos" />
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://myimgtools.net/eng/formats" />
+    <xhtml:link rel="alternate" hreflang="es-419" href="https://myimgtools.net/esp/formatos" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://myimgtools.net/eng/formats" />
+  </url>
+  <url>
+    <loc>https://myimgtools.net/esp/formatos</loc>
+    <lastmod>2026-12-14</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://myimgtools.net/ptbr/formatos" />
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://myimgtools.net/eng/formats" />
+    <xhtml:link rel="alternate" hreflang="es-419" href="https://myimgtools.net/esp/formatos" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://myimgtools.net/eng/formats" />
+  </url>
+
+  <!-- E-commerce -->
+  <url>
+    <loc>https://myimgtools.net/ptbr/ecommerce</loc>
+    <lastmod>2026-12-14</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://myimgtools.net/ptbr/ecommerce" />
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://myimgtools.net/eng/ecommerce" />
+    <xhtml:link rel="alternate" hreflang="es-419" href="https://myimgtools.net/esp/ecommerce" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://myimgtools.net/eng/ecommerce" />
+  </url>
+  <url>
+    <loc>https://myimgtools.net/eng/ecommerce</loc>
+    <lastmod>2026-12-14</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://myimgtools.net/ptbr/ecommerce" />
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://myimgtools.net/eng/ecommerce" />
+    <xhtml:link rel="alternate" hreflang="es-419" href="https://myimgtools.net/esp/ecommerce" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://myimgtools.net/eng/ecommerce" />
+  </url>
+  <url>
+    <loc>https://myimgtools.net/esp/ecommerce</loc>
+    <lastmod>2026-12-14</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://myimgtools.net/ptbr/ecommerce" />
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://myimgtools.net/eng/ecommerce" />
+    <xhtml:link rel="alternate" hreflang="es-419" href="https://myimgtools.net/esp/ecommerce" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://myimgtools.net/eng/ecommerce" />
+  </url>
+
+  <!-- Recorte -->
+  <url>
+    <loc>https://myimgtools.net/ptbr/recorte</loc>
+    <lastmod>2026-12-14</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://myimgtools.net/ptbr/recorte" />
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://myimgtools.net/eng/cut" />
+    <xhtml:link rel="alternate" hreflang="es-419" href="https://myimgtools.net/esp/recorte" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://myimgtools.net/eng/cut" />
+  </url>
+  <url>
+    <loc>https://myimgtools.net/eng/cut</loc>
+    <lastmod>2026-12-14</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://myimgtools.net/ptbr/recorte" />
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://myimgtools.net/eng/cut" />
+    <xhtml:link rel="alternate" hreflang="es-419" href="https://myimgtools.net/esp/recorte" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://myimgtools.net/eng/cut" />
+  </url>
+  <url>
+    <loc>https://myimgtools.net/esp/recorte</loc>
+    <lastmod>2026-12-14</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://myimgtools.net/ptbr/recorte" />
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://myimgtools.net/eng/cut" />
+    <xhtml:link rel="alternate" hreflang="es-419" href="https://myimgtools.net/esp/recorte" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://myimgtools.net/eng/cut" />
+  </url>
+
+  <!-- IA Studio -->
+  <url>
+    <loc>https://myimgtools.net/ptbr/ia-studio</loc>
+    <lastmod>2026-12-14</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://myimgtools.net/ptbr/ia-studio" />
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://myimgtools.net/eng/ai-studio" />
+    <xhtml:link rel="alternate" hreflang="es-419" href="https://myimgtools.net/esp/ia-studio" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://myimgtools.net/eng/ai-studio" />
+  </url>
+  <url>
+    <loc>https://myimgtools.net/eng/ai-studio</loc>
+    <lastmod>2026-12-14</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://myimgtools.net/ptbr/ia-studio" />
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://myimgtools.net/eng/ai-studio" />
+    <xhtml:link rel="alternate" hreflang="es-419" href="https://myimgtools.net/esp/ia-studio" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://myimgtools.net/eng/ai-studio" />
+  </url>
+  <url>
+    <loc>https://myimgtools.net/esp/ia-studio</loc>
+    <lastmod>2026-12-14</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://myimgtools.net/ptbr/ia-studio" />
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://myimgtools.net/eng/ai-studio" />
+    <xhtml:link rel="alternate" hreflang="es-419" href="https://myimgtools.net/esp/ia-studio" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://myimgtools.net/eng/ai-studio" />
+  </url>
+
+  <!-- Thumbnails -->
+  <url>
+    <loc>https://myimgtools.net/ptbr/thumbnails</loc>
+    <lastmod>2026-12-14</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://myimgtools.net/ptbr/thumbnails" />
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://myimgtools.net/eng/thumbnails" />
+    <xhtml:link rel="alternate" hreflang="es-419" href="https://myimgtools.net/esp/miniaturas" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://myimgtools.net/eng/thumbnails" />
+  </url>
+  <url>
+    <loc>https://myimgtools.net/eng/thumbnails</loc>
+    <lastmod>2026-12-14</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://myimgtools.net/ptbr/thumbnails" />
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://myimgtools.net/eng/thumbnails" />
+    <xhtml:link rel="alternate" hreflang="es-419" href="https://myimgtools.net/esp/miniaturas" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://myimgtools.net/eng/thumbnails" />
+  </url>
+  <url>
+    <loc>https://myimgtools.net/esp/miniaturas</loc>
+    <lastmod>2026-12-14</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://myimgtools.net/ptbr/thumbnails" />
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://myimgtools.net/eng/thumbnails" />
+    <xhtml:link rel="alternate" hreflang="es-419" href="https://myimgtools.net/esp/miniaturas" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://myimgtools.net/eng/thumbnails" />
+  </url>
+
+  <!-- Flyers -->
+  <url>
+    <loc>https://myimgtools.net/ptbr/flyers</loc>
+    <lastmod>2026-12-14</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://myimgtools.net/ptbr/flyers" />
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://myimgtools.net/eng/flyers" />
+    <xhtml:link rel="alternate" hreflang="es-419" href="https://myimgtools.net/esp/flyers" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://myimgtools.net/eng/flyers" />
+  </url>
+  <url>
+    <loc>https://myimgtools.net/eng/flyers</loc>
+    <lastmod>2026-12-14</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://myimgtools.net/ptbr/flyers" />
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://myimgtools.net/eng/flyers" />
+    <xhtml:link rel="alternate" hreflang="es-419" href="https://myimgtools.net/esp/flyers" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://myimgtools.net/eng/flyers" />
+  </url>
+  <url>
+    <loc>https://myimgtools.net/esp/flyers</loc>
+    <lastmod>2026-12-14</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://myimgtools.net/ptbr/flyers" />
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://myimgtools.net/eng/flyers" />
+    <xhtml:link rel="alternate" hreflang="es-419" href="https://myimgtools.net/esp/flyers" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://myimgtools.net/eng/flyers" />
+  </url>
+
+  <!-- Planos -->
+  <url>
+    <loc>https://myimgtools.net/ptbr/planos</loc>
+    <lastmod>2026-12-14</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://myimgtools.net/ptbr/planos" />
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://myimgtools.net/eng/plans" />
+    <xhtml:link rel="alternate" hreflang="es-419" href="https://myimgtools.net/esp/planes" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://myimgtools.net/eng/plans" />
+  </url>
+  <url>
+    <loc>https://myimgtools.net/eng/plans</loc>
+    <lastmod>2026-12-14</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://myimgtools.net/ptbr/planos" />
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://myimgtools.net/eng/plans" />
+    <xhtml:link rel="alternate" hreflang="es-419" href="https://myimgtools.net/esp/planes" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://myimgtools.net/eng/plans" />
+  </url>
+  <url>
+    <loc>https://myimgtools.net/esp/planes</loc>
+    <lastmod>2026-12-14</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://myimgtools.net/ptbr/planos" />
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://myimgtools.net/eng/plans" />
+    <xhtml:link rel="alternate" hreflang="es-419" href="https://myimgtools.net/esp/planes" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://myimgtools.net/eng/plans" />
+  </url>
+</urlset>

@@ -1,0 +1,25 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "myimgtools-frontend",
+	"compatibility_date": "2026-12-15",
+	"assets": {
+		"directory": "./build",
+		"not_found_handling": "single-page-application"
+	},
+	"routes": [
+		{
+			"pattern": "myimgtools.net",
+			"custom_domain": true
+		},
+		{
+			"pattern": "www.myimgtools.net",
+			"custom_domain": true
+		}
+	],
+	"observability": {
+		"enabled": true,
+		"traces": {
+			"enabled": true
+		}
+	}
+}
