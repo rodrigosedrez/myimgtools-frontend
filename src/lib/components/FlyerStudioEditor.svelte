@@ -128,7 +128,18 @@
 
 	// Prompt inicial sem texto prévio de exemplo + seletor temporário de IA principal para testes
 	let flyerPrompt = $state('');
-	let selectedPlanner = $state<'openai' | 'gemini' | 'cloudflare' | 'local'>('openai');
+	let selectedPlanner = $state<
+		| 'openai'
+		| 'gemini'
+		| 'cloudflare'
+		| 'local'
+		| 'fal-flux-dev'
+		| 'fal-ideogram'
+		| 'fal-flux-pro'
+		| 'fal-recraft'
+		| 'cloudflare-flux'
+		| 'cloudflare-flux-hq'
+	>('openai');
 	let planningFlyer = $state(false);
 	let lastPlan = $state<FlyerLayerPlan | null>(null);
 	let flyerCategory = $state('promocional');
@@ -942,14 +953,44 @@
 		<!-- SELETOR TEMPORÁRIO DE IA PRINCIPAL PARA TESTE COMPARATIVO (REMOVÍVEL DEPOIS) -->
 		<div class="planner-test-row">
 			<label for="flyer-planner-select">🧪 IA Principal (modo teste comparativo):</label>
-			<select id="flyer-planner-select" bind:value={selectedPlanner}>
-				<option value="openai">OpenAI GPT (gpt-4o-mini)</option>
-				<option value="gemini">Google Gemini 2.5 Flash</option>
-				<option value="cloudflare">Cloudflare AI (Llama 3.1)</option>
-				<option value="local">Analisador Local Estruturado</option>
+			<select
+				id="flyer-planner-select"
+				bind:value={selectedPlanner}
+				onchange={() => {
+					if (selectedPlanner === 'cloudflare-flux') {
+						imageQualityProvider = 'cloudflare-flux';
+						aiQualityTier = 'draft';
+					} else if (
+						selectedPlanner === 'fal-flux-dev' ||
+						selectedPlanner === 'fal-ideogram' ||
+						selectedPlanner === 'fal-flux-pro' ||
+						selectedPlanner === 'fal-recraft' ||
+						selectedPlanner === 'cloudflare-flux-hq'
+					) {
+						imageQualityProvider = selectedPlanner;
+						if (isPaidPlan) aiQualityTier = 'pro';
+					}
+				}}
+			>
+				<optgroup label="🧠 Planejamento de Camadas (LLM)">
+					<option value="openai">OpenAI GPT (gpt-4o-mini)</option>
+					<option value="gemini">Google Gemini 2.5 Flash</option>
+					<option value="cloudflare">Cloudflare AI (Llama 3.1)</option>
+					<option value="local">Analisador Local Estruturado</option>
+				</optgroup>
+				<optgroup label="🎨 Geração de Arte / Imagem (Novos Modelos)">
+					<option value="cloudflare-flux">⚡ Cloudflare FLUX.1 [schnell] (Rascunho 4 steps · ~$0.003)</option>
+					<option value="cloudflare-flux-hq" disabled={!isPaidPlan}>✨ Cloudflare FLUX.1 HQ (8 steps · ~$0.0055)</option>
+					<option value="fal-ideogram" disabled={!isPaidPlan}>🏆 fal.ai · Ideogram 2a Turbo (Flyers & Design · ~$0.025)</option>
+					<option value="fal-flux-dev" disabled={!isPaidPlan}>🏆 fal.ai · FLUX.1 [dev] (Fotorrealismo Pro · ~$0.025)</option>
+					<option value="fal-flux-pro" disabled={!isPaidPlan}>💎 fal.ai · FLUX 1.1 Pro (Estúdio Premium · ~$0.04)</option>
+					<option value="fal-recraft" disabled={!isPaidPlan}>🎯 fal.ai · Recraft V3 (Design & Vetor · ~$0.04)</option>
+				</optgroup>
 			</select>
 			{#if lastPlan}
-				<span class="badge badge-ok">Usado: {lastPlan.plannerUsed}</span>
+				<span class="badge badge-ok">
+					Usado: {lastPlan.plannerUsed}{#if lastPlan.imageEngineUsed} · 🎨 {lastPlan.imageEngineUsed}{/if}
+				</span>
 			{/if}
 		</div>
 
