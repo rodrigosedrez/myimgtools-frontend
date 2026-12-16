@@ -5,6 +5,7 @@
 	import ToneAdjustmentsPanel from '$lib/components/ToneAdjustmentsPanel.svelte';
 	import LibraryImagePickerModal from '$lib/components/LibraryImagePickerModal.svelte';
 	import StockGalleryModal from '$lib/components/StockGalleryModal.svelte';
+	import AutoGrowPromptBox from '$lib/components/AutoGrowPromptBox.svelte';
 	import { buildToneCssFilter, createAdjustedImageCanvas } from '$lib/imageAdjustments';
 
 	type ReelsPreset = 'impact' | 'pill' | 'translucent' | 'neon' | 'classic';
@@ -879,7 +880,7 @@
 		<div class="prompt-input-row">
 			<select
 				aria-label={appState.t.aiQualityLabel}
-				style="width: auto; min-width: 195px; font-weight: 700;"
+				class="quality-select"
 				value={isPaidPlan ? aiQualityTier : 'draft'}
 				onchange={(e) => {
 					const v = (e.currentTarget as HTMLSelectElement).value as 'draft' | 'pro';
@@ -892,14 +893,15 @@
 					{appState.t.aiQualityPro}{!isPaidPlan ? ` (${appState.t.aiQualityProLockedHint})` : ''}
 				</option>
 			</select>
-			<input
-				type="text"
-				placeholder="Descreva a thumbnail desejada (cenário, personagens e texto)..."
+			<AutoGrowPromptBox
 				bind:value={aiPrompt}
+				placeholder="Descreva a thumbnail desejada com detalhes (cenário, personagens, expressão, cores e texto)..."
+				disabled={planningAi}
+				loading={planningAi}
+				submitLabel="✨ Gerar Camadas com IA"
+				loadingLabel="Fatorando camadas..."
+				onSubmit={handleGenerateAiLayers}
 			/>
-			<button type="button" class="btn btn-primary" disabled={planningAi} onclick={handleGenerateAiLayers}>
-				{planningAi ? 'Fatorando camadas...' : '✨ Gerar Camadas com IA'}
-			</button>
 		</div>
 	</section>
 
@@ -990,11 +992,14 @@
 					<div class="ai-layer-box">
 						<div class="field" style="margin-bottom: 0.4rem;">
 							<label>🔍 Pesquisar / Gerar Imagem com IA</label>
-							<input
-								type="text"
-								placeholder="Ex: Messi segurando uma pizza"
-								value={selectedLayer.promptHint ?? selectedLayer.name}
-								oninput={(e) => (selectedLayer.promptHint = (e.currentTarget as HTMLInputElement).value)}
+							<AutoGrowPromptBox
+								compact
+								minRows={2}
+								placeholder="Descreva o personagem ou objeto com detalhes..."
+								bind:value={
+									() => selectedLayer.promptHint ?? selectedLayer.name,
+									(v) => (selectedLayer.promptHint = v)
+								}
 							/>
 						</div>
 						<label class="check-row" style="margin-bottom: 0.45rem;">
@@ -1185,11 +1190,12 @@
 					<div class="ai-layer-box">
 						<div class="field" style="margin-bottom: 0.45rem;">
 							<label>🔍 Pesquisar / Gerar Cena com IA</label>
-							<textarea
-								rows="2"
-								placeholder="Ex: Explosão cinematográfica em estádio à noite com fumaça e faíscas"
+							<AutoGrowPromptBox
+								compact
+								minRows={2}
+								placeholder="Descreva o cenário de fundo desejado com detalhes..."
 								bind:value={bgSearchPrompt}
-							></textarea>
+							/>
 						</div>
 						<button
 							type="button"
@@ -1508,9 +1514,16 @@
 	}
 
 	.prompt-input-row {
-		display: grid;
-		grid-template-columns: 1fr auto;
-		gap: 0.65rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.55rem;
+	}
+
+	.quality-select {
+		width: fit-content;
+		max-width: 100%;
+		min-width: 210px;
+		font-weight: 700;
 	}
 
 	.ratio-group {
@@ -2010,8 +2023,29 @@
 		.studio-grid {
 			grid-template-columns: 1fr;
 		}
-		.prompt-input-row {
-			grid-template-columns: 1fr;
+		.studio-stage-wrap {
+			order: -1;
+		}
+		.quality-select {
+			width: 100%;
+		}
+		.ratio-group {
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			-webkit-overflow-scrolling: touch;
+			max-width: 100%;
+			padding-bottom: 0.2rem;
+		}
+		.ratio-group > * {
+			flex-shrink: 0;
+		}
+		.layer-item,
+		.box-handle {
+			touch-action: none;
+		}
+		.box-handle {
+			width: 20px;
+			height: 20px;
 		}
 	}
 </style>

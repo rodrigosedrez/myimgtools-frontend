@@ -18,6 +18,7 @@
 	import EcommerceCanvasEditor from '$lib/components/EcommerceCanvasEditor.svelte';
 	import UserLibraryView from '$lib/components/UserLibraryView.svelte';
 	import FlyerStudioEditor from '$lib/components/FlyerStudioEditor.svelte';
+	import AutoGrowPromptBox from '$lib/components/AutoGrowPromptBox.svelte';
 	import { resolveBrowserSafePreview } from '$lib/localThumbnailCache';
 	import {
 		filterPortalsByRegion,
@@ -1269,7 +1270,7 @@
 			<div class="rail-top">
 				<button
 					type="button"
-					class="rail-toggle-btn"
+					class="rail-toggle-btn desktop-only"
 					aria-label={sidebarExpanded ? 'Recolher menu lateral' : 'Expandir menu completo'}
 					aria-expanded={sidebarExpanded}
 					title={sidebarExpanded ? 'Modo barra de ícones' : 'Expandir menu completo'}
@@ -1278,15 +1279,27 @@
 					☰
 				</button>
 
-				<a class="brand-rail-btn" href={buildLocalizedUrl(langSlug, 'inicio')} title="MyImgTools — Início">
+				<a
+					class="brand-rail-btn"
+					href={buildLocalizedUrl(langSlug, 'inicio')}
+					title="MyImgTools — Início"
+					onclick={() => (mobileMenuOpen = false)}
+				>
 					<img src="/brand-app-icon.png" alt="MyImgTools" class="brand-icon-img" />
-					{#if sidebarExpanded}
-						<div class="brand-text">
-							<span class="brand-name">MyImgTools</span>
-							<span class="brand-sub">Studio</span>
-						</div>
-					{/if}
+					<div class="brand-text" class:mobile-force-show={true} class:desktop-hidden={!sidebarExpanded}>
+						<span class="brand-name">MyImgTools</span>
+						<span class="brand-sub">Studio</span>
+					</div>
 				</a>
+
+				<button
+					type="button"
+					class="rail-toggle-btn mobile-only mobile-drawer-close"
+					aria-label={appState.t.mobileCloseMenu}
+					onclick={() => (mobileMenuOpen = false)}
+				>
+					✕
+				</button>
 			</div>
 
 			<!-- Botão primário "+ Criar" -> /{lang}/formatos -->
@@ -1295,12 +1308,12 @@
 				href={buildLocalizedUrl(langSlug, 'formatos')}
 				title={appState.t.railCreate}
 				aria-label={appState.t.railCreate}
+				onclick={() => (mobileMenuOpen = false)}
 			>
 				<span class="fab-plus">+</span>
-				{#if sidebarExpanded}
-					<span class="fab-label">{appState.t.railCreate}</span>
-				{:else}
-					<span class="rail-mini-label">{appState.t.railCreate}</span>
+				<span class="fab-label" class:desktop-hidden={!sidebarExpanded}>{appState.t.railCreate}</span>
+				{#if !sidebarExpanded}
+					<span class="rail-mini-label desktop-only">{appState.t.railCreate}</span>
 				{/if}
 			</a>
 
@@ -1419,6 +1432,41 @@
 				</a>
 			</nav>
 
+			<!-- Extras exclusivos no Drawer Mobile (paleta, contadores, novo projeto, busca rápida) -->
+			<div class="mobile-drawer-extras">
+				{#if appState.user}
+					<div class="mobile-drawer-stats">
+						<span class="badge">🪙 {appState.user.creditBalance} {appState.t.credits}</span>
+						<span class="badge">⚙️ {appState.projectEditCount}/{NORMAL_EDITS_PER_CYCLE}</span>
+						<span class="badge">✨ {appState.projectAiEditCount}/{AI_EDITS_PER_CYCLE}</span>
+					</div>
+					<button
+						type="button"
+						class="btn full"
+						onclick={() => {
+							appState.startNewProject();
+							statusMessage = 'Novo projeto iniciado (contadores 0/8 normal · 0/4 IA).';
+							mobileMenuOpen = false;
+						}}
+					>
+						{appState.t.newProjectBtn}
+					</button>
+				{/if}
+
+				<label class="mobile-drawer-field">
+					<span>{appState.t.mobileAppearance}</span>
+					<select
+						aria-label="Brand Palette"
+						value={appState.brandTheme}
+						onchange={(e) => appState.setBrandTheme((e.currentTarget as HTMLSelectElement).value as BrandTheme)}
+					>
+						<option value="indigo-cyan">Indigo & Cyan</option>
+						<option value="emerald-graphite">Emerald & Graphite</option>
+						<option value="violet-coral">Violet & Coral</option>
+					</select>
+				</label>
+			</div>
+
 			<!-- Rodapé do menu lateral -->
 			<div class="rail-bottom">
 				<button
@@ -1432,10 +1480,15 @@
 					</span>
 				</button>
 
-				<a class="rail-user-btn" class:active={section === 'conta'} href={buildLocalizedUrl(langSlug, 'conta')}>
+				<a
+					class="rail-user-btn"
+					class:active={section === 'conta'}
+					href={buildLocalizedUrl(langSlug, 'conta')}
+					onclick={() => (mobileMenuOpen = false)}
+				>
 					<span class="canva-avatar">{userInitials(appState.user?.username)}</span>
-					{#if sidebarExpanded && appState.user}
-						<div class="rail-user-info">
+					{#if appState.user}
+						<div class="rail-user-info" class:desktop-hidden={!sidebarExpanded}>
 							<strong>{appState.user.username}</strong>
 							<span>{appState.user.planTier} · 🪙 {appState.user.creditBalance}</span>
 						</div>
@@ -1453,35 +1506,47 @@
 		<div class="canva-stage">
 			<header class="canva-hero">
 				<div class="hero-top-row">
-					<div class="row-gap">
-						<button class="btn mobile-only" onclick={() => (mobileMenuOpen = !mobileMenuOpen)}>☰</button>
-						<span class="badge {appState.publicHealth?.status === 'Healthy' ? 'badge-ok' : 'badge-err'}">
+					<div class="row-gap hero-left-group">
+						<button
+							type="button"
+							class="btn mobile-only mobile-menu-trigger"
+							aria-label={appState.t.mobileMenuLabel}
+							aria-expanded={mobileMenuOpen}
+							onclick={() => (mobileMenuOpen = !mobileMenuOpen)}
+						>
+							☰
+						</button>
+						<span class="mobile-only mobile-page-title">{currentSectionLabel}</span>
+
+						<span class="badge desktop-only {appState.publicHealth?.status === 'Healthy' ? 'badge-ok' : 'badge-err'}">
 							{appState.publicHealth?.status === 'Healthy' ? '🟢 Online' : '🔴 Offline'}
 						</span>
 						{#if appState.user}
 							<a
-								class="badge user-profile-pill"
+								class="badge user-profile-pill desktop-only"
 								href={buildLocalizedUrl(langSlug, 'conta')}
 								title="Abrir Perfil do Usuário (senha, Google/Facebook e extrato de gastos)"
 							>
 								👤 {appState.user.username}
 							</a>
-							<span class="badge">🪙 {appState.user.creditBalance} {appState.t.credits}</span>
+							<a class="badge mobile-credits-pill" href={buildLocalizedUrl(langSlug, 'planos')} title={appState.t.credits}>
+								🪙 {appState.user.creditBalance} <span class="hide-sm">{appState.t.credits}</span>
+							</a>
 							<span
-								class="badge"
+								class="badge desktop-only"
 								title="Processamento normal (Formatos, E-commerce, Recorte): até 8 alterações antes de consumir 1 crédito."
 							>
 								⚙️ {appState.projectEditCount}/{NORMAL_EDITS_PER_CYCLE} ({NORMAL_CYCLE_CREDIT_COST} cr)
 							</span>
 							<span
-								class="badge"
+								class="badge desktop-only"
 								title="Elementos/camadas com IA: até 4 alterações antes de consumir 2 créditos."
 							>
 								✨ IA {appState.projectAiEditCount}/{AI_EDITS_PER_CYCLE} ({AI_CYCLE_CREDIT_COST} cr)
 							</span>
 							<button
 								type="button"
-								class="btn-project-reset"
+								class="btn-project-reset desktop-only"
 								onclick={() => {
 									appState.startNewProject();
 									statusMessage = 'Novo projeto iniciado (contadores 0/8 normal · 0/4 IA).';
@@ -1490,7 +1555,7 @@
 								{appState.t.newProjectBtn}
 							</button>
 						{/if}
-						<nav class="ux-breadcrumb" aria-label="Localização atual">
+						<nav class="ux-breadcrumb desktop-only" aria-label="Localização atual">
 							<a href={buildLocalizedUrl(langSlug, 'inicio')}>{appState.t.railHome}</a>
 							{#if section !== 'inicio'}
 								<span aria-hidden="true">›</span>
@@ -1499,7 +1564,7 @@
 						</nav>
 						<button
 							type="button"
-							class="quick-cmd-btn"
+							class="quick-cmd-btn desktop-only"
 							title="Ir rapidamente para qualquer ferramenta (Ctrl+K)"
 							aria-label="Abrir busca rápida de ferramentas"
 							onclick={() => {
@@ -1514,7 +1579,7 @@
 					<!-- Canto Direito Superior: Paleta + BOTÃO DE LINGUAGEM + ASSINE PAID -->
 					<div class="topbar-controls">
 						<select
-							class="compact-select"
+							class="compact-select desktop-only"
 							aria-label="Brand Palette"
 							value={appState.brandTheme}
 							onchange={(e) => appState.setBrandTheme((e.currentTarget as HTMLSelectElement).value as BrandTheme)}
@@ -2369,7 +2434,13 @@
 
 								<div class="field">
 									<label for="ai-prompt">{appState.t.contextPromptLabel}</label>
-									<textarea id="ai-prompt" rows="3" bind:value={aiPrompt}></textarea>
+									<AutoGrowPromptBox
+										id="ai-prompt"
+										compact
+										minRows={2}
+										placeholder={appState.t.contextPromptLabel}
+										bind:value={aiPrompt}
+									/>
 								</div>
 
 								<button
@@ -2811,7 +2882,7 @@
 			</main>
 		</div>
 
-		<!-- BARRA INFERIOR FIXA NO MOBILE (ACESSO EM 1 TOQUE COM ALVO >= 44px) -->
+		<!-- BARRA INFERIOR FIXA NO MOBILE (ACESSO EM 1 TOQUE COM ALVO >= 44px + MENU COMPLETO) -->
 		<nav class="mobile-bottom-nav" aria-label="Acesso rápido mobile">
 			<a
 				class="mb-item"
@@ -2821,15 +2892,6 @@
 			>
 				<span aria-hidden="true">🏠</span>
 				<span>{appState.t.railHome}</span>
-			</a>
-			<a
-				class="mb-item"
-				class:active={section === 'formatos'}
-				aria-current={section === 'formatos' ? 'page' : undefined}
-				href={buildLocalizedUrl(langSlug, 'formatos')}
-			>
-				<span aria-hidden="true">🔄</span>
-				<span>{appState.t.railFormat}</span>
 			</a>
 			<a
 				class="mb-item"
@@ -2858,6 +2920,16 @@
 				<span aria-hidden="true">📚</span>
 				<span>{appState.t.railLibrary}</span>
 			</a>
+			<button
+				type="button"
+				class="mb-item mb-btn"
+				class:active={mobileMenuOpen}
+				aria-expanded={mobileMenuOpen}
+				onclick={() => (mobileMenuOpen = !mobileMenuOpen)}
+			>
+				<span aria-hidden="true">☰</span>
+				<span>{appState.t.mobileMenuLabel}</span>
+			</button>
 		</nav>
 
 		<!-- PALETA DE COMANDOS RÁPIDOS (Ctrl+K) -->
@@ -4491,6 +4563,10 @@
 		display: none;
 	}
 
+	.mobile-drawer-extras {
+		display: none;
+	}
+
 	.mobile-bottom-nav {
 		display: none;
 	}
@@ -4499,40 +4575,227 @@
 		display: none;
 	}
 
+	.desktop-hidden {
+		display: none;
+	}
+
+	.mobile-credits-pill {
+		text-decoration: none;
+		color: var(--text);
+		white-space: nowrap;
+	}
+
 	@media (max-width: 900px) {
+		.desktop-only {
+			display: none !important;
+		}
+		.desktop-hidden {
+			display: flex;
+		}
 		.auth-grid {
 			grid-template-columns: 1fr;
 		}
 		.canva-shell,
 		.canva-shell.sidebar-expanded {
 			grid-template-columns: 1fr;
-			padding-bottom: 68px;
+			overflow-x: clip;
 		}
 		.mobile-drawer-backdrop {
 			display: block;
 			position: fixed;
 			inset: 0;
 			z-index: 55;
-			background: rgba(2, 6, 23, 0.58);
+			background: rgba(2, 6, 23, 0.62);
+			backdrop-filter: blur(2px);
 			border: none;
 			cursor: pointer;
 		}
 		.canva-sidebar {
 			position: fixed;
-			left: -260px;
-			width: 240px;
+			top: 0;
+			bottom: 0;
+			left: 0;
+			width: min(82vw, 300px);
+			height: 100dvh;
+			max-height: 100dvh;
+			overflow-y: auto;
+			-webkit-overflow-scrolling: touch;
 			background: var(--surface);
 			border-right: 1px solid var(--border);
 			z-index: 60;
-			transition: left 0.22s ease;
+			padding: 0.9rem 0.75rem calc(1.25rem + env(safe-area-inset-bottom));
+			transform: translateX(-105%);
+			transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+			align-items: stretch;
+			gap: 0.65rem;
 		}
 		.canva-sidebar.open {
-			left: 0;
+			transform: translateX(0);
+			box-shadow: 12px 0 36px rgba(0, 0, 0, 0.45);
+		}
+		.canva-sidebar .rail-top {
+			flex-direction: row;
+			justify-content: space-between;
+			align-items: center;
+			width: 100%;
+			padding-bottom: 0.5rem;
+			border-bottom: 1px solid var(--border);
+		}
+		.canva-sidebar .brand-rail-btn {
+			flex-direction: row;
+			gap: 0.6rem;
+		}
+		.mobile-drawer-close {
+			width: 38px;
+			height: 38px;
+			border-radius: 10px;
+			font-size: 1rem;
+		}
+		.canva-sidebar .create-fab {
+			width: 100%;
+			flex-direction: row;
+			justify-content: center;
+			gap: 0.5rem;
+			min-height: 44px;
+			padding: 0.55rem 0.9rem;
+			border-radius: 12px;
+		}
+		.canva-sidebar .canva-nav {
+			width: 100%;
+			gap: 0.25rem;
+		}
+		.canva-sidebar .rail-item {
+			flex-direction: row;
+			justify-content: flex-start;
+			align-items: center;
+			width: 100%;
+			min-height: 46px;
+			padding: 0.65rem 0.85rem;
+			gap: 0.75rem;
+			border-radius: 12px;
+			text-align: left;
+		}
+		.canva-sidebar .rail-label {
+			font-size: 0.92rem;
+			font-weight: 600;
+			max-width: none;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+		.canva-sidebar .rail-user-btn {
+			flex-direction: row;
+			justify-content: flex-start;
+			width: 100%;
+			padding: 0.6rem 0.75rem;
+			gap: 0.7rem;
+		}
+		.mobile-drawer-extras {
+			display: flex;
+			flex-direction: column;
+			gap: 0.6rem;
+			padding: 0.75rem 0;
+			margin-top: 0.25rem;
+			border-top: 1px solid var(--border);
+			border-bottom: 1px solid var(--border);
+		}
+		.mobile-drawer-stats {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 0.35rem;
+		}
+		.mobile-drawer-field {
+			display: flex;
+			flex-direction: column;
+			gap: 0.3rem;
+			font-size: 0.76rem;
+			font-weight: 700;
+			color: var(--text-muted);
 		}
 		.canva-stage {
 			margin: 0;
 			border-radius: 0;
 			border: none;
+			min-width: 0;
+			overflow-x: clip;
+			padding-bottom: calc(82px + env(safe-area-inset-bottom));
+		}
+		.canva-hero {
+			padding: 0.65rem 0.75rem;
+			position: sticky;
+			top: 0;
+			z-index: 40;
+			background: color-mix(in srgb, var(--surface) 94%, transparent);
+			backdrop-filter: blur(12px);
+			border-bottom: 1px solid var(--border);
+		}
+		.hero-top-row {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 0.45rem;
+			flex-wrap: nowrap;
+		}
+		.hero-left-group {
+			min-width: 0;
+			flex: 1;
+			flex-wrap: nowrap;
+			gap: 0.45rem;
+		}
+		.mobile-menu-trigger {
+			min-width: 42px;
+			min-height: 42px;
+			padding: 0;
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			font-size: 1.15rem;
+			flex-shrink: 0;
+		}
+		.mobile-page-title {
+			font-weight: 800;
+			font-size: 0.95rem;
+			color: var(--text);
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+		.topbar-controls {
+			gap: 0.35rem;
+			flex-shrink: 0;
+		}
+		.lang-btn {
+			padding: 0.42rem 0.55rem;
+			font-size: 0.78rem;
+			min-height: 38px;
+		}
+		.upgrade-pill {
+			padding: 0.42rem 0.65rem;
+			font-size: 0.76rem;
+			min-height: 38px;
+			white-space: nowrap;
+		}
+		.stage-content {
+			padding: 0.75rem;
+			min-width: 0;
+		}
+		.hero-center {
+			padding: 0.85rem 0.25rem 0.4rem;
+		}
+		.canva-title {
+			font-size: 1.4rem;
+		}
+		.hero-mode-pills,
+		.category-pills {
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			-webkit-overflow-scrolling: touch;
+			justify-content: flex-start;
+			padding-bottom: 0.25rem;
+		}
+		.hero-mode-pills > *,
+		.category-pills > * {
+			flex-shrink: 0;
 		}
 		.mobile-only {
 			display: inline-flex;
@@ -4542,28 +4805,41 @@
 		}
 		.mobile-bottom-nav {
 			display: grid;
-			grid-template-columns: repeat(5, 1fr);
+			grid-template-columns: repeat(5, minmax(0, 1fr));
 			position: fixed;
 			left: 0;
 			right: 0;
 			bottom: 0;
 			z-index: 50;
-			background: color-mix(in srgb, var(--surface) 95%, transparent);
-			backdrop-filter: blur(12px);
+			background: color-mix(in srgb, var(--surface) 96%, transparent);
+			backdrop-filter: blur(14px);
 			border-top: 1px solid var(--border);
-			padding: 0.25rem 0.25rem calc(0.25rem + env(safe-area-inset-bottom));
+			padding: 0.3rem 0.25rem calc(0.35rem + env(safe-area-inset-bottom));
+			gap: 0.15rem;
 		}
 		.mb-item {
 			display: flex;
 			flex-direction: column;
 			align-items: center;
 			justify-content: center;
-			min-height: 48px;
-			gap: 0.15rem;
+			min-height: 50px;
+			padding: 0.2rem 0.15rem;
+			gap: 0.16rem;
 			font-size: 0.68rem;
-			font-weight: 600;
+			font-weight: 700;
 			color: var(--text-muted);
 			border-radius: 10px;
+			text-decoration: none;
+			border: none;
+			background: transparent;
+			cursor: pointer;
+			min-width: 0;
+		}
+		.mb-item span:last-child {
+			max-width: 100%;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
 		}
 		.mb-item.active {
 			color: var(--brand-accent);

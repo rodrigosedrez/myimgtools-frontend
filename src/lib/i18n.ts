@@ -360,6 +360,11 @@ export interface Dictionary {
 	aiQualityDraft: string;
 	aiQualityPro: string;
 	aiQualityProLockedHint: string;
+	promptExpandHint: string;
+	mobileMenuLabel: string;
+	mobileCloseMenu: string;
+	mobileQuickTools: string;
+	mobileAppearance: string;
 }
 
 export const DICTIONARIES: Record<SupportedLocale, Dictionary> = {
@@ -553,7 +558,12 @@ export const DICTIONARIES: Record<SupportedLocale, Dictionary> = {
 		aiQualityLabel: 'Qualidade de geração',
 		aiQualityDraft: '⚡ Rascunho (Rápido)',
 		aiQualityPro: '💎 Alta Qualidade (Pro)',
-		aiQualityProLockedHint: 'Disponível no plano Paid'
+		aiQualityProLockedHint: 'Disponível no plano Paid',
+		promptExpandHint: 'Enter para nova linha · Ctrl+Enter para enviar',
+		mobileMenuLabel: 'Menu',
+		mobileCloseMenu: 'Fechar menu',
+		mobileQuickTools: 'Ferramentas',
+		mobileAppearance: 'Aparência e Idioma'
 	},
 	'en-US': {
 		brandTagline: 'AI & E-Commerce Image Studio',
@@ -745,7 +755,12 @@ export const DICTIONARIES: Record<SupportedLocale, Dictionary> = {
 		aiQualityLabel: 'Generation quality',
 		aiQualityDraft: '⚡ Draft (Fast)',
 		aiQualityPro: '💎 High Quality (Pro)',
-		aiQualityProLockedHint: 'Available on Paid plan'
+		aiQualityProLockedHint: 'Available on Paid plan',
+		promptExpandHint: 'Enter for new line · Ctrl+Enter to send',
+		mobileMenuLabel: 'Menu',
+		mobileCloseMenu: 'Close menu',
+		mobileQuickTools: 'Tools',
+		mobileAppearance: 'Appearance & Language'
 	},
 	'es-419': {
 		brandTagline: 'Estudio de Imágenes, E-commerce e IA',
@@ -937,6 +952,11 @@ export const DICTIONARIES: Record<SupportedLocale, Dictionary> = {
 		aiQualityLabel: 'Calidad de generación',
 		aiQualityDraft: '⚡ Borrador (Rápido)',
 		aiQualityPro: '💎 Alta Calidad (Pro)',
-		aiQualityProLockedHint: 'Disponible en el plan Paid'
+		aiQualityProLockedHint: 'Disponible en el plan Paid',
+		promptExpandHint: 'Enter para nueva línea · Ctrl+Enter para enviar',
+		mobileMenuLabel: 'Menú',
+		mobileCloseMenu: 'Cerrar menú',
+		mobileQuickTools: 'Herramientas',
+		mobileAppearance: 'Apariencia e Idioma'
 	}
 };

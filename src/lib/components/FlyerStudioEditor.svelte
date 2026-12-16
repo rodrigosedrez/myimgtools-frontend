@@ -3,6 +3,7 @@
 	import LibraryImagePickerModal from '$lib/components/LibraryImagePickerModal.svelte';
 	import StockGalleryModal from '$lib/components/StockGalleryModal.svelte';
 	import ToneAdjustmentsPanel from '$lib/components/ToneAdjustmentsPanel.svelte';
+	import AutoGrowPromptBox from '$lib/components/AutoGrowPromptBox.svelte';
 	import { buildToneCssFilter, createAdjustedImageCanvas } from '$lib/imageAdjustments';
 	import { UNIVERSAL_IMAGE_ACCEPT, resolveBrowserSafePreview } from '$lib/localThumbnailCache';
 	import { appState } from '$lib/stores.svelte';
@@ -995,19 +996,15 @@
 		</div>
 
 		<div class="flyer-prompt-row">
-			<input
-				type="text"
-				placeholder="Descreva o flyer (produto/evento, oferta, estilo, cores, contato)..."
+			<AutoGrowPromptBox
 				bind:value={flyerPrompt}
-			/>
-			<button
-				type="button"
-				class="btn btn-primary"
+				placeholder="Descreva o flyer com detalhes (produto/evento, oferta, estilo visual, cores, data, contato)..."
 				disabled={planningFlyer}
-				onclick={handlePlanFlyerWithAi}
-			>
-				{planningFlyer ? 'Separando camadas...' : '✨ Criar Flyer em Camadas'}
-			</button>
+				loading={planningFlyer}
+				submitLabel="✨ Criar Flyer em Camadas"
+				loadingLabel="Separando camadas..."
+				onSubmit={handlePlanFlyerWithAi}
+			/>
 		</div>
 	</section>
 
@@ -1142,10 +1139,15 @@
 				{:else if selectedLayer?.kind === 'image'}
 					<div class="flyer-block-title">🖼️ Editar Imagem</div>
 
-					<label class="f-label">
-						Descrição para gerar esta camada separadamente
-						<input type="text" placeholder="Descreva o objeto ou personagem..." bind:value={selectedLayer.promptHint} />
-					</label>
+					<div class="f-label">
+						<span>Descrição para gerar esta camada separadamente</span>
+						<AutoGrowPromptBox
+							compact
+							minRows={2}
+							placeholder="Descreva o objeto ou personagem com detalhes..."
+							bind:value={selectedLayer.promptHint}
+						/>
+					</div>
 
 					<label class="f-check">
 						<input type="checkbox" bind:checked={autoCutoutAi} />
@@ -1297,10 +1299,15 @@
 				{:else}
 					<div class="flyer-block-title">🎨 Fundo do Flyer</div>
 
-					<label class="f-label">
-						Gerar cenário de fundo
-						<input type="text" placeholder="Descreva o fundo desejado..." bind:value={bgSearchPrompt} />
-					</label>
+					<div class="f-label">
+						<span>Gerar cenário de fundo</span>
+						<AutoGrowPromptBox
+							compact
+							minRows={2}
+							placeholder="Descreva o fundo desejado com detalhes (estilo, luz, cores)..."
+							bind:value={bgSearchPrompt}
+						/>
+					</div>
 					<label class="f-label">
 						{appState.t.aiQualityLabel}
 						<select
@@ -1688,12 +1695,8 @@
 	}
 
 	.flyer-prompt-row {
-		display: flex;
-		gap: 0.6rem;
-	}
-
-	.flyer-prompt-row input {
-		flex: 1;
+		display: block;
+		width: 100%;
 	}
 
 	.flyer-workspace {
@@ -2024,5 +2027,38 @@
 		.flyer-workspace {
 			grid-template-columns: 1fr;
 		}
+		.flyer-stage-card {
+			order: -1;
+		}
+		.flyer-ratio-pills {
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			-webkit-overflow-scrolling: touch;
+			max-width: 100%;
+			padding-bottom: 0.2rem;
+		}
+		.flyer-ratio-pills > * {
+			flex-shrink: 0;
+		}
+		.planner-test-row {
+			flex-direction: column;
+			align-items: stretch;
+		}
+		.planner-test-row select {
+			width: 100%;
+		}
+		.flyer-layer-el,
+		.f-handle,
+		.f-rotate {
+			touch-action: none;
+		}
+		.f-handle {
+			width: 20px;
+			height: 20px;
+		}
+		.f-handle.nw { top: -10px; left: -10px; }
+		.f-handle.ne { top: -10px; right: -10px; }
+		.f-handle.sw { bottom: -10px; left: -10px; }
+		.f-handle.se { bottom: -10px; right: -10px; }
 	}
 </style>
