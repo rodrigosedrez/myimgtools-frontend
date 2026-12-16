@@ -2,6 +2,7 @@ import {
 	detectAutomaticLocale,
 	DICTIONARIES,
 	localeToRegion,
+	pickLocale,
 	type BillingRegion,
 	type SupportedLocale
 } from './i18n';
@@ -67,6 +68,10 @@ class AppState {
 	projectCreditsSpent = $state<number>(0);
 
 	t = $derived(DICTIONARIES[this.locale]);
+
+	L(pt: string, en: string, es: string): string {
+		return pickLocale(this.locale, pt, en, es);
+	}
 
 	init() {
 		if (typeof window === 'undefined') return;

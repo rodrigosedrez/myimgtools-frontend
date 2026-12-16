@@ -380,8 +380,8 @@
 		{
 			id: 'conv-ico',
 			category: 'converter',
-			title: 'Ícone Windows .ICO',
-			subtitle: '16px até 256px multi-size',
+			title: appState.L('Ícone Windows .ICO', 'Windows .ICO Icon', 'Ícono Windows .ICO'),
+			subtitle: appState.L('16px até 256px multi-size', '16px to 256px multi-size', '16px a 256px multitamaño'),
 			icon: '🪟',
 			accent: 'tile-cyan',
 			credits: 1,
@@ -393,8 +393,8 @@
 		{
 			id: 'conv-zip',
 			category: 'converter',
-			title: 'Conversão em Lote ZIP',
-			subtitle: 'Upload múltiplo + R2',
+			title: appState.L('Conversão em Lote ZIP', 'Batch ZIP Conversion', 'Conversión en Lote ZIP'),
+			subtitle: appState.L('Múltiplos formatos em 1 ZIP', 'Multiple formats in 1 ZIP', 'Múltiples formatos en 1 ZIP'),
 			icon: '📦',
 			accent: 'tile-blue',
 			credits: 1,
@@ -403,8 +403,8 @@
 		{
 			id: 'ecom-ml',
 			category: 'ecommerce',
-			title: 'Mercado Livre 1200²',
-			subtitle: 'Thumb WebP + ZIP R2',
+			title: appState.L('Mercado Livre 1200²', 'Mercado Libre 1200²', 'Mercado Libre 1200²'),
+			subtitle: appState.L('Miniatura WebP + pacote ZIP', 'WebP thumbnail + ZIP bundle', 'Miniatura WebP + paquete ZIP'),
 			icon: '🛒',
 			accent: 'tile-amber',
 			credits: 1,
@@ -417,7 +417,7 @@
 			id: 'ecom-shopee',
 			category: 'ecommerce',
 			title: 'Shopee 1024²',
-			subtitle: 'Otimizado p/ catálogo',
+			subtitle: appState.L('Otimizado p/ catálogo', 'Optimized for catalog', 'Optimizado para catálogo'),
 			icon: '🛍️',
 			accent: 'tile-coral',
 			credits: 1,
@@ -430,7 +430,7 @@
 			id: 'ecom-amazon',
 			category: 'ecommerce',
 			title: 'Amazon 1600²',
-			subtitle: 'Zoom HD + pacote ZIP',
+			subtitle: appState.L('Zoom HD + pacote ZIP', 'HD Zoom + ZIP bundle', 'Zoom HD + paquete ZIP'),
 			icon: '📦',
 			accent: 'tile-emerald',
 			credits: 1,
@@ -443,7 +443,7 @@
 			id: 'crop-editor',
 			category: 'crop',
 			title: appState.t.primaryActionCrop,
-			subtitle: 'Corte nos 4 lados + redimensionar',
+			subtitle: appState.L('Corte nos 4 lados + redimensionar', '4-edge trim + optional resize', 'Recorte 4 bordes + redimensionar'),
 			icon: '✂️',
 			accent: 'tile-violet',
 			credits: 1,
@@ -452,8 +452,8 @@
 		{
 			id: 'ai-bg',
 			category: 'ai',
-			title: 'Remover Fundo Transparente',
-			subtitle: 'Recorte automático com IA',
+			title: appState.t.removeBgLocal,
+			subtitle: appState.L('Recorte automático com IA', 'Automatic AI background cutout', 'Recorte automático con IA'),
 			icon: '✨',
 			accent: 'tile-pink',
 			credits: 2,
@@ -462,8 +462,8 @@
 		{
 			id: 'ai-context',
 			category: 'ai',
-			title: 'Fundo Contextual IA',
-			subtitle: 'Recorte + cenário sob medida',
+			title: appState.L('Fundo Contextual IA', 'AI Contextual Background', 'Fondo Contextual IA'),
+			subtitle: appState.L('Recorte + cenário sob medida', 'Cutout + custom studio scene', 'Recorte + escenario a medida'),
 			icon: '🎨',
 			accent: 'tile-indigo',
 			credits: 2,
@@ -472,8 +472,8 @@
 		{
 			id: 'vid-thumb',
 			category: 'video',
-			title: 'Thumbnails & Vídeo',
-			subtitle: 'Camadas IA + capa de vídeo',
+			title: appState.L('Thumbnails & Vídeo', 'Thumbnails & Video', 'Miniaturas y Video'),
+			subtitle: appState.L('Camadas IA + capa de vídeo', 'AI layers + video frame cover', 'Capas IA + portada de video'),
 			icon: '🎬',
 			accent: 'tile-cyan',
 			credits: 2,
@@ -482,8 +482,8 @@
 		{
 			id: 'flyers-studio',
 			category: 'ai',
-			title: 'Flyers & Cartazes IA',
-			subtitle: 'Camadas editáveis + 12 fontes',
+			title: appState.L('Flyers & Cartazes IA', 'AI Flyers & Posters', 'Flyers y Carteles IA'),
+			subtitle: appState.L('Camadas editáveis + 12 fontes', 'Editable layers + 12 fonts', 'Capas editables + 12 fuentes'),
 			icon: '📰',
 			accent: 'tile-coral',
 			credits: 2,
@@ -896,21 +896,21 @@
 
 	let quickPaletteItems = $derived.by(() => {
 		const base: { id: string; icon: string; label: string; hint: string; run: () => void }[] = [
-			{ id: 'inicio', icon: '🏠', label: appState.t.railHome, hint: 'Página inicial', run: () => navigateTo('inicio') },
+			{ id: 'inicio', icon: '🏠', label: appState.t.railHome, hint: appState.L('Página inicial', 'Home page', 'Página de inicio'), run: () => navigateTo('inicio') },
 			{ id: 'formatos', icon: '🔄', label: appState.t.tabConverter, hint: 'PNG, JPG, WebP, AVIF, ICO', run: () => navigateTo('formatos') },
-			{ id: 'ecommerce', icon: '🛒', label: appState.t.railEcommerce, hint: 'Mercado Livre, Shopee, Amazon', run: () => navigateTo('ecommerce') },
-			{ id: 'recorte', icon: '✂️', label: appState.t.railCrop, hint: 'Recorte 4 bordas com réguas', run: () => navigateTo('recorte') },
-			{ id: 'ia-studio', icon: '✨', label: appState.t.railAi, hint: 'Remover fundo e cenários IA', run: () => navigateTo('ia-studio') },
-			{ id: 'thumbnails', icon: '🎬', label: appState.t.railThumbnails, hint: 'Camadas IA + capa de vídeo', run: () => navigateTo('thumbnails') },
-			{ id: 'flyers', icon: '📰', label: appState.t.railFlyers, hint: 'Flyers e cartazes em camadas', run: () => navigateTo('flyers') },
-			{ id: 'biblioteca', icon: '📚', label: appState.t.railLibrary, hint: 'Seus arquivos e projetos salvos', run: () => navigateTo('biblioteca') },
-			{ id: 'planos', icon: '💳', label: appState.t.railBilling, hint: 'Planos e pacotes de créditos', run: () => navigateTo('planos') },
-			{ id: 'conta', icon: '👤', label: appState.t.railAccount, hint: 'Perfil, senha e extrato', run: () => navigateTo('conta') },
+			{ id: 'ecommerce', icon: '🛒', label: appState.t.railEcommerce, hint: 'Amazon, Shopify, Mercado Libre, Shopee', run: () => navigateTo('ecommerce') },
+			{ id: 'recorte', icon: '✂️', label: appState.t.railCrop, hint: appState.L('Recorte 4 bordas com réguas', '4-edge crop with rulers', 'Recorte 4 bordes con reglas'), run: () => navigateTo('recorte') },
+			{ id: 'ia-studio', icon: '✨', label: appState.t.railAi, hint: appState.L('Remover fundo e cenários IA', 'Background removal & AI scenes', 'Quitar fondo y escenarios IA'), run: () => navigateTo('ia-studio') },
+			{ id: 'thumbnails', icon: '🎬', label: appState.t.railThumbnails, hint: appState.L('Camadas IA + capa de vídeo', 'AI layers + video cover', 'Capas IA + portada de video'), run: () => navigateTo('thumbnails') },
+			{ id: 'flyers', icon: '📰', label: appState.t.railFlyers, hint: appState.L('Flyers e cartazes em camadas', 'Layered flyers & posters', 'Flyers y carteles en capas'), run: () => navigateTo('flyers') },
+			{ id: 'biblioteca', icon: '📚', label: appState.t.railLibrary, hint: appState.L('Seus arquivos e projetos salvos', 'Your saved files and projects', 'Tus archivos y proyectos guardados'), run: () => navigateTo('biblioteca') },
+			{ id: 'planos', icon: '💳', label: appState.t.railBilling, hint: appState.L('Planos e pacotes de créditos', 'Plans & credit packs', 'Planes y paquetes de créditos'), run: () => navigateTo('planos') },
+			{ id: 'conta', icon: '👤', label: appState.t.railAccount, hint: appState.L('Perfil, senha e extrato', 'Profile, password & ledger', 'Perfil, contraseña y extracto'), run: () => navigateTo('conta') },
 			{
 				id: 'theme',
 				icon: appState.colorScheme === 'dark' ? '☀️' : '🌙',
 				label: appState.colorScheme === 'dark' ? appState.t.themeLight : appState.t.themeDark,
-				hint: 'Alternar tema claro/escuro',
+				hint: appState.L('Alternar tema claro/escuro', 'Toggle light/dark theme', 'Cambiar tema claro/oscuro'),
 				run: () => appState.toggleColorScheme()
 			}
 		];
@@ -1572,7 +1572,7 @@
 								quickPaletteQuery = '';
 							}}
 						>
-							🔍 <span class="hide-sm">Acesso rápido</span> <kbd>Ctrl K</kbd>
+							🔍 <span class="hide-sm">{appState.L('Acesso rápido', 'Quick jump', 'Acceso rápido')}</span> <kbd>Ctrl K</kbd>
 						</button>
 					</div>
 
@@ -1632,7 +1632,7 @@
 
 						<div class="category-pills">
 							<button class="cat-pill" class:active={categoryFilter === 'all'} onclick={() => (categoryFilter = 'all')}>
-								✨ Todos
+								✨ {appState.L('Todos', 'All', 'Todos')}
 							</button>
 							<button
 								class="cat-pill"
@@ -1663,7 +1663,7 @@
 								class:active={categoryFilter === 'video'}
 								onclick={() => (categoryFilter = 'video')}
 							>
-								🎬 Vídeo
+								🎬 {appState.L('Vídeo', 'Video', 'Video')}
 							</button>
 						</div>
 					</div>
@@ -1845,14 +1845,18 @@
 						<div class="card">
 							<h2>🔄 {appState.t.primaryActionConverter}</h2>
 							<p class="muted" style="margin-bottom: 1rem;">
-								Converta entre WebP, AVIF, PNG, JPG, BMP, GIF, TIFF, TGA e ícones Windows .ICO.
+								{appState.L(
+									'Converta entre WebP, AVIF, PNG, JPG, BMP, GIF, TIFF, TGA e ícones Windows .ICO.',
+									'Convert between WebP, AVIF, PNG, JPG, BMP, GIF, TIFF, TGA and Windows .ICO icons.',
+									'Convierte entre WebP, AVIF, PNG, JPG, BMP, GIF, TIFF, TGA e íconos Windows .ICO.'
+								)}
 							</p>
 
 							<div class="field">
 								<ImageDropzone
 									bind:file={convFile}
-									label="Arraste sua imagem ou clique para escolher"
-									hint="Suporta PNG, JPG, WebP, AVIF, BMP, GIF, TIFF"
+									label={appState.t.dropzoneDefaultLabel}
+									hint={appState.t.dropzoneDefaultHint}
 									onOpenEditor={(f) => openGlobalEditor(f, (edited) => (convFile = edited))}
 								/>
 							</div>
@@ -1861,11 +1865,11 @@
 								<div class="field">
 									<label for="conv-fmt">{appState.t.targetFormat}</label>
 									<select id="conv-fmt" bind:value={convFormat}>
-										<option value="webp">WebP (Leve para Web)</option>
-										<option value="avif">AVIF (Máxima compressão)</option>
-										<option value="png">PNG (Transparência)</option>
-										<option value="jpg">JPG (Compatibilidade)</option>
-										<option value="ico">.ICO (Ícone Windows Multi-size)</option>
+										<option value="webp">WebP ({appState.L('Leve para Web', 'Lightweight for Web', 'Ligero para Web')})</option>
+										<option value="avif">AVIF ({appState.L('Máxima compressão', 'Maximum compression', 'Máxima compresión')})</option>
+										<option value="png">PNG ({appState.L('Transparência', 'Transparency', 'Transparencia')})</option>
+										<option value="jpg">JPG ({appState.L('Compatibilidade', 'Compatibility', 'Compatibilidad')})</option>
+										<option value="ico">.ICO ({appState.L('Ícone Windows Multi-size', 'Windows Multi-size Icon', 'Ícono Windows Multitamaño')})</option>
 										<option value="bmp">BMP</option>
 										<option value="gif">GIF</option>
 										<option value="tiff">TIFF</option>
@@ -1880,7 +1884,7 @@
 
 							{#if convFormat === 'ico'}
 								<div class="field">
-									<label for="ico-sizes">Tamanhos inclusos no .ICO (px)</label>
+									<label for="ico-sizes">{appState.L('Tamanhos inclusos no .ICO (px)', 'Sizes included in .ICO (px)', 'Tamaños incluidos en .ICO (px)')}</label>
 									<input id="ico-sizes" type="text" bind:value={convIcoSizes} />
 								</div>
 							{/if}
@@ -1906,16 +1910,20 @@
 						</div>
 
 						<div class="card">
-							<h2>📦 Pacote Multi-Formato (ZIP)</h2>
+							<h2>📦 {appState.L('Pacote Multi-Formato (ZIP)', 'Multi-Format Bundle (ZIP)', 'Paquete Multiformato (ZIP)')}</h2>
 							<p class="muted" style="margin-bottom: 1rem;">
-								Envie uma imagem e gere simultaneamente vários formatos em um único arquivo ZIP pronto para download.
+								{appState.L(
+									'Envie uma imagem e gere simultaneamente vários formatos em um único arquivo ZIP pronto para download.',
+									'Upload one image and generate multiple formats simultaneously in a single ready-to-download ZIP file.',
+									'Sube una imagen y genera simultáneamente varios formatos en un único archivo ZIP listo para descargar.'
+								)}
 							</p>
 
 							<div class="field">
 								<ImageDropzone
 									bind:file={convBatchFile}
-									label="Arraste uma imagem para converter em vários formatos"
-									hint="Gera todos os formatos marcados abaixo + pacote ZIP"
+									label={appState.L('Arraste uma imagem para converter em vários formatos', 'Drag an image to convert into multiple formats', 'Arrastra una imagen para convertir en varios formatos')}
+									hint={appState.L('Gera todos os formatos marcados abaixo + pacote ZIP', 'Generates all checked formats below + ZIP bundle', 'Genera todos los formatos marcados abajo + paquete ZIP')}
 									onOpenEditor={(f) => openGlobalEditor(f, (edited) => (convBatchFile = edited))}
 								/>
 							</div>
@@ -2349,8 +2357,8 @@
 					<div class="card">
 						<div class="row-between" style="margin-bottom: 1rem;">
 							<div>
-								<h2>✨ Estúdio de Inteligência Artificial</h2>
-								<p class="muted">Recorte neural de alta precisão e criação de cenários profissionais com IA.</p>
+								<h2>✨ {appState.t.railAi}</h2>
+								<p class="muted">{appState.t.primaryActionAiDesc}</p>
 							</div>
 							<div class="sub-nav-pills">
 								<button
@@ -2359,7 +2367,7 @@
 									class:active={aiSubTab === 'remove-bg'}
 									onclick={() => (aiSubTab = 'remove-bg')}
 								>
-									🪄 Remover Fundo (PNG Alpha=0)
+									🪄 {appState.t.removeBgLocal}
 								</button>
 								<button
 									type="button"
@@ -2367,7 +2375,7 @@
 									class:active={aiSubTab === 'contextual'}
 									onclick={() => (aiSubTab = 'contextual')}
 								>
-									🎨 Criar Cenário com IA
+									🎨 {appState.L('Criar Cenário com IA', 'Create AI Scene', 'Crear Escenario con IA')}
 								</button>
 							</div>
 						</div>
@@ -2375,8 +2383,8 @@
 						<div class="field">
 							<ImageDropzone
 								bind:file={aiFile}
-								label="Arraste a foto do objeto ou pessoa aqui"
-								hint="Recorte automático inteligente com fundo 100% transparente"
+								label={appState.L('Arraste a foto do objeto ou pessoa aqui', 'Drag the object or person photo here', 'Arrastra la foto del objeto o persona aquí')}
+								hint={appState.L('Recorte automático inteligente com fundo 100% transparente', 'Smart automatic cutout with 100% transparent background', 'Recorte automático inteligente con fondo 100% transparente')}
 								onOpenEditor={(f) => openGlobalEditor(f, (edited) => (aiFile = edited))}
 							/>
 						</div>
@@ -2384,7 +2392,11 @@
 						{#if aiSubTab === 'remove-bg'}
 							<div class="sub-panel">
 								<p class="muted" style="margin-bottom: 0.85rem;">
-									Remove o fundo deixando 100% transparente (canal Alpha=0) pronto para virar logo, selo ou foto de catálogo.
+									{appState.L(
+										'Remove o fundo deixando 100% transparente (canal Alpha=0) pronto para virar logo, selo ou foto de catálogo.',
+										'Removes the background leaving true 100% transparency (Alpha=0) ready for logos, badges or product catalogs.',
+										'Elimina el fondo dejando 100% de transparencia real (Alpha=0) listo para logos, sellos o fotos de catálogo.'
+									)}
 								</p>
 								<button
 									class="btn btn-primary full"
@@ -2405,28 +2417,28 @@
 									<button
 										type="button"
 										class="cat-pill"
-										onclick={() => (aiPrompt = 'Estúdio minimalista branco com iluminação suave e sombra natural')}
+										onclick={() => (aiPrompt = appState.L('Estúdio minimalista branco com iluminação suave e sombra natural', 'Minimalist white studio with soft lighting and natural shadow', 'Estudio minimalista blanco con iluminación suave y sombra natural'))}
 									>
-										🤍 Estúdio Minimalista
+										🤍 {appState.L('Estúdio Minimalista', 'Minimalist Studio', 'Estudio Minimalista')}
 									</button>
 									<button
 										type="button"
 										class="cat-pill"
-										onclick={() => (aiPrompt = 'Mesa de madeira rústica aquecida por luz natural da manhã')}
+										onclick={() => (aiPrompt = appState.L('Mesa de madeira rústica aquecida por luz natural da manhã', 'Rustic wooden table warmed by natural morning sunlight', 'Mesa de madera rústica iluminada por luz natural de la mañana'))}
 									>
-										🪵 Mesa de Madeira
+										🪵 {appState.L('Mesa de Madeira', 'Wooden Table', 'Mesa de Madera')}
 									</button>
 									<button
 										type="button"
 										class="cat-pill"
-										onclick={() => (aiPrompt = 'Bancada de mármore branco de luxo com reflexo suave dourado')}
+										onclick={() => (aiPrompt = appState.L('Bancada de mármore branco de luxo com reflexo suave dourado', 'Luxury white marble countertop with soft golden reflection', 'Encimera de mármol blanco de lujo con suave reflejo dorado'))}
 									>
-										💎 Mármore Luxo
+										💎 {appState.L('Mármore Luxo', 'Luxury Marble', 'Mármol Lujo')}
 									</button>
 									<button
 										type="button"
 										class="cat-pill"
-										onclick={() => (aiPrompt = 'Cenário futurista com luzes neon índigo e ciano desfocadas')}
+										onclick={() => (aiPrompt = appState.L('Cenário futurista com luzes neon índigo e ciano desfocadas', 'Futuristic studio backdrop with blurred indigo and cyan neon lights', 'Escenario futurista con luces neón índigo y cian desenfocadas'))}
 									>
 										⚡ Neon Studio
 									</button>
@@ -2465,9 +2477,13 @@
 					<div class="card">
 						<div class="row-between" style="margin-bottom: 1rem;">
 							<div>
-								<h2>🎬 Estúdio Central de Thumbnails & Camadas (IA)</h2>
+								<h2>🎬 {appState.L('Estúdio Central de Thumbnails & Camadas (IA)', 'Central AI Thumbnail & Layers Studio', 'Estudio Central de Miniaturas y Capas (IA)')}</h2>
 								<p class="muted">
-									Crie thumbnails com IA fatoradas em camadas editáveis (até 3 imagens com remoção de fundo + 2 textos estilo Reels) ou extraia frames de vídeo.
+									{appState.L(
+										'Crie thumbnails com IA fatoradas em camadas editáveis (até 3 imagens com remoção de fundo + 2 textos estilo Reels) ou extraia frames de vídeo.',
+										'Create AI thumbnails factored into editable layers (up to 3 images with background removal + 2 Reels-style texts) or extract video frames.',
+										'Crea miniaturas con IA separadas en capas editables (hasta 3 imágenes sin fondo + 2 textos estilo Reels) o extrae fotogramas de video.'
+									)}
 								</p>
 							</div>
 							<div class="sub-nav-pills">
@@ -2477,7 +2493,7 @@
 									class:active={thumbSubTab === 'studio'}
 									onclick={() => (thumbSubTab = 'studio')}
 								>
-									✨ Estúdio de Camadas (IA + Reels)
+									✨ {appState.L('Estúdio de Camadas (IA + Reels)', 'Layers Studio (AI + Reels)', 'Estudio de Capas (IA + Reels)')}
 								</button>
 								<button
 									type="button"
@@ -2485,7 +2501,7 @@
 									class:active={thumbSubTab === 'extract'}
 									onclick={() => (thumbSubTab = 'extract')}
 								>
-									📸 Extrair Capa de Vídeo
+									📸 {appState.t.extractVideoThumb}
 								</button>
 							</div>
 						</div>
@@ -2650,9 +2666,9 @@
 								<table>
 									<thead>
 										<tr>
-											<th>Operação</th>
-											<th>Créditos</th>
-											<th>Execução</th>
+											<th>{appState.L('Operação', 'Operation', 'Operación')}</th>
+											<th>{appState.t.credits}</th>
+											<th>{appState.L('Execução', 'Execution', 'Ejecución')}</th>
 										</tr>
 									</thead>
 									<tbody>
@@ -2686,26 +2702,28 @@
 									</div>
 								</div>
 								<div class="row-gap">
-									<button class="btn" onclick={() => appState.refreshUserSession()}>🔄 Atualizar Perfil</button>
+									<button class="btn" onclick={() => appState.refreshUserSession()}>
+										🔄 {appState.L('Atualizar Perfil', 'Refresh Profile', 'Actualizar Perfil')}
+									</button>
 								</div>
 							</div>
 
 							<div class="profile-kpi-grid">
 								<div class="profile-kpi">
-									<span class="muted">Saldo Atual</span>
+									<span class="muted">{appState.L('Saldo Atual', 'Current Balance', 'Saldo Actual')}</span>
 									<strong>🪙 {appState.user.creditBalance} cr</strong>
 								</div>
 								<div class="profile-kpi">
-									<span class="muted">Total de Créditos Gastos</span>
+									<span class="muted">{appState.L('Total de Créditos Gastos', 'Total Credits Spent', 'Total de Créditos Gastados')}</span>
 									<strong style="color: #f97316;">− {totalCreditsSpent} cr</strong>
 								</div>
 								<div class="profile-kpi">
-									<span class="muted">Total Recebido</span>
+									<span class="muted">{appState.L('Total Recebido', 'Total Received', 'Total Recibido')}</span>
 									<strong style="color: #10b981;">+ {totalCreditsReceived} cr</strong>
 								</div>
 								<div class="profile-kpi">
-									<span class="muted">Filtros Ativos</span>
-									<strong style="font-size: 0.9rem;">8x Local (1 cr) · 4x IA (2 cr)</strong>
+									<span class="muted">{appState.L('Filtros Ativos', 'Active Try Filters', 'Filtros Activos')}</span>
+									<strong style="font-size: 0.9rem;">{appState.L('8x Local (1 cr) · 4x IA (2 cr)', '8x Standard (1 cr) · 4x AI (2 cr)', '8x Estándar (1 cr) · 4x IA (2 cr)')}</strong>
 								</div>
 							</div>
 						</section>
@@ -2714,13 +2732,17 @@
 						<div class="grid-2">
 							<!-- ALTERAR OU GERAR NOVA SENHA -->
 							<section class="card">
-								<h3>🔐 Senha de Acesso</h3>
+								<h3>🔐 {appState.L('Senha de Acesso', 'Account Password', 'Contraseña de Acceso')}</h3>
 								<p class="muted" style="font-size: 0.82rem; margin-bottom: 0.85rem;">
-									Altere sua senha ou gere uma senha aleatória forte de 32 caracteres para entrar com usuário/e-mail.
+									{appState.L(
+										'Altere sua senha ou gere uma senha aleatória forte de 32 caracteres para entrar com usuário/e-mail.',
+										'Update your password or generate a strong 32-character random password to sign in with username/email.',
+										'Cambia tu contraseña o genera una contraseña aleatoria segura de 32 caracteres para entrar con usuario/correo.'
+									)}
 								</p>
 								<form onsubmit={handleSaveProfilePassword}>
 									<div class="field">
-										<label for="prof-curr-pass">Senha atual (opcional se entrou via Google/Facebook)</label>
+										<label for="prof-curr-pass">{appState.L('Senha atual (opcional se entrou via Google/Facebook)', 'Current password (optional if signed in via Google/Facebook)', 'Contraseña actual (opcional si entraste con Google/Facebook)')}</label>
 										<input
 											id="prof-curr-pass"
 											type="password"
@@ -2729,7 +2751,7 @@
 										/>
 									</div>
 									<div class="field">
-										<label for="prof-new-pass">Nova senha (mín. 8 caracteres)</label>
+										<label for="prof-new-pass">{appState.L('Nova senha (mín. 8 caracteres)', 'New password (min. 8 characters)', 'Nueva contraseña (mín. 8 caracteres)')}</label>
 										<div class="row-gap">
 											<input
 												id="prof-new-pass"
@@ -2743,7 +2765,7 @@
 												type="button"
 												class="btn"
 												onclick={() => (profileShowPassword = !profileShowPassword)}
-												title="Mostrar/ocultar senha"
+												title={appState.L('Mostrar/ocultar senha', 'Show/hide password', 'Mostrar/ocultar contraseña')}
 											>
 												{profileShowPassword ? '🙈' : '👁️'}
 											</button>
@@ -2751,10 +2773,10 @@
 									</div>
 									<div class="row-gap" style="flex-wrap: wrap;">
 										<button type="button" class="btn btn-accent" onclick={generateStrongPassword32}>
-											🎲 Gerar Senha Forte (32 chars)
+											🎲 {appState.L('Gerar Senha Forte (32 chars)', 'Generate Strong Password (32 chars)', 'Generar Contraseña Fuerte (32 chars)')}
 										</button>
 										<button type="submit" class="btn btn-primary" disabled={busy || !profileNewPassword}>
-											{busy ? appState.t.processing : '💾 Salvar Nova Senha'}
+											{busy ? appState.t.processing : '💾 ' + appState.L('Salvar Nova Senha', 'Save New Password', 'Guardar Nueva Contraseña')}
 										</button>
 									</div>
 								</form>
@@ -2762,9 +2784,13 @@
 
 							<!-- CONECTAR GOOGLE E FACEBOOK AO MESMO USUÁRIO -->
 							<section class="card">
-								<h3>🔗 Contas Conectadas (Google + Facebook)</h3>
+								<h3>🔗 {appState.L('Contas Conectadas (Google + Facebook)', 'Connected Accounts (Google + Facebook)', 'Cuentas Conectadas (Google + Facebook)')}</h3>
 								<p class="muted" style="font-size: 0.82rem; margin-bottom: 0.85rem;">
-									Conecte tanto sua conta do Google quanto do Facebook ao mesmo usuário para entrar por qualquer uma delas.
+									{appState.L(
+										'Conecte tanto sua conta do Google quanto do Facebook ao mesmo usuário para entrar por qualquer uma delas.',
+										'Connect both your Google and Facebook accounts to the same user so you can sign in with either.',
+										'Conecta tu cuenta de Google y de Facebook al mismo usuario para iniciar sesión con cualquiera de ellas.'
+									)}
 								</p>
 
 								<div class="social-link-list">
@@ -2773,18 +2799,18 @@
 											<strong>🔵 Google</strong>
 											<div class="muted" style="font-size: 0.78rem;">
 												{appState.user.googleConnected
-													? `✅ Conectado: ${appState.user.googleEmail}`
-													: '⚪ Não conectado'}
+													? `✅ ${appState.L('Conectado', 'Connected', 'Conectado')}: ${appState.user.googleEmail}`
+													: `⚪ ${appState.L('Não conectado', 'Not connected', 'No conectado')}`}
 											</div>
 										</div>
 										<div class="row-gap">
 											{#if appState.user.googleConnected}
 												<button type="button" class="btn" onclick={() => handleUnlinkSocial('google')}>
-													Desconectar
+													{appState.L('Desconectar', 'Disconnect', 'Desconectar')}
 												</button>
 											{:else}
 												<button type="button" class="btn btn-primary" onclick={() => handleStartSocialLink('google')}>
-													Conectar Google
+													{appState.L('Conectar Google', 'Connect Google', 'Conectar Google')}
 												</button>
 											{/if}
 										</div>
@@ -2795,18 +2821,18 @@
 											<strong>📘 Facebook</strong>
 											<div class="muted" style="font-size: 0.78rem;">
 												{appState.user.facebookConnected
-													? `✅ Conectado: ${appState.user.facebookEmail}`
-													: '⚪ Não conectado'}
+													? `✅ ${appState.L('Conectado', 'Connected', 'Conectado')}: ${appState.user.facebookEmail}`
+													: `⚪ ${appState.L('Não conectado', 'Not connected', 'No conectado')}`}
 											</div>
 										</div>
 										<div class="row-gap">
 											{#if appState.user.facebookConnected}
 												<button type="button" class="btn" onclick={() => handleUnlinkSocial('facebook')}>
-													Desconectar
+													{appState.L('Desconectar', 'Disconnect', 'Desconectar')}
 												</button>
 											{:else}
 												<button type="button" class="btn btn-primary" onclick={() => handleStartSocialLink('facebook')}>
-													Conectar Facebook
+													{appState.L('Conectar Facebook', 'Connect Facebook', 'Conectar Facebook')}
 												</button>
 											{/if}
 										</div>
@@ -2816,10 +2842,10 @@
 								{#if profileDevLinkProvider}
 									<form onsubmit={confirmProfileDevLink} style="margin-top: 0.85rem;">
 										<div class="field">
-											<label for="dev-link-email">E-mail para vincular ({profileDevLinkProvider})</label>
+											<label for="dev-link-email">{appState.L('E-mail para vincular', 'Email to link', 'Correo para vincular')} ({profileDevLinkProvider})</label>
 											<div class="row-gap">
 												<input id="dev-link-email" type="email" required bind:value={profileDevLinkEmail} />
-												<button type="submit" class="btn btn-primary">Vincular</button>
+												<button type="submit" class="btn btn-primary">{appState.L('Vincular', 'Link', 'Vincular')}</button>
 												<button type="button" class="btn" onclick={() => (profileDevLinkProvider = null)}>✕</button>
 											</div>
 										</div>
@@ -2832,9 +2858,13 @@
 						<section class="card">
 							<div class="row-between" style="margin-bottom: 0.75rem;">
 								<div>
-									<h3>🧾 {appState.t.creditLedgerTitle} (Histórico de Gastos e Transações)</h3>
+									<h3>🧾 {appState.t.creditLedgerTitle}</h3>
 									<p class="muted" style="font-size: 0.82rem;">
-										Veja todas as movimentações com o portal, quantos créditos gastou e exatamente em qual serviço.
+										{appState.L(
+											'Veja todas as movimentações com o portal, quantos créditos gastou e exatamente em qual serviço.',
+											'View all portal transactions, how many credits you spent, and the exact service used.',
+											'Consulta todos tus movimientos en el portal, cuántos créditos gastaste y exactamente en qué servicio.'
+										)}
 									</p>
 								</div>
 							</div>
@@ -2844,11 +2874,11 @@
 									<table>
 										<thead>
 											<tr>
-												<th>Data / Hora</th>
-												<th>Tipo</th>
-												<th>Créditos</th>
-												<th>Saldo Após</th>
-												<th>Em que gastou / Descrição</th>
+												<th>{appState.L('Data / Hora', 'Date / Time', 'Fecha / Hora')}</th>
+												<th>{appState.L('Tipo', 'Type', 'Tipo')}</th>
+												<th>{appState.t.credits}</th>
+												<th>{appState.L('Saldo Após', 'Balance After', 'Saldo Después')}</th>
+												<th>{appState.L('Em que gastou / Descrição', 'Service / Description', 'En qué gastó / Descripción')}</th>
 											</tr>
 										</thead>
 										<tbody>
@@ -2871,7 +2901,7 @@
 									</table>
 								</div>
 							{:else}
-								<p class="muted">Nenhuma transação registrada ainda.</p>
+								<p class="muted">{appState.L('Nenhuma transação registrada ainda.', 'No transactions recorded yet.', 'Aún no hay transacciones registradas.')}</p>
 							{/if}
 						</section>
 					</div>

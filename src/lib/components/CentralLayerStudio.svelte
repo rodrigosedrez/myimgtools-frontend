@@ -844,9 +844,13 @@
 	<section class="ai-prompt-bar card">
 		<div class="row-between" style="margin-bottom: 0.6rem;">
 			<div>
-				<h3>✨ Criar Thumbnail em Camadas com IA</h3>
+				<h3>✨ {appState.L('Criar Thumbnail em Camadas com IA', 'Create AI Layered Thumbnail', 'Crear Miniatura en Capas con IA')}</h3>
 				<p class="muted" style="font-size: 0.82rem;">
-					Peça o cenário, personagens e texto — a IA fatora tudo em <strong>camadas independentes</strong> para você editar livremente.
+					{appState.L(
+						'Peça o cenário, personagens e texto — a IA fatora tudo em camadas independentes para você editar livremente.',
+						'Describe the scene, characters and text — AI separates everything into independent layers you can edit freely.',
+						'Describe el escenario, personajes y texto — la IA separa todo en capas independientes para editar libremente.'
+					)}
 				</p>
 			</div>
 			<div class="ratio-group">
@@ -895,11 +899,15 @@
 			</select>
 			<AutoGrowPromptBox
 				bind:value={aiPrompt}
-				placeholder="Descreva a thumbnail desejada com detalhes (cenário, personagens, expressão, cores e texto)..."
+				placeholder={appState.L(
+					'Descreva a thumbnail desejada com detalhes (cenário, personagens, expressão, cores e texto)...',
+					'Describe your thumbnail in detail (scene, characters, expression, colors and text)...',
+					'Describe la miniatura deseada con detalle (escenario, personajes, expresión, colores y texto)...'
+				)}
 				disabled={planningAi}
 				loading={planningAi}
-				submitLabel="✨ Gerar Camadas com IA"
-				loadingLabel="Fatorando camadas..."
+				submitLabel={appState.L('✨ Gerar Camadas com IA', '✨ Generate AI Layers', '✨ Generar Capas con IA')}
+				loadingLabel={appState.L('Fatorando camadas...', 'Separating layers...', 'Separando capas...')}
 				onSubmit={handleGenerateAiLayers}
 			/>
 		</div>
@@ -919,7 +927,7 @@
 			<!-- Botões rápidos de criação (até 3 imagens + até 2 textos) -->
 			<div class="quick-add-row">
 				<label class="btn btn-accent add-btn" class:disabled={imageCount >= 3}>
-					🖼️ + Imagem ({imageCount}/3)
+					🖼️ + {appState.L('Imagem', 'Image', 'Imagen')} ({imageCount}/3)
 					<input
 						type="file"
 						accept={UNIVERSAL_IMAGE_ACCEPT}
@@ -933,13 +941,13 @@
 					/>
 				</label>
 				<button type="button" class="btn btn-accent add-btn" disabled={textCount >= 2} onclick={addTextLayer}>
-					🔤 + Texto ({textCount}/2)
+					🔤 + {appState.L('Texto', 'Text', 'Texto')} ({textCount}/2)
 				</button>
 			</div>
 
 			<!-- LISTA DE CAMADAS COM ORDENAÇÃO Z (↑ / ↓) -->
 			<div class="sidebar-block">
-				<div class="block-title">📚 Camadas (Frente → Fundo)</div>
+				<div class="block-title">📚 {appState.L('Camadas (Frente → Fundo)', 'Layers (Front → Back)', 'Capas (Frente → Fondo)')}</div>
 				<div class="layers-list">
 					{#each [...layers].reverse() as layer, revIdx}
 						{@const realIdx = layers.length - 1 - revIdx}
@@ -951,7 +959,7 @@
 							<div class="layer-mini-actions">
 								<button
 									type="button"
-									title="Mover para frente"
+									title={appState.L('Mover para frente', 'Bring forward', 'Traer al frente')}
 									disabled={realIdx === layers.length - 1}
 									onclick={() => moveLayerOrder(layer.id, 1)}
 								>
@@ -959,16 +967,16 @@
 								</button>
 								<button
 									type="button"
-									title="Mover para trás"
+									title={appState.L('Mover para trás', 'Send backward', 'Enviar atrás')}
 									disabled={realIdx === 0}
 									onclick={() => moveLayerOrder(layer.id, -1)}
 								>
 									↓
 								</button>
-								<button type="button" title="Visibilidade" onclick={() => (layer.visible = !layer.visible)}>
+								<button type="button" title={appState.L('Visibilidade', 'Visibility', 'Visibilidad')} onclick={() => (layer.visible = !layer.visible)}>
 									{layer.visible ? '👁️' : '🚫'}
 								</button>
-								<button type="button" title="Remover camada" onclick={() => deleteLayer(layer.id)}>✕</button>
+								<button type="button" title={appState.t.layerDeleteTooltip} onclick={() => deleteLayer(layer.id)}>✕</button>
 							</div>
 						</div>
 					{/each}
@@ -977,7 +985,7 @@
 					<div class="layer-row" class:selected={selectedId === 'background'}>
 						<button type="button" class="layer-select-btn" onclick={() => (selectedId = 'background')}>
 							<span class="layer-ico">🌄</span>
-							<span class="layer-name">Fundo (Base)</span>
+							<span class="layer-name">{appState.L('Fundo (Base)', 'Background (Base)', 'Fondo (Base)')}</span>
 						</button>
 					</div>
 				</div>
@@ -986,16 +994,16 @@
 			<!-- INSPETOR CONTEXTUAL DA CAMADA CLICADA -->
 			<div class="sidebar-block inspector">
 				{#if selectedLayer?.kind === 'image'}
-					<div class="block-title">🖼️ Editar Imagem — {selectedLayer.name}</div>
+					<div class="block-title">🖼️ {appState.L('Editar Imagem', 'Edit Image', 'Editar Imagen')} — {selectedLayer.name}</div>
 
 					<!-- Pesquisa / Geração direta com IA para esta camada de imagem -->
 					<div class="ai-layer-box">
 						<div class="field" style="margin-bottom: 0.4rem;">
-							<label>🔍 Pesquisar / Gerar Imagem com IA</label>
+							<label>🔍 {appState.L('Pesquisar / Gerar Imagem com IA', 'Search / Generate Image with AI', 'Buscar / Generar Imagen con IA')}</label>
 							<AutoGrowPromptBox
 								compact
 								minRows={2}
-								placeholder="Descreva o personagem ou objeto com detalhes..."
+								placeholder={appState.L('Descreva o personagem ou objeto com detalhes...', 'Describe the character or object in detail...', 'Describe el personaje u objeto con detalle...')}
 								bind:value={
 									() => selectedLayer.promptHint ?? selectedLayer.name,
 									(v) => (selectedLayer.promptHint = v)
@@ -1012,7 +1020,9 @@
 							disabled={generatingLayerId === selectedLayer.id}
 							onclick={() => generateSubjectLayerWithAi(selectedLayer)}
 						>
-							{generatingLayerId === selectedLayer.id ? 'Gerando imagem IA...' : '✨ Gerar / Pesquisar com IA'}
+							{generatingLayerId === selectedLayer.id
+								? appState.L('Gerando imagem IA...', 'Generating AI image...', 'Generando imagen IA...')
+								: appState.L('✨ Gerar / Pesquisar com IA', '✨ Generate / Search with AI', '✨ Generar / Buscar con IA')}
 						</button>
 					</div>
 
@@ -1047,11 +1057,11 @@
 							onclick={() => toggleRemoveLayerBackground(selectedLayer)}
 						>
 							{#if selectedLayer.removingBg}
-								Removendo fundo...
+								{appState.L('Removendo fundo...', 'Removing background...', 'Quitando fondo...')}
 							{:else if selectedLayer.bgRemoved}
-								↩️ Restaurar Fundo Original
+								↩️ {appState.L('Restaurar Fundo Original', 'Restore Original Background', 'Restaurar Fondo Original')}
 							{:else}
-								🪄 Remover Fundo com IA
+								🪄 {appState.L('Remover Fundo com IA', 'Remove Background with AI', 'Quitar Fondo con IA')}
 							{/if}
 						</button>
 
@@ -1065,30 +1075,30 @@
 										selectedLayer.imgUrl = URL.createObjectURL(edited);
 									})}
 							>
-								✂️ Recortar no Editor
+								✂️ {appState.L('Recortar no Editor', 'Crop in Editor', 'Recortar en el Editor')}
 							</button>
 						{/if}
 					</div>
 
 					<div class="align-row">
-						<button type="button" class="mini-pill" onclick={() => (selectedLayer.x = 24)}>⬅️ Esq</button>
-						<button type="button" class="mini-pill" onclick={() => (selectedLayer.x = 50)}>↔️ Centro</button>
-						<button type="button" class="mini-pill" onclick={() => (selectedLayer.x = 76)}>➡️ Dir</button>
+						<button type="button" class="mini-pill" onclick={() => (selectedLayer.x = 24)}>⬅️ {appState.L('Esq', 'Left', 'Izq')}</button>
+						<button type="button" class="mini-pill" onclick={() => (selectedLayer.x = 50)}>↔️ {appState.L('Centro', 'Center', 'Centro')}</button>
+						<button type="button" class="mini-pill" onclick={() => (selectedLayer.x = 76)}>➡️ {appState.L('Dir', 'Right', 'Der')}</button>
 						<button type="button" class="mini-pill" onclick={() => (selectedLayer.flipX = !selectedLayer.flipX)}>
-							⇄ Espelhar
+							⇄ {appState.L('Espelhar', 'Flip', 'Voltear')}
 						</button>
 					</div>
 
 					<div class="slider-field">
-						<label>Tamanho: <strong>{selectedLayer.scale}%</strong></label>
+						<label>{appState.L('Tamanho', 'Size', 'Tamaño')}: <strong>{selectedLayer.scale}%</strong></label>
 						<input type="range" min="20" max="200" bind:value={selectedLayer.scale} />
 					</div>
 					<div class="slider-field">
-						<label>Rotação: <strong>{selectedLayer.rotation}°</strong></label>
+						<label>{appState.L('Rotação', 'Rotation', 'Rotación')}: <strong>{selectedLayer.rotation}°</strong></label>
 						<input type="range" min="-45" max="45" bind:value={selectedLayer.rotation} />
 					</div>
 					<div class="slider-field">
-						<label>Opacidade: <strong>{selectedLayer.opacity}%</strong></label>
+						<label>{appState.L('Opacidade', 'Opacity', 'Opacidad')}: <strong>{selectedLayer.opacity}%</strong></label>
 						<input type="range" min="15" max="100" bind:value={selectedLayer.opacity} />
 					</div>
 
@@ -1101,21 +1111,21 @@
 						/>
 					</div>
 				{:else if selectedLayer?.kind === 'text'}
-					<div class="block-title">🔤 Texto Estilo Instagram Reels</div>
+					<div class="block-title">🔤 {appState.L('Texto Estilo Reels', 'Reels-Style Text', 'Texto Estilo Reels')}</div>
 
 					<div class="field">
-						<label>Conteúdo do Texto</label>
+						<label>{appState.L('Conteúdo do Texto', 'Text Content', 'Contenido del Texto')}</label>
 						<input type="text" bind:value={selectedLayer.text} />
 					</div>
 
 					<!-- Presets estilo Instagram Reels -->
 					<div class="reels-presets">
 						{#each [
-							{ id: 'impact', label: 'Impacto' },
-							{ id: 'pill', label: 'Tarja' },
-							{ id: 'translucent', label: 'Translúcido' },
+							{ id: 'impact', label: appState.L('Impacto', 'Impact', 'Impacto') },
+							{ id: 'pill', label: appState.L('Tarja', 'Pill', 'Etiqueta') },
+							{ id: 'translucent', label: appState.L('Translúcido', 'Translucent', 'Translúcido') },
 							{ id: 'neon', label: 'Neon' },
-							{ id: 'classic', label: 'Clássico' }
+							{ id: 'classic', label: appState.L('Clássico', 'Classic', 'Clásico') }
 						] as p}
 							<button
 								type="button"
@@ -1129,28 +1139,28 @@
 					</div>
 
 					<div class="field" style="margin-top: 0.5rem;">
-						<label>Fonte</label>
+						<label>{appState.L('Fonte', 'Font', 'Fuente')}</label>
 						<select bind:value={selectedLayer.fontFamily}>
-							<option value="Plus Jakarta Sans">Plus Jakarta Sans (Moderno)</option>
+							<option value="Plus Jakarta Sans">Plus Jakarta Sans ({appState.L('Moderno', 'Modern', 'Moderno')})</option>
 							<option value="Impact">Impact (YouTube / Reels)</option>
-							<option value="Inter">Inter (Limpo)</option>
+							<option value="Inter">Inter ({appState.L('Limpo', 'Clean', 'Limpio')})</option>
 							<option value="Georgia">Georgia (Editorial)</option>
 							<option value="JetBrains Mono">JetBrains Mono (Tech)</option>
 						</select>
 					</div>
 
 					<div class="slider-field">
-						<label>Tamanho: <strong>{selectedLayer.fontSize}px</strong></label>
+						<label>{appState.L('Tamanho', 'Size', 'Tamaño')}: <strong>{selectedLayer.fontSize}px</strong></label>
 						<input type="range" min="24" max="130" bind:value={selectedLayer.fontSize} />
 					</div>
 
 					<div class="slider-field">
-						<label>Inclinação: <strong>{selectedLayer.rotation}°</strong></label>
+						<label>{appState.L('Inclinação', 'Tilt', 'Inclinación')}: <strong>{selectedLayer.rotation}°</strong></label>
 						<input type="range" min="-25" max="25" bind:value={selectedLayer.rotation} />
 					</div>
 
 					<div class="color-swatches">
-						<span class="muted" style="font-size: 0.74rem;">Cor do texto:</span>
+						<span class="muted" style="font-size: 0.74rem;">{appState.L('Cor do texto:', 'Text color:', 'Color del texto:')}</span>
 						<div class="swatch-row">
 							{#each REELS_COLORS as c}
 								<button
@@ -1165,7 +1175,7 @@
 					</div>
 
 					<div class="color-swatches" style="margin-top: 0.45rem;">
-						<span class="muted" style="font-size: 0.74rem;">Cor da tarja / brilho:</span>
+						<span class="muted" style="font-size: 0.74rem;">{appState.L('Cor da tarja / brilho:', 'Highlight / glow color:', 'Color de etiqueta / brillo:')}</span>
 						<div class="swatch-row">
 							{#each REELS_COLORS as c}
 								<button
@@ -1181,19 +1191,19 @@
 
 					<label class="check-row" style="margin-top: 0.55rem;">
 						<input type="checkbox" bind:checked={selectedLayer.uppercase} style="width:auto;" />
-						<span>MAIÚSCULAS</span>
+						<span>{appState.L('MAIÚSCULAS', 'UPPERCASE', 'MAYÚSCULAS')}</span>
 					</label>
 				{:else}
-					<div class="block-title">🌄 Camada de Fundo (Cena IA)</div>
+					<div class="block-title">🌄 {appState.L('Camada de Fundo (Cena IA)', 'Background Layer (AI Scene)', 'Capa de Fondo (Escena IA)')}</div>
 
 					<!-- Pesquisa / Geração direta de cena realista com IA -->
 					<div class="ai-layer-box">
 						<div class="field" style="margin-bottom: 0.45rem;">
-							<label>🔍 Pesquisar / Gerar Cena com IA</label>
+							<label>🔍 {appState.L('Pesquisar / Gerar Cena com IA', 'Search / Generate AI Scene', 'Buscar / Generar Escena con IA')}</label>
 							<AutoGrowPromptBox
 								compact
 								minRows={2}
-								placeholder="Descreva o cenário de fundo desejado com detalhes..."
+								placeholder={appState.L('Descreva o cenário de fundo desejado com detalhes...', 'Describe the desired background scene in detail...', 'Describe el escenario de fondo deseado con detalle...')}
 								bind:value={bgSearchPrompt}
 							/>
 						</div>
@@ -1203,15 +1213,17 @@
 							disabled={generatingBg}
 							onclick={() => generateBackgroundWithAi()}
 						>
-							{generatingBg ? 'Gerando cena IA...' : '✨ Gerar Cena de Fundo com IA'}
+							{generatingBg
+								? appState.L('Gerando cena IA...', 'Generating AI scene...', 'Generando escena IA...')
+								: appState.L('✨ Gerar Cena de Fundo com IA', '✨ Generate AI Background Scene', '✨ Generar Escena de Fondo con IA')}
 						</button>
 
 						<div class="reels-presets" style="margin-top: 0.5rem; margin-bottom: 0;">
 							{#each [
-								{ l: '💥 Explosão', p: 'Explosão cinematográfica ardente com faíscas e fumaça dramática' },
-								{ l: '🏟️ Estádio', p: 'Estádio de futebol lotado à noite com refletores brilhantes' },
-								{ l: '🌃 Cyberpunk', p: 'Cidade cyberpunk futurista à noite com luzes neon índigo e ciano' },
-								{ l: '🍕 Pizzaria', p: 'Cozinha de pizzaria artesanal italiana com forno a lenha aceso' }
+								{ l: appState.L('💥 Explosão', '💥 Explosion', '💥 Explosión'), p: 'Cinematic fiery explosion with dramatic sparks and smoke' },
+								{ l: appState.L('🏟️ Estádio', '🏟️ Stadium', '🏟️ Estadio'), p: 'Packed football stadium at night with bright floodlights' },
+								{ l: '🌃 Cyberpunk', p: 'Futuristic cyberpunk city at night with indigo and cyan neon lights' },
+								{ l: appState.L('🍕 Pizzaria', '🍕 Pizzeria', '🍕 Pizzería'), p: 'Artisanal Italian pizzeria kitchen with glowing wood-fired oven' }
 							] as scene}
 								<button
 									type="button"
@@ -1226,7 +1238,7 @@
 					</div>
 
 					<label class="btn full" style="margin-bottom: 0.65rem;">
-						📤 Enviar Foto de Fundo do Computador
+						📤 {appState.L('Enviar Foto de Fundo do Computador', 'Upload Background Photo from Device', 'Subir Foto de Fondo desde tu Equipo')}
 						<input
 							type="file"
 							accept={UNIVERSAL_IMAGE_ACCEPT}
@@ -1252,14 +1264,14 @@
 								bind:brightness={bgBrightness}
 								bind:contrast={bgContrast}
 								bind:gamma={bgGamma}
-								title="Luz & Cor do Fundo"
+								title={appState.L('Luz & Cor do Fundo', 'Background Light & Color', 'Luz y Color del Fondo')}
 								compact
 							/>
 						</div>
 					{/if}
 
 					<details class="muted" style="font-size: 0.78rem;">
-						<summary style="cursor: pointer; margin-bottom: 0.45rem;">Gradientes rápidos (opcional)</summary>
+						<summary style="cursor: pointer; margin-bottom: 0.45rem;">{appState.L('Gradientes rápidos (opcional)', 'Quick gradients (optional)', 'Degradados rápidos (opcional)')}</summary>
 						<div class="grad-grid">
 							{#each BG_GRADIENTS as g}
 								<button
@@ -1284,9 +1296,9 @@
 		<!-- PALCO INTERATIVO (CANVAS WYSIWYG ARRASTÁVEL) -->
 		<section class="studio-stage-wrap card">
 			<div class="row-between" style="margin-bottom: 0.75rem;">
-				<span class="badge mono">{canvasW} × {canvasH} px · Clique e arraste qualquer camada</span>
+				<span class="badge mono">{canvasW} × {canvasH} px · {appState.L('Clique e arraste qualquer camada', 'Click and drag any layer', 'Haz clic y arrastra cualquier capa')}</span>
 				<button type="button" class="btn btn-primary" onclick={renderFinalComposition}>
-					🖼️ Gerar Pré-visualização Final
+					🖼️ {appState.L('Gerar Pré-visualização Final', 'Generate Final Preview', 'Generar Vista Previa Final')}
 				</button>
 			</div>
 

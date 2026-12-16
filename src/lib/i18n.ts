@@ -122,6 +122,12 @@ export function urlSlugToLocale(slug?: string | null): SupportedLocale | null {
 	}
 }
 
+export function pickLocale(locale: SupportedLocale, pt: string, en: string, es: string): string {
+	if (locale === 'en-US') return en;
+	if (locale === 'es-419') return es;
+	return pt;
+}
+
 export function localeToRegion(locale: SupportedLocale): BillingRegion {
 	switch (locale) {
 		case 'pt-BR':

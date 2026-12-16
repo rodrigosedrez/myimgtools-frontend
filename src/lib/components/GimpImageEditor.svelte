@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolveBrowserSafePreview } from '$lib/localThumbnailCache';
+	import { appState } from '$lib/stores.svelte';
 	import ToneAdjustmentsPanel from '$lib/components/ToneAdjustmentsPanel.svelte';
 	import {
 		applyToneAdjustmentsToCanvas,
@@ -430,37 +431,37 @@
 
 		<!-- PAINEL LATERAL DE MARCAÇÕES MANUAIS -->
 		<div class="gimp-controls">
-			<h4>📐 Marcações Manuais (px)</h4>
+			<h4>📐 {appState.L('Marcações Manuais (px)', 'Manual Trim Values (px)', 'Recorte Manual (px)')}</h4>
 			<p class="muted" style="font-size: 0.78rem; margin-bottom: 0.75rem;">
-				Arraste as bordas na imagem ou digite os valores exatos de corte.
+				{appState.L('Arraste as bordas na imagem ou digite os valores exatos de corte.', 'Drag the handles on the image or type exact crop values.', 'Arrastra los bordes en la imagen o ingresa los valores exactos de recorte.')}
 			</p>
 
 			<div class="manual-grid">
 				<div class="field">
-					<label for="g-tl">⬅️ Esquerda (px)</label>
+					<label for="g-tl">⬅️ {appState.L('Esquerda (px)', 'Left (px)', 'Izquierda (px)')}</label>
 					<input id="g-tl" type="number" min="0" bind:value={trimLeft} oninput={clampTrims} />
 				</div>
 				<div class="field">
-					<label for="g-tr">➡️ Direita (px)</label>
+					<label for="g-tr">➡️ {appState.L('Direita (px)', 'Right (px)', 'Derecha (px)')}</label>
 					<input id="g-tr" type="number" min="0" bind:value={trimRight} oninput={clampTrims} />
 				</div>
 				<div class="field">
-					<label for="g-tt">⬆️ Topo (px)</label>
+					<label for="g-tt">⬆️ {appState.L('Topo (px)', 'Top (px)', 'Arriba (px)')}</label>
 					<input id="g-tt" type="number" min="0" bind:value={trimTop} oninput={clampTrims} />
 				</div>
 				<div class="field">
-					<label for="g-tb">⬇️ Base (px)</label>
+					<label for="g-tb">⬇️ {appState.L('Base (px)', 'Bottom (px)', 'Abajo (px)')}</label>
 					<input id="g-tb" type="number" min="0" bind:value={trimBottom} oninput={clampTrims} />
 				</div>
 			</div>
 
 			<div class="manual-grid" style="margin-top: 0.25rem;">
 				<div class="field">
-					<label for="g-rw">Largura final (opc.)</label>
+					<label for="g-rw">{appState.L('Largura final (opc.)', 'Output width (opt.)', 'Ancho final (opc.)')}</label>
 					<input id="g-rw" type="number" min="0" placeholder="{cropW}" bind:value={resizeWidth} />
 				</div>
 				<div class="field">
-					<label for="g-rh">Altura final (opc.)</label>
+					<label for="g-rh">{appState.L('Altura final (opc.)', 'Output height (opt.)', 'Alto final (opc.)')}</label>
 					<input id="g-rh" type="number" min="0" placeholder="{cropH}" bind:value={resizeHeight} />
 				</div>
 			</div>
@@ -471,10 +472,10 @@
 
 			{#if onApplyServerCrop}
 				<div class="field">
-					<label for="g-fmt">Formato de saída</label>
+					<label for="g-fmt">{appState.L('Formato de saída', 'Output format', 'Formato de salida')}</label>
 					<select id="g-fmt" bind:value={outputFormat}>
-						<option value="webp">WebP (Recomendado)</option>
-						<option value="png">PNG (Sem perda)</option>
+						<option value="webp">WebP ({appState.L('Recomendado', 'Recommended', 'Recomendado')})</option>
+						<option value="png">PNG ({appState.L('Sem perda', 'Lossless', 'Sin pérdida')})</option>
 						<option value="jpg">JPG</option>
 						<option value="avif">AVIF</option>
 					</select>
@@ -484,7 +485,7 @@
 			<div class="ctrl-actions">
 				{#if onApplyLocalFile}
 					<button type="button" class="btn btn-primary full" onclick={exportLocalCroppedFile}>
-						✓ Usar Imagem Editada no Campo
+						✓ {appState.L('Usar Imagem Editada no Campo', 'Use Edited Image in Field', 'Usar Imagen Editada en el Campo')}
 					</button>
 				{/if}
 
@@ -495,7 +496,7 @@
 						disabled={busy}
 						onclick={handleServerCropClick}
 					>
-						{busy ? 'Processando...' : '✂️ Aplicar Recorte & Ajustes'}
+						{busy ? appState.t.processing : '✂️ ' + appState.L('Aplicar Recorte & Ajustes', 'Apply Crop & Adjustments', 'Aplicar Recorte y Ajustes')}
 					</button>
 				{/if}
 			</div>

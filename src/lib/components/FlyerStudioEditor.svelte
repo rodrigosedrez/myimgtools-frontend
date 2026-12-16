@@ -931,9 +931,13 @@
 	<section class="card flyer-prompt-card">
 		<div class="row-between" style="flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.7rem;">
 			<div>
-				<h2>📰 Estúdio de Flyers em Camadas</h2>
+				<h2>📰 {appState.L('Estúdio de Flyers em Camadas', 'Layered Flyers Studio', 'Estudio de Flyers en Capas')}</h2>
 				<p class="muted" style="font-size: 0.84rem;">
-					Descreva seu flyer e a IA separa automaticamente fundo, formas, imagens e textos em camadas independentes.
+					{appState.L(
+						'Descreva seu flyer e a IA separa automaticamente fundo, formas, imagens e textos em camadas independentes.',
+						'Describe your flyer and AI automatically separates background, shapes, images and text into independent layers.',
+						'Describe tu flyer y la IA separa automáticamente fondo, formas, imágenes y textos en capas independientes.'
+					)}
 				</p>
 			</div>
 
@@ -998,11 +1002,15 @@
 		<div class="flyer-prompt-row">
 			<AutoGrowPromptBox
 				bind:value={flyerPrompt}
-				placeholder="Descreva o flyer com detalhes (produto/evento, oferta, estilo visual, cores, data, contato)..."
+				placeholder={appState.L(
+					'Descreva o flyer com detalhes (produto/evento, oferta, estilo visual, cores, data, contato)...',
+					'Describe your flyer in detail (product/event, offer, visual style, colors, date, contact)...',
+					'Describe tu flyer con detalle (producto/evento, oferta, estilo visual, colores, fecha, contacto)...'
+				)}
 				disabled={planningFlyer}
 				loading={planningFlyer}
-				submitLabel="✨ Criar Flyer em Camadas"
-				loadingLabel="Separando camadas..."
+				submitLabel={appState.L('✨ Criar Flyer em Camadas', '✨ Create Layered Flyer', '✨ Crear Flyer en Capas')}
+				loadingLabel={appState.L('Separando camadas...', 'Separating layers...', 'Separando capas...')}
 				onSubmit={handlePlanFlyerWithAi}
 			/>
 		</div>
@@ -1024,16 +1032,16 @@
 					🖼️ + Img ({imageCount}/6)
 				</button>
 				<button type="button" class="btn btn-accent" disabled={textCount >= 6} onclick={addTextLayer}>
-					🔤 + Texto ({textCount}/6)
+					🔤 + {appState.L('Texto', 'Text', 'Texto')} ({textCount}/6)
 				</button>
 				<button type="button" class="btn" disabled={shapeCount >= 4} onclick={addShapeLayer}>
-					🔷 + Forma ({shapeCount}/4)
+					🔷 + {appState.L('Forma', 'Shape', 'Forma')} ({shapeCount}/4)
 				</button>
 			</div>
 
 			<!-- LISTA DE CAMADAS COM ORDENAÇÃO Z -->
 			<div class="flyer-block">
-				<div class="flyer-block-title">📚 Camadas ({layers.length + 1})</div>
+				<div class="flyer-block-title">📚 {appState.L('Camadas', 'Layers', 'Capas')} ({layers.length + 1})</div>
 				<div class="flyer-layers-list">
 					{#each [...layers].reverse() as layer, revIdx}
 						{@const realIdx = layers.length - 1 - revIdx}
@@ -1045,11 +1053,11 @@
 							<div class="flyer-layer-btns">
 								<button type="button" disabled={realIdx === layers.length - 1} onclick={() => moveLayerOrder(layer.id, 1)}>↑</button>
 								<button type="button" disabled={realIdx === 0} onclick={() => moveLayerOrder(layer.id, -1)}>↓</button>
-								<button type="button" title="Duplicar" onclick={() => duplicateLayer(layer)}>⧉</button>
-								<button type="button" title="Visibilidade" onclick={() => (layer.visible = !layer.visible)}>
+								<button type="button" title={appState.L('Duplicar', 'Duplicate', 'Duplicar')} onclick={() => duplicateLayer(layer)}>⧉</button>
+								<button type="button" title={appState.L('Visibilidade', 'Visibility', 'Visibilidad')} onclick={() => (layer.visible = !layer.visible)}>
 									{layer.visible ? '👁️' : '🙈'}
 								</button>
-								<button type="button" title="Excluir" onclick={() => deleteLayer(layer.id)}>✕</button>
+								<button type="button" title={appState.t.layerDeleteTooltip} onclick={() => deleteLayer(layer.id)}>✕</button>
 							</div>
 						</div>
 					{/each}
@@ -1060,7 +1068,7 @@
 						class:selected={selectedId === 'background'}
 						onclick={() => (selectedId = 'background')}
 					>
-						<span>🎨 Fundo do Flyer</span>
+						<span>🎨 {appState.L('Fundo do Flyer', 'Flyer Background', 'Fondo del Flyer')}</span>
 					</button>
 				</div>
 			</div>
@@ -1068,15 +1076,15 @@
 			<!-- PROPRIEDADES DA CAMADA SELECIONADA -->
 			<div class="flyer-block">
 				{#if selectedLayer?.kind === 'text'}
-					<div class="flyer-block-title">🔤 Editar Texto ({selectedLayer.role})</div>
+					<div class="flyer-block-title">🔤 {appState.L('Editar Texto', 'Edit Text', 'Editar Texto')} ({selectedLayer.role})</div>
 
 					<label class="f-label">
-						Texto
+						{appState.L('Texto', 'Text', 'Texto')}
 						<input type="text" bind:value={selectedLayer.text} />
 					</label>
 
 					<label class="f-label">
-						Fonte ({FLYER_FONTS.length} disponíveis)
+						{appState.L('Fonte', 'Font', 'Fuente')} ({FLYER_FONTS.length})
 						<select bind:value={selectedLayer.fontFamily}>
 							{#each FLYER_FONTS as font}
 								<option value={font} style="font-family: '{font}', sans-serif;">{font}</option>
@@ -1086,32 +1094,32 @@
 
 					<div class="f-grid-2">
 						<label class="f-label">
-							Tamanho: {selectedLayer.fontSize}px
+							{appState.L('Tamanho', 'Size', 'Tamaño')}: {selectedLayer.fontSize}px
 							<input type="range" min="14" max="150" bind:value={selectedLayer.fontSize} />
 						</label>
 						<label class="f-label">
-							Espaçamento: {selectedLayer.letterSpacing}px
+							{appState.L('Espaçamento', 'Spacing', 'Espaciado')}: {selectedLayer.letterSpacing}px
 							<input type="range" min="-2" max="14" step="0.5" bind:value={selectedLayer.letterSpacing} />
 						</label>
 					</div>
 
 					<div class="f-grid-2">
 						<label class="f-label">
-							Rotação: {selectedLayer.rotation}°
+							{appState.L('Rotação', 'Rotation', 'Rotación')}: {selectedLayer.rotation}°
 							<input type="range" min="-45" max="45" bind:value={selectedLayer.rotation} />
 						</label>
 						<label class="f-label">
-							Opacidade: {selectedLayer.opacity}%
+							{appState.L('Opacidade', 'Opacity', 'Opacidad')}: {selectedLayer.opacity}%
 							<input type="range" min="15" max="100" bind:value={selectedLayer.opacity} />
 						</label>
 					</div>
 
 					<div class="f-row-wrap">
-						<label class="f-check"><input type="checkbox" bind:checked={selectedLayer.uppercase} /> MAIÚSCULAS</label>
-						<label class="f-check"><input type="checkbox" bind:checked={selectedLayer.shadow} /> Sombra</label>
+						<label class="f-check"><input type="checkbox" bind:checked={selectedLayer.uppercase} /> {appState.L('MAIÚSCULAS', 'UPPERCASE', 'MAYÚSCULAS')}</label>
+						<label class="f-check"><input type="checkbox" bind:checked={selectedLayer.shadow} /> {appState.L('Sombra', 'Shadow', 'Sombra')}</label>
 					</div>
 
-					<div class="f-label">Cor do Texto</div>
+					<div class="f-label">{appState.L('Cor do Texto', 'Text Color', 'Color del Texto')}</div>
 					<div class="f-swatches">
 						{#each FLYER_COLORS.filter((c) => c !== 'transparent') as c}
 							<button
@@ -1124,7 +1132,7 @@
 						{/each}
 					</div>
 
-					<div class="f-label">Fundo / Etiqueta do Texto</div>
+					<div class="f-label">{appState.L('Fundo / Etiqueta do Texto', 'Text Background / Tag', 'Fondo / Etiqueta del Texto')}</div>
 					<div class="f-swatches">
 						{#each FLYER_COLORS as c}
 							<button
@@ -1137,14 +1145,14 @@
 						{/each}
 					</div>
 				{:else if selectedLayer?.kind === 'image'}
-					<div class="flyer-block-title">🖼️ Editar Imagem</div>
+					<div class="flyer-block-title">🖼️ {appState.L('Editar Imagem', 'Edit Image', 'Editar Imagen')}</div>
 
 					<div class="f-label">
-						<span>Descrição para gerar esta camada separadamente</span>
+						<span>{appState.L('Descrição para gerar esta camada separadamente', 'Description to generate this layer separately', 'Descripción para generar esta capa por separado')}</span>
 						<AutoGrowPromptBox
 							compact
 							minRows={2}
-							placeholder="Descreva o objeto ou personagem com detalhes..."
+							placeholder={appState.L('Descreva o objeto ou personagem com detalhes...', 'Describe the object or character in detail...', 'Describe el objeto o personaje con detalle...')}
 							bind:value={selectedLayer.promptHint}
 						/>
 					</div>
@@ -1237,19 +1245,19 @@
 					{/if}
 
 					<label class="f-label">
-						Tamanho: {selectedLayer.scale}%
+						{appState.L('Tamanho', 'Size', 'Tamaño')}: {selectedLayer.scale}%
 						<input type="range" min="15" max="160" bind:value={selectedLayer.scale} />
 					</label>
 					<label class="f-label">
-						Rotação: {selectedLayer.rotation}°
+						{appState.L('Rotação', 'Rotation', 'Rotación')}: {selectedLayer.rotation}°
 						<input type="range" min="-180" max="180" bind:value={selectedLayer.rotation} />
 					</label>
 					<label class="f-label">
-						Opacidade: {selectedLayer.opacity}%
+						{appState.L('Opacidade', 'Opacity', 'Opacidad')}: {selectedLayer.opacity}%
 						<input type="range" min="10" max="100" bind:value={selectedLayer.opacity} />
 					</label>
 					<button type="button" class="btn full" onclick={() => (selectedLayer.flipX = !selectedLayer.flipX)}>
-						↔️ Espelhar Horizontal
+						↔️ {appState.L('Espelhar Horizontal', 'Flip Horizontal', 'Voltear Horizontal')}
 					</button>
 
 					<ToneAdjustmentsPanel
@@ -1259,32 +1267,32 @@
 						compact
 					/>
 				{:else if selectedLayer?.kind === 'shape'}
-					<div class="flyer-block-title">🔷 Editar Forma</div>
+					<div class="flyer-block-title">🔷 {appState.L('Editar Forma', 'Edit Shape', 'Editar Forma')}</div>
 
 					<label class="f-label">
-						Formato
+						{appState.L('Formato', 'Shape', 'Forma')}
 						<select bind:value={selectedLayer.shapeType}>
-							<option value="badge">Selo Circular</option>
-							<option value="ribbon">Faixa Horizontal</option>
-							<option value="card">Cartão Arredondado</option>
-							<option value="circle">Círculo</option>
+							<option value="badge">{appState.L('Selo Circular', 'Circle Badge', 'Sello Circular')}</option>
+							<option value="ribbon">{appState.L('Faixa Horizontal', 'Horizontal Ribbon', 'Cinta Horizontal')}</option>
+							<option value="card">{appState.L('Cartão Arredondado', 'Rounded Card', 'Tarjeta Redondeada')}</option>
+							<option value="circle">{appState.L('Círculo', 'Circle', 'Círculo')}</option>
 						</select>
 					</label>
 
 					<label class="f-label">
-						Tamanho: {selectedLayer.scale}%
+						{appState.L('Tamanho', 'Size', 'Tamaño')}: {selectedLayer.scale}%
 						<input type="range" min="12" max="120" bind:value={selectedLayer.scale} />
 					</label>
 					<label class="f-label">
-						Rotação: {selectedLayer.rotation}°
+						{appState.L('Rotação', 'Rotation', 'Rotación')}: {selectedLayer.rotation}°
 						<input type="range" min="-90" max="90" bind:value={selectedLayer.rotation} />
 					</label>
 					<label class="f-label">
-						Opacidade: {selectedLayer.opacity}%
+						{appState.L('Opacidade', 'Opacity', 'Opacidad')}: {selectedLayer.opacity}%
 						<input type="range" min="10" max="100" bind:value={selectedLayer.opacity} />
 					</label>
 
-					<div class="f-label">Cor de Preenchimento</div>
+					<div class="f-label">{appState.L('Cor de Preenchimento', 'Fill Color', 'Color de Relleno')}</div>
 					<div class="f-swatches">
 						{#each FLYER_COLORS.filter((c) => c !== 'transparent') as c}
 							<button
@@ -1297,14 +1305,14 @@
 						{/each}
 					</div>
 				{:else}
-					<div class="flyer-block-title">🎨 Fundo do Flyer</div>
+					<div class="flyer-block-title">🎨 {appState.L('Fundo do Flyer', 'Flyer Background', 'Fondo del Flyer')}</div>
 
 					<div class="f-label">
-						<span>Gerar cenário de fundo</span>
+						<span>{appState.L('Gerar cenário de fundo', 'Generate background scene', 'Generar escenario de fondo')}</span>
 						<AutoGrowPromptBox
 							compact
 							minRows={2}
-							placeholder="Descreva o fundo desejado com detalhes (estilo, luz, cores)..."
+							placeholder={appState.L('Descreva o fundo desejado com detalhes (estilo, luz, cores)...', 'Describe the desired background in detail (style, lighting, colors)...', 'Describe el fondo deseado con detalle (estilo, luz, colores)...')}
 							bind:value={bgSearchPrompt}
 						/>
 					</div>
@@ -1391,7 +1399,7 @@
 			</div>
 
 			<button type="button" class="btn btn-primary full" style="padding: 0.85rem;" onclick={renderAndExportFlyer}>
-				✨ Renderizar & Pré-visualizar Flyer
+				✨ {appState.L('Renderizar & Pré-visualizar Flyer', 'Render & Preview Flyer', 'Renderizar y Previsualizar Flyer')}
 			</button>
 		</aside>
 

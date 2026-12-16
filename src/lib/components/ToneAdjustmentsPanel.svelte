@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { isDefaultToneAdjustments } from '$lib/imageAdjustments';
+	import { appState } from '$lib/stores.svelte';
 
 	let {
 		brightness = $bindable(100),
 		contrast = $bindable(100),
 		gamma = $bindable(1),
-		title = 'Luz & Cor (Brilho, Contraste, Gama)',
+		title = '',
 		compact = false,
 		filterId = ''
 	}: {
@@ -16,6 +17,15 @@
 		compact?: boolean;
 		filterId?: string;
 	} = $props();
+
+	let resolvedTitle = $derived(
+		title ||
+			appState.L(
+				'Luz & Cor (Brilho, Contraste, Gama)',
+				'Light & Color (Brightness, Contrast, Gamma)',
+				'Luz y Color (Brillo, Contraste, Gamma)'
+			)
+	);
 
 	let isDefault = $derived(isDefaultToneAdjustments({ brightness, contrast, gamma }));
 	let gammaExponent = $derived(1 / Math.max(0.2, Math.min(3, gamma)));
@@ -43,22 +53,22 @@
 
 <div class="tone-panel" class:compact>
 	<div class="tone-head">
-		<span class="tone-title">🎚️ {title}</span>
+		<span class="tone-title">🎚️ {resolvedTitle}</span>
 		<button
 			type="button"
 			class="tone-reset-btn"
 			disabled={isDefault}
-			title="Restaurar Brilho, Contraste e Gama padrão"
+			title={appState.L('Restaurar Brilho, Contraste e Gama padrão', 'Reset Brightness, Contrast and Gamma to default', 'Restablecer Brillo, Contraste y Gamma predeterminados')}
 			onclick={resetAll}
 		>
-			↺ Resetar
+			↺ {appState.L('Resetar', 'Reset', 'Restablecer')}
 		</button>
 	</div>
 
 	<div class="tone-sliders">
 		<label class="tone-row">
 			<div class="tone-label">
-				<span>☀️ Brilho</span>
+				<span>☀️ {appState.L('Brilho', 'Brightness', 'Brillo')}</span>
 				<strong class="mono">{Math.round(brightness)}%</strong>
 			</div>
 			<input type="range" min="0" max="200" step="1" bind:value={brightness} />
@@ -66,7 +76,7 @@
 
 		<label class="tone-row">
 			<div class="tone-label">
-				<span>◐ Contraste</span>
+				<span>◐ {appState.L('Contraste', 'Contrast', 'Contraste')}</span>
 				<strong class="mono">{Math.round(contrast)}%</strong>
 			</div>
 			<input type="range" min="0" max="200" step="1" bind:value={contrast} />
@@ -74,7 +84,7 @@
 
 		<label class="tone-row">
 			<div class="tone-label">
-				<span>γ Gama</span>
+				<span>γ {appState.L('Gama', 'Gamma', 'Gamma')}</span>
 				<strong class="mono">{gamma.toFixed(2)}</strong>
 			</div>
 			<input type="range" min="0.2" max="3.0" step="0.05" bind:value={gamma} />

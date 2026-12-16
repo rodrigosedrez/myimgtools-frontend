@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { appState } from '$lib/stores.svelte';
+
 	/**
 	 * Renderiza imagens geradas em um <canvas> protegido por camada transparente,
 	 * impedindo "Salvar imagem como...", "Abrir imagem em uma nova guia" e arrastar
@@ -6,7 +8,7 @@
 	 */
 	let {
 		blob,
-		alt = 'Pré-visualização protegida',
+		alt = '',
 		compact = false,
 		maxHeight = 480
 	}: {
@@ -114,7 +116,9 @@
 	ondragstart={blockEvent}
 >
 	{#if renderError}
-		<div class="protected-fallback">Pré-visualização pronta para download</div>
+		<div class="protected-fallback">
+			{appState.L('Pré-visualização pronta para download', 'Preview ready for download', 'Vista previa lista para descargar')}
+		</div>
 	{:else}
 		<canvas
 			bind:this={canvasEl}

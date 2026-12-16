@@ -595,21 +595,21 @@
 
 					<div class="details-grid">
 						<div class="detail-chip">
-							<span class="muted">Pasta</span>
+							<span class="muted">{appState.L('Pasta', 'Folder', 'Carpeta')}</span>
 							<strong>{selectedItem.folderName} / {selectedItem.subFolder}</strong>
 						</div>
 						<div class="detail-chip">
-							<span class="muted">Operação</span>
+							<span class="muted">{appState.L('Operação', 'Operation', 'Operación')}</span>
 							<strong class="mono">{selectedItem.operationType}</strong>
 						</div>
 						{#if selectedItem.width && selectedItem.height}
 							<div class="detail-chip">
-								<span class="muted">Dimensões</span>
+								<span class="muted">{appState.L('Dimensões', 'Dimensions', 'Dimensiones')}</span>
 								<strong class="mono">{selectedItem.width} × {selectedItem.height} px</strong>
 							</div>
 						{/if}
 						<div class="detail-chip">
-							<span class="muted">Retenção</span>
+							<span class="muted">{appState.L('Retenção', 'Retention', 'Retención')}</span>
 							{#if selectedItem.expiresAtUtc}
 								<strong class="warn-txt">
 									⏳ {appState.t.libraryExpiresInDays} {selectedItem.daysRemaining ?? 30}d
