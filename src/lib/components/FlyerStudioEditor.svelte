@@ -231,6 +231,8 @@
 
 	let selectedId = $state<string>('background');
 	let stageEl: HTMLDivElement | null = $state(null);
+	let stageRenderW = $state(0);
+	let stageScale = $derived(stageRenderW > 0 ? stageRenderW / Math.max(1, canvasW) : 0.45);
 
 	// Interação direta no palco (arrastar, redimensionar 4 cantos, girar)
 	type InteractionMode = 'move' | 'resize' | 'rotate' | null;
@@ -1403,13 +1405,14 @@
 			</button>
 		</aside>
 
-		<!-- PALCO CENTRAL FLUIDO -->
+		<!-- PALCO CENTRAL FLUIDO (OBEDECE SEMPRE ÀS LATERAIS DO DISPOSITIVO) -->
 		<section class="card flyer-stage-card">
 			<div class="flyer-stage-viewport">
 				<div
 					bind:this={stageEl}
+					bind:clientWidth={stageRenderW}
 					class="flyer-stage ratio-{stageOrientation}"
-					style="aspect-ratio: {canvasW} / {canvasH}; background: {bgImageUrl ? '#0b0f19' : bgGradient};"
+					style="aspect-ratio: {canvasW} / {canvasH}; --stage-ratio: {canvasW / canvasH}; background: {bgImageUrl ? '#0b0f19' : bgGradient};"
 					role="application"
 					aria-label="Palco de Edição de Flyer"
 					onpointermove={onPointerMoveStage}
@@ -1510,7 +1513,7 @@
 											alt={layer.name}
 											class="flyer-img-el"
 											class:flip-x={layer.flipX}
-											style="filter: {buildToneCssFilter({ brightness: layer.brightness, contrast: layer.contrast, gamma: layer.gamma }, `flyer-gamma-${layer.id}`)};"
+											style="max-width: {Math.max(80, Math.round(Math.min(canvasW, canvasH) * 0.52 * stageScale))}px; max-height: {Math.max(80, Math.round(Math.min(canvasW, canvasH) * 0.52 * stageScale))}px; filter: {buildToneCssFilter({ brightness: layer.brightness, contrast: layer.contrast, gamma: layer.gamma }, `flyer-gamma-${layer.id}`)};"
 											draggable="false"
 										/>
 									{:else}
@@ -1556,7 +1559,7 @@
 								<div
 									class="flyer-item flyer-text"
 									class:selected={selectedId === layer.id}
-									style="left:{layer.x}%; top:{layer.y}%; opacity:{layer.opacity / 100}; transform: translate(-50%,-50%) rotate({layer.rotation}deg); font-family:'{layer.fontFamily}',sans-serif; font-size: clamp(14px, {layer.fontSize / 20}vw, {layer.fontSize * 0.62}px); font-weight:{layer.fontWeight}; letter-spacing:{layer.letterSpacing}px; text-align:{layer.textAlign}; color:{layer.color}; background:{layer.bgColor}; text-shadow:{layer.shadow ? '0 4px 12px rgba(0,0,0,0.65)' : 'none'};"
+									style="left:{layer.x}%; top:{layer.y}%; opacity:{layer.opacity / 100}; transform: translate(-50%,-50%) rotate({layer.rotation}deg); font-family:'{layer.fontFamily}',sans-serif; font-size: {Math.max(10, Math.round(layer.fontSize * stageScale))}px; font-weight:{layer.fontWeight}; letter-spacing:{(layer.letterSpacing * stageScale).toFixed(1)}px; text-align:{layer.textAlign}; color:{layer.color}; background:{layer.bgColor}; text-shadow:{layer.shadow ? '0 4px 12px rgba(0,0,0,0.65)' : 'none'};"
 									role="button"
 									tabindex="0"
 									onpointerdown={(e) => startDrag(layer, e)}
@@ -1598,6 +1601,25 @@
 							{/if}
 						{/if}
 					{/each}
+				</div>
+			</div>
+
+			<!-- BARRA RÁPIDA DE AÇÕES LOGO ABAIXO DO PALCO (PARA EDIÇÃO ÁGIL NO MOBILE / TELA ESTREITA) -->
+			<div class="flyer-stage-footer">
+				<span class="badge mono">{canvasW} × {canvasH} px</span>
+				<div class="flyer-stage-quick-actions">
+					<button type="button" class="btn" disabled={imageCount >= 6} onclick={() => addImageLayer()}>
+						🖼️ + Img
+					</button>
+					<button type="button" class="btn" disabled={textCount >= 6} onclick={addTextLayer}>
+						🔤 + {appState.L('Texto', 'Text', 'Texto')}
+					</button>
+					<button type="button" class="btn" disabled={shapeCount >= 4} onclick={addShapeLayer}>
+						🔷 + {appState.L('Forma', 'Shape', 'Forma')}
+					</button>
+					<button type="button" class="btn btn-primary" onclick={renderAndExportFlyer}>
+						✨ {appState.L('Pré-visualizar', 'Preview', 'Previsualizar')}
+					</button>
 				</div>
 			</div>
 		</section>
@@ -1671,6 +1693,10 @@
 		display: flex;
 		flex-direction: column;
 		gap: 1rem;
+		min-width: 0;
+		max-width: 100%;
+		container-type: inline-size;
+		container-name: flyer-studio;
 	}
 
 	.flyer-ratio-pills {
@@ -1860,22 +1886,55 @@
 	}
 
 	.flyer-stage-card {
-		padding: 1rem;
+		padding: 0.85rem;
+		min-width: 0;
+		max-width: 100%;
+		overflow: hidden;
+		display: flex;
+		flex-direction: column;
+		gap: 0.65rem;
+	}
+
+	.flyer-stage-footer {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+
+	.flyer-stage-quick-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem;
+		align-items: center;
+	}
+
+	.flyer-stage-quick-actions .btn {
+		padding: 0.42rem 0.7rem;
+		font-size: 0.8rem;
+		min-height: 36px;
 	}
 
 	.flyer-stage-viewport {
-		min-height: 540px;
+		min-height: 0;
+		width: 100%;
+		max-width: 100%;
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		padding: 0.85rem;
+		padding: 0.65rem;
 		border-radius: 16px;
 		background: var(--surface-2);
 		border: 1px dashed var(--border);
+		overflow: hidden;
 	}
 
 	.flyer-stage {
 		position: relative;
+		width: min(100%, calc(var(--stage-max-h, 64dvh) * var(--stage-ratio, 0.8)));
+		max-width: 100%;
+		height: auto;
 		border-radius: 14px;
 		overflow: hidden;
 		box-shadow: 0 20px 48px rgba(0, 0, 0, 0.38);
@@ -1883,26 +1942,20 @@
 		user-select: none;
 		touch-action: none;
 		transition:
-			width 0.35s cubic-bezier(0.22, 1, 0.36, 1),
-			height 0.35s cubic-bezier(0.22, 1, 0.36, 1),
-			aspect-ratio 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+			width 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+			aspect-ratio 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 	}
 
 	.flyer-stage.ratio-portrait {
-		height: min(640px, 72vh);
-		width: auto;
-		max-width: 100%;
+		--stage-max-h: min(620px, 66dvh);
 	}
 
 	.flyer-stage.ratio-square {
-		width: min(520px, 100%);
-		height: auto;
+		--stage-max-h: min(520px, 64dvh);
 	}
 
 	.flyer-stage.ratio-landscape {
-		width: 100%;
-		max-width: 780px;
-		height: auto;
+		width: min(100%, 760px);
 	}
 
 	.flyer-bg-img {
@@ -2031,12 +2084,53 @@
 		transform: scale(1.08);
 	}
 
-	@media (max-width: 960px) {
+	@container flyer-studio (max-width: 820px) {
 		.flyer-workspace {
-			grid-template-columns: 1fr;
+			grid-template-columns: minmax(0, 1fr);
+			gap: 0.75rem;
 		}
 		.flyer-stage-card {
 			order: -1;
+			padding: 0.4rem;
+		}
+		.flyer-stage-viewport {
+			padding: 0.3rem;
+			border-radius: 12px;
+		}
+		.flyer-stage.ratio-portrait,
+		.flyer-stage.ratio-square {
+			--stage-max-h: 56dvh;
+		}
+		.flyer-sidebar {
+			position: static;
+			width: 100%;
+			max-width: 100%;
+			min-width: 0;
+		}
+		.planner-test-row {
+			flex-direction: column;
+			align-items: stretch;
+		}
+		.planner-test-row select {
+			width: 100%;
+		}
+	}
+
+	@media (max-width: 1180px) {
+		.flyer-workspace {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 0.75rem;
+		}
+		.flyer-stage-card {
+			order: -1;
+			padding: 0.4rem;
+		}
+		.flyer-stage-viewport {
+			padding: 0.3rem;
+		}
+		.flyer-stage.ratio-portrait,
+		.flyer-stage.ratio-square {
+			--stage-max-h: 56dvh;
 		}
 		.flyer-ratio-pills {
 			flex-wrap: nowrap;
@@ -2055,18 +2149,18 @@
 		.planner-test-row select {
 			width: 100%;
 		}
-		.flyer-layer-el,
+		.flyer-item,
 		.f-handle,
 		.f-rotate {
 			touch-action: none;
 		}
 		.f-handle {
-			width: 20px;
-			height: 20px;
+			width: 22px;
+			height: 22px;
 		}
-		.f-handle.nw { top: -10px; left: -10px; }
-		.f-handle.ne { top: -10px; right: -10px; }
-		.f-handle.sw { bottom: -10px; left: -10px; }
-		.f-handle.se { bottom: -10px; right: -10px; }
+		.f-handle.nw { top: -11px; left: -11px; }
+		.f-handle.ne { top: -11px; right: -11px; }
+		.f-handle.sw { bottom: -11px; left: -11px; }
+		.f-handle.se { bottom: -11px; right: -11px; }
 	}
 </style>

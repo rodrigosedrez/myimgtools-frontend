@@ -4805,9 +4805,11 @@
 			min-height: 38px;
 			white-space: nowrap;
 		}
-		.stage-content {
-			padding: 0.75rem;
+		.stage-content,
+		.stage-body {
+			padding: 0.5rem 0.45rem;
 			min-width: 0;
+			max-width: 100%;
 		}
 		.hero-center {
 			padding: 0.85rem 0.25rem 0.4rem;

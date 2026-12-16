@@ -830,9 +830,22 @@
 		width: 100%;
 	}
 
-	@media (max-width: 900px) {
+	@media (max-width: 1100px) {
 		.gimp-body {
-			grid-template-columns: 1fr;
+			grid-template-columns: minmax(0, 1fr);
+			padding: 0.5rem;
+			gap: 0.75rem;
+		}
+		.gimp-canvas-shell {
+			padding: 6px;
+			max-width: 100%;
+			width: 100%;
+			overflow-x: auto;
+			-webkit-overflow-scrolling: touch;
+		}
+		.gimp-img {
+			max-width: calc(100vw - 84px);
+			max-height: 52dvh;
 		}
 	}
 </style>

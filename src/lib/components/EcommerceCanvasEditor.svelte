@@ -725,4 +725,23 @@
 		flex-wrap: wrap;
 		gap: 0.45rem;
 	}
+
+	@media (max-width: 768px) {
+		.ecom-stage-wrap {
+			padding: 0.35rem;
+			border-radius: 12px;
+		}
+		.ecom-stage {
+			max-width: 100%;
+			max-height: 56dvh;
+		}
+		.ecom-handle {
+			width: 22px;
+			height: 22px;
+		}
+		.ecom-handle.nw { top: -11px; left: -11px; }
+		.ecom-handle.ne { top: -11px; right: -11px; }
+		.ecom-handle.sw { bottom: -11px; left: -11px; }
+		.ecom-handle.se { bottom: -11px; right: -11px; }
+	}
 </style>

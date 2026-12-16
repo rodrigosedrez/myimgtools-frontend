@@ -1306,7 +1306,7 @@
 				<div
 					bind:this={stageEl}
 					class="layer-stage ratio-{stageOrientation}"
-					style="aspect-ratio: {canvasW} / {canvasH}; background: {bgImageUrl ? '#0b0f19' : bgGradient};"
+					style="aspect-ratio: {canvasW} / {canvasH}; --stage-ratio: {canvasW / canvasH}; background: {bgImageUrl ? '#0b0f19' : bgGradient};"
 					role="application"
 					aria-label="Palco de Camadas"
 					onpointermove={onPointerMoveStage}
@@ -1519,6 +1519,10 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.9rem;
+		min-width: 0;
+		max-width: 100%;
+		container-type: inline-size;
+		container-name: central-studio;
 	}
 
 	.hidden-file {
@@ -1735,25 +1739,33 @@
 		text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
 	}
 
-	/* PALCO INTERATIVO FLUIDO (16:9, REELS 9:16, 1:1) */
+	/* PALCO INTERATIVO FLUIDO (16:9, REELS 9:16, 1:1 — OBEDECE SEMPRE ÀS LATERAIS) */
 	.studio-stage-wrap {
-		padding: 1rem;
+		padding: 0.85rem;
+		min-width: 0;
+		max-width: 100%;
+		overflow: hidden;
 	}
 
 	.stage-viewport {
 		width: 100%;
-		min-height: 440px;
+		max-width: 100%;
+		min-height: 0;
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		padding: 0.75rem;
+		padding: 0.6rem;
 		border-radius: 16px;
 		background: color-mix(in srgb, var(--surface-2) 85%, transparent);
 		border: 1px dashed var(--border);
+		overflow: hidden;
 	}
 
 	.layer-stage {
 		position: relative;
+		width: min(100%, calc(var(--stage-max-h, 62dvh) * var(--stage-ratio, 1.777)));
+		max-width: 100%;
+		height: auto;
 		border-radius: 14px;
 		overflow: hidden;
 		border: 1px solid var(--border);
@@ -1761,27 +1773,20 @@
 		user-select: none;
 		touch-action: none;
 		transition:
-			width 0.36s cubic-bezier(0.22, 1, 0.36, 1),
-			height 0.36s cubic-bezier(0.22, 1, 0.36, 1),
-			max-width 0.36s cubic-bezier(0.22, 1, 0.36, 1),
-			aspect-ratio 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+			width 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+			aspect-ratio 0.32s cubic-bezier(0.22, 1, 0.36, 1);
 	}
 
 	.layer-stage.ratio-landscape {
-		width: 100%;
-		max-width: 780px;
-		height: auto;
+		width: min(100%, 780px);
 	}
 
 	.layer-stage.ratio-portrait {
-		height: min(600px, 68vh);
-		width: auto;
-		max-width: 100%;
+		--stage-max-h: min(580px, 64dvh);
 	}
 
 	.layer-stage.ratio-square {
-		width: min(490px, 100%);
-		height: auto;
+		--stage-max-h: min(490px, 62dvh);
 	}
 
 	.stage-bg-img {
@@ -2031,12 +2036,45 @@
 		border: 1px solid rgba(16, 185, 129, 0.4);
 	}
 
-	@media (max-width: 960px) {
+	@container central-studio (max-width: 820px) {
 		.studio-grid {
-			grid-template-columns: 1fr;
+			grid-template-columns: minmax(0, 1fr);
+			gap: 0.75rem;
 		}
 		.studio-stage-wrap {
 			order: -1;
+			padding: 0.45rem;
+		}
+		.stage-viewport {
+			padding: 0.3rem;
+			border-radius: 12px;
+		}
+		.layer-stage.ratio-portrait,
+		.layer-stage.ratio-square {
+			--stage-max-h: 54dvh;
+		}
+		.studio-sidebar {
+			width: 100%;
+			max-width: 100%;
+			min-width: 0;
+		}
+	}
+
+	@media (max-width: 1180px) {
+		.studio-grid {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 0.75rem;
+		}
+		.studio-stage-wrap {
+			order: -1;
+			padding: 0.45rem;
+		}
+		.stage-viewport {
+			padding: 0.3rem;
+		}
+		.layer-stage.ratio-portrait,
+		.layer-stage.ratio-square {
+			--stage-max-h: 54dvh;
 		}
 		.quality-select {
 			width: 100%;
@@ -2051,13 +2089,13 @@
 		.ratio-group > * {
 			flex-shrink: 0;
 		}
-		.layer-item,
+		.stage-item,
 		.box-handle {
 			touch-action: none;
 		}
 		.box-handle {
-			width: 20px;
-			height: 20px;
+			width: 22px;
+			height: 22px;
 		}
 	}
 </style>
