@@ -142,6 +142,8 @@
 	let convFormat = $state('webp');
 	let convQuality = $state(88);
 	let convIcoSizes = $state('16,32,48,64,128,256');
+	let formatosMode = $state<'single' | 'batch' | null>(null);
+	let aiStudioMode = $state<'remove-bg' | 'contextual' | null>(null);
 
 	// --- E-Commerce dinâmico (modelo PresetsCatalogApi/wwwroot) ---
 	let ecomSummary = $state<PlatformSummaryResponse | null>(null);
@@ -1839,10 +1841,61 @@
 					</section>
 				{/if}
 
-				<!-- 1. FORMATOS (/{lang}/formatos) -->
+				<!-- 1. FORMATOS (/{lang}/formatos) — SELETOR INICIAL + BOTÃO DE RETORNO -->
 				{#if section === 'formatos'}
-					<div class="grid-2">
+					{#if formatosMode === null}
 						<div class="card">
+							<h2>🔄 {appState.t.tabConverter}</h2>
+							<p class="muted" style="margin-top: 0.35rem;">
+								{appState.L(
+									'Escolha abaixo se deseja converter uma imagem para um único formato ou gerar um pacote ZIP com vários formatos de uma vez.',
+									'Choose below whether you want to convert one image to a single format or generate a ZIP bundle with multiple formats at once.',
+									'Elige abajo si deseas convertir una imagen a un solo formato o generar un paquete ZIP con varios formatos a la vez.'
+								)}
+							</p>
+
+							<div class="mode-selector-grid">
+								<button type="button" class="mode-selector-card" onclick={() => (formatosMode = 'single')}>
+									<span class="mode-selector-ico">🔄</span>
+									<span class="mode-selector-title">{appState.t.primaryActionConverter}</span>
+									<span class="mode-selector-desc">
+										{appState.L(
+											'Converta rapidamente entre WebP, AVIF, PNG, JPG, BMP, GIF, TIFF, TGA e ícones Windows .ICO.',
+											'Quickly convert between WebP, AVIF, PNG, JPG, BMP, GIF, TIFF, TGA and Windows .ICO icons.',
+											'Convierte rápidamente entre WebP, AVIF, PNG, JPG, BMP, GIF, TIFF, TGA e íconos Windows .ICO.'
+										)}
+									</span>
+									<span class="mode-selector-badge">
+										{appState.L('Abrir conversor individual →', 'Open single converter →', 'Abrir conversor individual →')}
+									</span>
+								</button>
+
+								<button type="button" class="mode-selector-card" onclick={() => (formatosMode = 'batch')}>
+									<span class="mode-selector-ico">📦</span>
+									<span class="mode-selector-title">
+										{appState.L('Pacote Multi-Formato (ZIP)', 'Multi-Format Bundle (ZIP)', 'Paquete Multiformato (ZIP)')}
+									</span>
+									<span class="mode-selector-desc">
+										{appState.L(
+											'Envie uma imagem e gere simultaneamente vários formatos em um único arquivo ZIP pronto para download.',
+											'Upload one image and generate multiple formats simultaneously in a single ready-to-download ZIP file.',
+											'Sube una imagen y genera simultáneamente varios formatos en un único archivo ZIP listo para descargar.'
+										)}
+									</span>
+									<span class="mode-selector-badge">
+										{appState.L('Abrir pacote ZIP →', 'Open ZIP bundle →', 'Abrir paquete ZIP →')}
+									</span>
+								</button>
+							</div>
+						</div>
+					{:else if formatosMode === 'single'}
+						<div class="card">
+							<div class="row-between" style="margin-bottom: 0.85rem; flex-wrap: wrap; gap: 0.5rem;">
+								<button type="button" class="btn btn-secondary" onclick={() => (formatosMode = null)}>
+									← {appState.L('Voltar às opções', 'Back to options', 'Volver a las opciones')}
+								</button>
+							</div>
+
 							<h2>🔄 {appState.t.primaryActionConverter}</h2>
 							<p class="muted" style="margin-bottom: 1rem;">
 								{appState.L(
@@ -1908,8 +1961,14 @@
 								{busy ? appState.t.processing : appState.t.convertNow}
 							</button>
 						</div>
-
+					{:else}
 						<div class="card">
+							<div class="row-between" style="margin-bottom: 0.85rem; flex-wrap: wrap; gap: 0.5rem;">
+								<button type="button" class="btn btn-secondary" onclick={() => (formatosMode = null)}>
+									← {appState.L('Voltar às opções', 'Back to options', 'Volver a las opciones')}
+								</button>
+							</div>
+
 							<h2>📦 {appState.L('Pacote Multi-Formato (ZIP)', 'Multi-Format Bundle (ZIP)', 'Paquete Multiformato (ZIP)')}</h2>
 							<p class="muted" style="margin-bottom: 1rem;">
 								{appState.L(
@@ -1942,7 +2001,7 @@
 							</div>
 
 							<button
-								class="btn btn-accent full"
+								class="btn btn-primary full"
 								disabled={busy || !convBatchFile}
 								onclick={() =>
 									runAction(async () => {
@@ -1960,7 +2019,7 @@
 								{busy ? appState.t.processing : appState.t.convertBatchZip}
 							</button>
 						</div>
-					</div>
+					{/if}
 				{/if}
 
 				<!-- 2. E-COMMERCE REGIONAL COM MENU LATERAL DROPDOWN & EDITOR VISUAL (/{lang}/ecommerce) -->
@@ -2231,10 +2290,23 @@
 												: activeEcomPortalMeta?.labels[appState.locale] ?? ecomSelectedPortal}
 										</span>
 									</div>
-									<button type="button" class="btn" onclick={() => (ecomShowFormatsModal = false)}>
+									<button type="button" class="btn btn-secondary" onclick={() => (ecomShowFormatsModal = false)}>
 										{appState.t.ecomHideFormatsBtn}
 									</button>
 								</div>
+
+								{#if !ecomCustomSize}
+									<div class="official-formats-notice">
+										<span>🏛️</span>
+										<p>
+											{appState.L(
+												'Para sua tranquilidade e máxima conformidade, todas as especificações de dimensões e formatos exibidas abaixo são obtidas diretamente das páginas oficiais de cada plataforma de e-commerce e passam por atualização semanal automática.',
+												'For your peace of mind and full compliance, all dimension and format specifications listed below are sourced directly from each e-commerce platform’s official documentation and are automatically updated on a weekly basis.',
+												'Para su tranquilidad y máximo cumplimiento, todas las especificaciones de dimensiones y formatos mostradas a continuación se obtienen directamente de las páginas oficiales de cada plataforma de e-commerce y se actualizan automáticamente cada semana.'
+											)}
+										</p>
+									</div>
+								{/if}
 
 								{#if ecomCustomSize}
 									<div class="grid-2">
@@ -2352,122 +2424,159 @@
 					</div>
 				{/if}
 
-				<!-- 4. IA STUDIO REPAGINADO — SEM MESCLAR VÍDEO (/{lang}/ia-studio) -->
+				<!-- 4. IA STUDIO — SELETOR INICIAL ENTRE REMOVER FUNDO E CRIAR CENÁRIO COM IA (/{lang}/ia-studio) -->
 				{#if section === 'ia-studio'}
 					<div class="card">
-						<div class="row-between" style="margin-bottom: 1rem;">
-							<div>
-								<h2>✨ {appState.t.railAi}</h2>
-								<p class="muted">{appState.t.primaryActionAiDesc}</p>
-							</div>
-							<div class="sub-nav-pills">
-								<button
-									type="button"
-									class="sub-pill"
-									class:active={aiSubTab === 'remove-bg'}
-									onclick={() => (aiSubTab = 'remove-bg')}
-								>
-									🪄 {appState.t.removeBgLocal}
-								</button>
-								<button
-									type="button"
-									class="sub-pill"
-									class:active={aiSubTab === 'contextual'}
-									onclick={() => (aiSubTab = 'contextual')}
-								>
-									🎨 {appState.L('Criar Cenário com IA', 'Create AI Scene', 'Crear Escenario con IA')}
-								</button>
-							</div>
-						</div>
+						{#if aiStudioMode === null}
+							<h2>✨ {appState.L('Estúdio de Edição com IA', 'AI Editing Studio with AI', 'Estudio de Edición con IA')}</h2>
+							<p class="muted" style="margin-top: 0.35rem;">
+								{appState.L(
+									'Selecione o tipo de edição com IA que deseja realizar antes de enviar sua imagem.',
+									'Choose the AI editing workflow you want to perform before uploading your image.',
+									'Selecciona el tipo de edición con IA que deseas realizar antes de subir tu imagen.'
+								)}
+							</p>
 
-						<div class="field">
-							<ImageDropzone
-								bind:file={aiFile}
-								label={appState.L('Arraste a foto do objeto ou pessoa aqui', 'Drag the object or person photo here', 'Arrastra la foto del objeto o persona aquí')}
-								hint={appState.L('Recorte automático inteligente com fundo 100% transparente', 'Smart automatic cutout with 100% transparent background', 'Recorte automático inteligente con fondo 100% transparente')}
-								onOpenEditor={(f) => openGlobalEditor(f, (edited) => (aiFile = edited))}
-							/>
-						</div>
+							<div class="mode-selector-grid">
+								<button type="button" class="mode-selector-card" onclick={() => (aiStudioMode = 'remove-bg')}>
+									<span class="mode-selector-ico">🪄</span>
+									<span class="mode-selector-title">
+										{appState.L('Remover Fundo com IA', 'Remove Background with AI', 'Quitar Fondo con IA')}
+									</span>
+									<span class="mode-selector-desc">
+										{appState.L(
+											'Recorte automático de alta precisão deixando o fundo 100% transparente (PNG Alpha=0) pronto para logos e produtos.',
+											'High-precision automatic cutout leaving a 100% transparent background (PNG Alpha=0) ready for logos and products.',
+											'Recorte automático de alta precisión dejando el fondo 100% transparente (PNG Alpha=0) listo para logos y productos.'
+										)}
+									</span>
+									<span class="mode-selector-badge">
+										{appState.L('Selecionar e enviar imagem →', 'Select and upload image →', 'Seleccionar y subir imagen →')}
+									</span>
+								</button>
 
-						{#if aiSubTab === 'remove-bg'}
-							<div class="sub-panel">
-								<p class="muted" style="margin-bottom: 0.85rem;">
-									{appState.L(
-										'Remove o fundo deixando 100% transparente (canal Alpha=0) pronto para virar logo, selo ou foto de catálogo.',
-										'Removes the background leaving true 100% transparency (Alpha=0) ready for logos, badges or product catalogs.',
-										'Elimina el fondo dejando 100% de transparencia real (Alpha=0) listo para logos, sellos o fotos de catálogo.'
-									)}
-								</p>
-								<button
-									class="btn btn-primary full"
-									disabled={busy || !aiFile}
-									onclick={() =>
-										runAction(async () => {
-											const token = requireToken();
-											const res = await api.removeBackgroundAi(token, aiFile!);
-											await showPreview(res);
-										})}
-								>
-									{busy ? appState.t.processing : '🪄 ' + appState.t.removeBgLocal}
+								<button type="button" class="mode-selector-card" onclick={() => (aiStudioMode = 'contextual')}>
+									<span class="mode-selector-ico">🎨</span>
+									<span class="mode-selector-title">
+										{appState.L('Criar Cenário com IA', 'Create Scene with AI', 'Crear Escenario con IA')}
+									</span>
+									<span class="mode-selector-desc">
+										{appState.L(
+											'Recorta seu objeto ou pessoa e gera um cenário profissional sob medida com iluminação realista usando IA.',
+											'Cuts out your product or subject and generates a custom professional scene with realistic lighting using AI.',
+											'Recorta tu producto o persona y genera un escenario profesional a medida con iluminación realista usando IA.'
+										)}
+									</span>
+									<span class="mode-selector-badge">
+										{appState.L('Selecionar e enviar imagem →', 'Select and upload image →', 'Seleccionar y subir imagen →')}
+									</span>
 								</button>
 							</div>
 						{:else}
-							<div class="sub-panel">
-								<div class="preset-chips">
-									<button
-										type="button"
-										class="cat-pill"
-										onclick={() => (aiPrompt = appState.L('Estúdio minimalista branco com iluminação suave e sombra natural', 'Minimalist white studio with soft lighting and natural shadow', 'Estudio minimalista blanco con iluminación suave y sombra natural'))}
-									>
-										🤍 {appState.L('Estúdio Minimalista', 'Minimalist Studio', 'Estudio Minimalista')}
+							<div class="row-between" style="margin-bottom: 1rem; flex-wrap: wrap; gap: 0.6rem;">
+								<div class="row-gap">
+									<button type="button" class="btn btn-secondary" onclick={() => (aiStudioMode = null)}>
+										← {appState.L('Voltar às opções', 'Back to options', 'Volver a las opciones')}
 									</button>
-									<button
-										type="button"
-										class="cat-pill"
-										onclick={() => (aiPrompt = appState.L('Mesa de madeira rústica aquecida por luz natural da manhã', 'Rustic wooden table warmed by natural morning sunlight', 'Mesa de madera rústica iluminada por luz natural de la mañana'))}
-									>
-										🪵 {appState.L('Mesa de Madeira', 'Wooden Table', 'Mesa de Madera')}
-									</button>
-									<button
-										type="button"
-										class="cat-pill"
-										onclick={() => (aiPrompt = appState.L('Bancada de mármore branco de luxo com reflexo suave dourado', 'Luxury white marble countertop with soft golden reflection', 'Encimera de mármol blanco de lujo con suave reflejo dorado'))}
-									>
-										💎 {appState.L('Mármore Luxo', 'Luxury Marble', 'Mármol Lujo')}
-									</button>
-									<button
-										type="button"
-										class="cat-pill"
-										onclick={() => (aiPrompt = appState.L('Cenário futurista com luzes neon índigo e ciano desfocadas', 'Futuristic studio backdrop with blurred indigo and cyan neon lights', 'Escenario futurista con luces neón índigo y cian desenfocadas'))}
-									>
-										⚡ Neon Studio
-									</button>
+									<div>
+										<h2>
+											{aiStudioMode === 'remove-bg'
+												? '🪄 ' + appState.L('Remover Fundo com IA', 'Remove Background with AI', 'Quitar Fondo con IA')
+												: '🎨 ' + appState.L('Criar Cenário com IA', 'Create Scene with AI', 'Crear Escenario con IA')}
+										</h2>
+									</div>
 								</div>
-
-								<div class="field">
-									<label for="ai-prompt">{appState.t.contextPromptLabel}</label>
-									<AutoGrowPromptBox
-										id="ai-prompt"
-										compact
-										minRows={2}
-										placeholder={appState.t.contextPromptLabel}
-										bind:value={aiPrompt}
-									/>
-								</div>
-
-								<button
-									class="btn btn-primary full"
-									disabled={busy || !aiFile}
-									onclick={() =>
-										runAction(async () => {
-											const token = requireToken();
-											const res = await api.contextualBackgroundAi(token, aiFile!, aiPrompt);
-											await showPreview(res);
-										})}
-								>
-									{busy ? appState.t.processing : '🎨 ' + appState.t.generateContextualBg}
-								</button>
 							</div>
+
+							<div class="field">
+								<ImageDropzone
+									bind:file={aiFile}
+									label={appState.L('Arraste a foto do objeto ou pessoa aqui', 'Drag the object or person photo here', 'Arrastra la foto del objeto o persona aquí')}
+									hint={appState.L('Recorte automático inteligente com fundo 100% transparente', 'Smart automatic cutout with 100% transparent background', 'Recorte automático inteligente con fondo 100% transparente')}
+									onOpenEditor={(f) => openGlobalEditor(f, (edited) => (aiFile = edited))}
+								/>
+							</div>
+
+							{#if aiStudioMode === 'remove-bg'}
+								<div class="sub-panel">
+									<p class="muted" style="margin-bottom: 0.85rem;">
+										{appState.L(
+											'Remove o fundo deixando 100% transparente (canal Alpha=0) pronto para virar logo, selo ou foto de catálogo.',
+											'Removes the background leaving true 100% transparency (Alpha=0) ready for logos, badges or product catalogs.',
+											'Elimina el fondo dejando 100% de transparencia real (Alpha=0) listo para logos, sellos o fotos de catálogo.'
+										)}
+									</p>
+									<button
+										class="btn btn-primary full"
+										disabled={busy || !aiFile}
+										onclick={() =>
+											runAction(async () => {
+												const token = requireToken();
+												const res = await api.removeBackgroundAi(token, aiFile!);
+												await showPreview(res);
+											})}
+									>
+										{busy ? appState.t.processing : '🪄 ' + appState.L('Remover Fundo com IA', 'Remove Background with AI', 'Quitar Fondo con IA')}
+									</button>
+								</div>
+							{:else}
+								<div class="sub-panel">
+									<div class="preset-chips">
+										<button
+											type="button"
+											class="cat-pill"
+											onclick={() => (aiPrompt = appState.L('Estúdio minimalista branco com iluminação suave e sombra natural', 'Minimalist white studio with soft lighting and natural shadow', 'Estudio minimalista blanco con iluminación suave y sombra natural'))}
+										>
+											🤍 {appState.L('Estúdio Minimalista', 'Minimalist Studio', 'Estudio Minimalista')}
+										</button>
+										<button
+											type="button"
+											class="cat-pill"
+											onclick={() => (aiPrompt = appState.L('Mesa de madeira rústica aquecida por luz natural da manhã', 'Rustic wooden table warmed by natural morning sunlight', 'Mesa de madera rústica iluminada por luz natural de la mañana'))}
+										>
+											🪵 {appState.L('Mesa de Madeira', 'Wooden Table', 'Mesa de Madera')}
+										</button>
+										<button
+											type="button"
+											class="cat-pill"
+											onclick={() => (aiPrompt = appState.L('Bancada de mármore branco de luxo com reflexo suave dourado', 'Luxury white marble countertop with soft golden reflection', 'Encimera de mármol blanco de lujo con suave reflejo dorado'))}
+										>
+											💎 {appState.L('Mármore Luxo', 'Luxury Marble', 'Mármol Lujo')}
+										</button>
+										<button
+											type="button"
+											class="cat-pill"
+											onclick={() => (aiPrompt = appState.L('Cenário futurista com luzes neon índigo e ciano desfocadas', 'Futuristic studio backdrop with blurred indigo and cyan neon lights', 'Escenario futurista con luces neón índigo y cian desenfocadas'))}
+										>
+											⚡ Neon Studio
+										</button>
+									</div>
+
+									<div class="field">
+										<label for="ai-prompt">{appState.t.contextPromptLabel}</label>
+										<AutoGrowPromptBox
+											id="ai-prompt"
+											compact
+											minRows={2}
+											placeholder={appState.t.contextPromptLabel}
+											bind:value={aiPrompt}
+										/>
+									</div>
+
+									<button
+										class="btn btn-primary full"
+										disabled={busy || !aiFile}
+										onclick={() =>
+											runAction(async () => {
+												const token = requireToken();
+												const res = await api.contextualBackgroundAi(token, aiFile!, aiPrompt);
+												await showPreview(res);
+											})}
+									>
+										{busy ? appState.t.processing : '🎨 ' + appState.t.generateContextualBg}
+									</button>
+								</div>
+							{/if}
 						{/if}
 					</div>
 				{/if}
@@ -2477,7 +2586,7 @@
 					<div class="card">
 						<div class="row-between" style="margin-bottom: 1rem;">
 							<div>
-								<h2>🎬 {appState.L('Estúdio Central de Thumbnails & Camadas (IA)', 'Central AI Thumbnail & Layers Studio', 'Estudio Central de Miniaturas y Capas (IA)')}</h2>
+								<h2>🎬 {appState.L('Estúdio Central de Thumbnails & Camadas com IA', 'Central Thumbnail & Layers Studio with AI', 'Estudio Central de Miniaturas y Capas con IA')}</h2>
 								<p class="muted">
 									{appState.L(
 										'Crie thumbnails com IA fatoradas em camadas editáveis (até 3 imagens com remoção de fundo + 2 textos estilo Reels) ou extraia frames de vídeo.',
@@ -4217,6 +4326,24 @@
 		max-height: 82vh;
 		overflow-y: auto;
 		padding: 1.25rem;
+	}
+
+	.official-formats-notice {
+		display: flex;
+		align-items: flex-start;
+		gap: 0.65rem;
+		padding: 0.75rem 0.9rem;
+		margin-bottom: 0.9rem;
+		border-radius: 12px;
+		background: color-mix(in srgb, var(--brand-secondary) 14%, var(--surface-2));
+		border: 1px solid color-mix(in srgb, var(--brand-secondary) 45%, var(--border));
+		font-size: 0.82rem;
+		line-height: 1.48;
+		color: var(--text);
+	}
+
+	.official-formats-notice p {
+		margin: 0;
 	}
 
 	@media (max-width: 900px) {

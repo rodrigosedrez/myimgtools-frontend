@@ -621,7 +621,7 @@
 		border: 1px solid color-mix(in srgb, var(--brand-primary) 35%, var(--border));
 		user-select: none;
 		-webkit-user-select: none;
-		touch-action: none;
+		touch-action: pan-y;
 	}
 
 	.ecom-preview-canvas {

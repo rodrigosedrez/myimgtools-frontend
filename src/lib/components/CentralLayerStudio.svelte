@@ -813,8 +813,12 @@
 		};
 
 		onRenderPreview?.({
-			title: 'Thumbnail em Camadas Renderizada',
-			subtitle: `${canvasW} × ${canvasH} px · ${layers.length + 1} camadas · ${(blob.size / 1024).toFixed(1)} KB`,
+			title: appState.L(
+				'Thumbnail em Camadas Pronta',
+				'Layered Thumbnail Ready',
+				'Miniatura en Capas Lista'
+			),
+			subtitle: `${canvasW} × ${canvasH} px · ${layers.length + 1} ${appState.L('camadas', 'layers', 'capas')} · ${(blob.size / 1024).toFixed(1)} KB`,
 			primary: item,
 			gallery: [item],
 			zipDownload: null,
@@ -844,7 +848,7 @@
 	<section class="ai-prompt-bar card">
 		<div class="row-between" style="margin-bottom: 0.6rem;">
 			<div>
-				<h3>✨ {appState.L('Criar Thumbnail em Camadas com IA', 'Create AI Layered Thumbnail', 'Crear Miniatura en Capas con IA')}</h3>
+				<h3>✨ {appState.L('Criar Thumbnail em Camadas com IA', 'Create Layered Thumbnail with AI', 'Crear Miniatura en Capas con IA')}</h3>
 				<p class="muted" style="font-size: 0.82rem;">
 					{appState.L(
 						'Peça o cenário, personagens e texto — a IA fatora tudo em camadas independentes para você editar livremente.',
@@ -906,7 +910,7 @@
 				)}
 				disabled={planningAi}
 				loading={planningAi}
-				submitLabel={appState.L('✨ Gerar Camadas com IA', '✨ Generate AI Layers', '✨ Generar Capas con IA')}
+				submitLabel={appState.L('✨ Gerar Camadas com IA', '✨ Generate Layers with AI', '✨ Generar Capas con IA')}
 				loadingLabel={appState.L('Fatorando camadas...', 'Separating layers...', 'Separando capas...')}
 				onSubmit={handleGenerateAiLayers}
 			/>
@@ -926,7 +930,7 @@
 		<aside class="studio-sidebar card">
 			<!-- Botões rápidos de criação (até 3 imagens + até 2 textos) -->
 			<div class="quick-add-row">
-				<label class="btn btn-accent add-btn" class:disabled={imageCount >= 3}>
+				<label class="btn btn-secondary add-btn" class:disabled={imageCount >= 3}>
 					🖼️ + {appState.L('Imagem', 'Image', 'Imagen')} ({imageCount}/3)
 					<input
 						type="file"
@@ -940,7 +944,7 @@
 						}}
 					/>
 				</label>
-				<button type="button" class="btn btn-accent add-btn" disabled={textCount >= 2} onclick={addTextLayer}>
+				<button type="button" class="btn btn-secondary add-btn" disabled={textCount >= 2} onclick={addTextLayer}>
 					🔤 + {appState.L('Texto', 'Text', 'Texto')} ({textCount}/2)
 				</button>
 			</div>
@@ -1016,7 +1020,7 @@
 						</label>
 						<button
 							type="button"
-							class="btn btn-primary full"
+							class="btn btn-secondary full"
 							disabled={generatingLayerId === selectedLayer.id}
 							onclick={() => generateSubjectLayerWithAi(selectedLayer)}
 						>
@@ -1052,7 +1056,7 @@
 					<div class="row-gap" style="margin-bottom: 0.65rem;">
 						<button
 							type="button"
-							class="btn btn-primary full"
+							class="btn btn-secondary full"
 							disabled={!selectedLayer.originalFile || selectedLayer.removingBg}
 							onclick={() => toggleRemoveLayerBackground(selectedLayer)}
 						>
@@ -1209,13 +1213,13 @@
 						</div>
 						<button
 							type="button"
-							class="btn btn-primary full"
+							class="btn btn-secondary full"
 							disabled={generatingBg}
 							onclick={() => generateBackgroundWithAi()}
 						>
 							{generatingBg
-								? appState.L('Gerando cena IA...', 'Generating AI scene...', 'Generando escena IA...')
-								: appState.L('✨ Gerar Cena de Fundo com IA', '✨ Generate AI Background Scene', '✨ Generar Escena de Fondo con IA')}
+								? appState.L('Gerando cena com IA...', 'Generating scene with AI...', 'Generando escena con IA...')
+								: appState.L('✨ Gerar Cena de Fundo com IA', '✨ Generate Background Scene with AI', '✨ Generar Escena de Fondo con IA')}
 						</button>
 
 						<div class="reels-presets" style="margin-top: 0.5rem; margin-bottom: 0;">
@@ -1298,7 +1302,7 @@
 			<div class="row-between" style="margin-bottom: 0.75rem;">
 				<span class="badge mono">{canvasW} × {canvasH} px · {appState.L('Clique e arraste qualquer camada', 'Click and drag any layer', 'Haz clic y arrastra cualquier capa')}</span>
 				<button type="button" class="btn btn-primary" onclick={renderFinalComposition}>
-					🖼️ {appState.L('Gerar Pré-visualização Final', 'Generate Final Preview', 'Generar Vista Previa Final')}
+					🖼️ {appState.L('Finalizar & Pré-visualizar', 'Finish & Preview', 'Finalizar y Previsualizar')}
 				</button>
 			</div>
 
@@ -1771,7 +1775,7 @@
 		border: 1px solid var(--border);
 		box-shadow: 0 18px 42px rgba(0, 0, 0, 0.34);
 		user-select: none;
-		touch-action: none;
+		touch-action: pan-y;
 		transition:
 			width 0.32s cubic-bezier(0.22, 1, 0.36, 1),
 			aspect-ratio 0.32s cubic-bezier(0.22, 1, 0.36, 1);

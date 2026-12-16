@@ -13,6 +13,7 @@
 		loadingLabel = '',
 		minRows = 2,
 		compact = false,
+		submitVariant = 'secondary',
 		onSubmit = undefined
 	}: {
 		value: string;
@@ -25,6 +26,7 @@
 		loadingLabel?: string;
 		minRows?: number;
 		compact?: boolean;
+		submitVariant?: 'primary' | 'secondary';
 		onSubmit?: () => void;
 	} = $props();
 
@@ -74,7 +76,7 @@
 			</span>
 			<button
 				type="button"
-				class="btn btn-primary ag-submit-btn"
+				class="btn {submitVariant === 'primary' ? 'btn-primary' : 'btn-secondary'} ag-submit-btn"
 				disabled={disabled || loading}
 				onclick={() => onSubmit?.()}
 			>

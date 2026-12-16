@@ -120,7 +120,8 @@
 		onRenderPreview?: (result: ProcessedPreviewResult) => void;
 	} = $props();
 
-	// Formato do Flyer
+	// Formato do Flyer (começa no seletor inicial antes de abrir o editor)
+	let formatChosen = $state(false);
 	let canvasW = $state(1080);
 	let canvasH = $state(1350);
 	let stageOrientation = $derived<'landscape' | 'portrait' | 'square'>(
@@ -906,8 +907,12 @@
 		};
 
 		onRenderPreview?.({
-			title: 'Flyer Renderizado em Alta Resolução',
-			subtitle: `${canvasW} × ${canvasH} px · ${layers.length + 1} camadas editáveis`,
+			title: appState.L(
+				'Flyer Pronto em Alta Resolução',
+				'High-Resolution Flyer Ready',
+				'Flyer Listo en Alta Resolución'
+			),
+			subtitle: `${canvasW} × ${canvasH} px · ${layers.length + 1} ${appState.L('camadas editáveis', 'editable layers', 'capas editables')}`,
 			primary: item,
 			gallery: [item],
 			zipDownload: null,
@@ -919,11 +924,40 @@
 <svelte:window onpointerup={endInteraction} />
 
 <div class="flyer-studio">
+	{#if !formatChosen}
+		<!-- SELETOR INICIAL DE FORMATO DO ESTÚDIO DE FLYERS EM CAMADAS COM IA -->
+		<section class="card flyer-format-landing">
+			<h2>📰 {appState.L('Estúdio de Flyers em Camadas com IA', 'Layered Flyers Studio with AI', 'Estudio de Flyers en Capas con IA')}</h2>
+			<p class="muted" style="margin-top: 0.35rem;">
+				{appState.L(
+					'Escolha o formato inicial do seu flyer para abrir o editor em camadas com IA. Você poderá alterar o formato depois a qualquer momento.',
+					'Choose your initial flyer format to open the layered editor with AI. You can still change the format anytime later.',
+					'Elige el formato inicial de tu flyer para abrir el editor en capas con IA. Podrás cambiar el formato en cualquier momento después.'
+				)}
+			</p>
+
+			<div class="flyer-landing-grid">
+				{#each FLYER_PRESETS as pr}
+					<button
+						type="button"
+						class="btn btn-secondary flyer-landing-btn"
+						onclick={() => {
+							switchFlyerSize(pr.w, pr.h);
+							formatChosen = true;
+						}}
+					>
+						<span class="flyer-landing-label">{pr.label}</span>
+						<span class="badge mono">{pr.w} × {pr.h} px</span>
+					</button>
+				{/each}
+			</div>
+		</section>
+	{:else}
 	<!-- BARRA SUPERIOR DA GALERIA DE IMAGENS (OCULTA AUTOMATICAMENTE SE API EXTERNA ESTIVER OFFLINE) -->
 	{#if appState.galleryAvailable}
 		<div class="stock-top-bar card">
 			<span class="stock-top-label">🖼️ {appState.t.galleryModalTitle}</span>
-			<button type="button" class="btn btn-accent" onclick={openTopGallery}>
+			<button type="button" class="btn btn-secondary" onclick={openTopGallery}>
 				{appState.t.galleryButton}
 			</button>
 		</div>
@@ -933,7 +967,12 @@
 	<section class="card flyer-prompt-card">
 		<div class="row-between" style="flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.7rem;">
 			<div>
-				<h2>📰 {appState.L('Estúdio de Flyers em Camadas', 'Layered Flyers Studio', 'Estudio de Flyers en Capas')}</h2>
+				<div class="row-gap" style="margin-bottom: 0.35rem; flex-wrap: wrap;">
+					<button type="button" class="btn btn-secondary" style="padding: 0.35rem 0.7rem; font-size: 0.8rem;" onclick={() => (formatChosen = false)}>
+						← {appState.L('Formatos', 'Formats', 'Formatos')}
+					</button>
+					<h2>📰 {appState.L('Estúdio de Flyers em Camadas com IA', 'Layered Flyers Studio with AI', 'Estudio de Flyers en Capas con IA')}</h2>
+				</div>
 				<p class="muted" style="font-size: 0.84rem;">
 					{appState.L(
 						'Descreva seu flyer e a IA separa automaticamente fundo, formas, imagens e textos em camadas independentes.',
@@ -947,8 +986,7 @@
 				{#each FLYER_PRESETS as pr}
 					<button
 						type="button"
-						class="cat-pill"
-						class:active={canvasW === pr.w && canvasH === pr.h}
+						class="btn {canvasW === pr.w && canvasH === pr.h ? 'btn-secondary active-format-btn' : ''}"
 						onclick={() => switchFlyerSize(pr.w, pr.h)}
 					>
 						{pr.label}
@@ -1011,7 +1049,7 @@
 				)}
 				disabled={planningFlyer}
 				loading={planningFlyer}
-				submitLabel={appState.L('✨ Criar Flyer em Camadas', '✨ Create Layered Flyer', '✨ Crear Flyer en Capas')}
+				submitLabel={appState.L('✨ Criar Flyer em Camadas com IA', '✨ Create Layered Flyer with AI', '✨ Crear Flyer en Capas con IA')}
 				loadingLabel={appState.L('Separando camadas...', 'Separating layers...', 'Separando capas...')}
 				onSubmit={handlePlanFlyerWithAi}
 			/>
@@ -1030,13 +1068,13 @@
 		<aside class="card flyer-sidebar">
 			<!-- ADICIONAR CAMADAS (ATÉ 6 IMAGENS, 6 TEXTOS, 4 FORMAS) -->
 			<div class="flyer-add-grid">
-				<button type="button" class="btn btn-primary" disabled={imageCount >= 6} onclick={() => addImageLayer()}>
+				<button type="button" class="btn btn-secondary" disabled={imageCount >= 6} onclick={() => addImageLayer()}>
 					🖼️ + Img ({imageCount}/6)
 				</button>
-				<button type="button" class="btn btn-accent" disabled={textCount >= 6} onclick={addTextLayer}>
+				<button type="button" class="btn btn-secondary" disabled={textCount >= 6} onclick={addTextLayer}>
 					🔤 + {appState.L('Texto', 'Text', 'Texto')} ({textCount}/6)
 				</button>
-				<button type="button" class="btn" disabled={shapeCount >= 4} onclick={addShapeLayer}>
+				<button type="button" class="btn btn-secondary" disabled={shapeCount >= 4} onclick={addShapeLayer}>
 					🔷 + {appState.L('Forma', 'Shape', 'Forma')} ({shapeCount}/4)
 				</button>
 			</div>
@@ -1200,11 +1238,13 @@
 
 					<button
 						type="button"
-						class="btn btn-primary full"
+						class="btn btn-secondary full"
 						disabled={generatingLayerId === selectedLayer.id}
 						onclick={() => generateImageLayerWithAi(selectedLayer)}
 					>
-						{generatingLayerId === selectedLayer.id ? 'Gerando camada...' : '✨ Gerar esta Camada com IA'}
+						{generatingLayerId === selectedLayer.id
+							? appState.L('Gerando camada com IA...', 'Generating layer with AI...', 'Generando capa con IA...')
+							: appState.L('✨ Gerar esta Camada com IA', '✨ Generate this Layer with AI', '✨ Generar esta Capa con IA')}
 					</button>
 
 					<div class="f-grid-3">
@@ -1354,11 +1394,13 @@
 
 					<button
 						type="button"
-						class="btn btn-primary full"
+						class="btn btn-secondary full"
 						disabled={generatingBg}
 						onclick={generateBackgroundWithAi}
 					>
-						{generatingBg ? 'Gerando fundo...' : '✨ Gerar Fundo com IA'}
+						{generatingBg
+							? appState.L('Gerando fundo com IA...', 'Generating background with AI...', 'Generando fondo con IA...')
+							: appState.L('✨ Gerar Fundo com IA', '✨ Generate Background with AI', '✨ Generar Fondo con IA')}
 					</button>
 
 					<div class="f-grid-3">
@@ -1401,7 +1443,7 @@
 			</div>
 
 			<button type="button" class="btn btn-primary full" style="padding: 0.85rem;" onclick={renderAndExportFlyer}>
-				✨ {appState.L('Renderizar & Pré-visualizar Flyer', 'Render & Preview Flyer', 'Renderizar y Previsualizar Flyer')}
+				✨ {appState.L('Finalizar & Pré-visualizar Flyer', 'Finish & Preview Flyer', 'Finalizar y Previsualizar Flyer')}
 			</button>
 		</aside>
 
@@ -1608,22 +1650,23 @@
 			<div class="flyer-stage-footer">
 				<span class="badge mono">{canvasW} × {canvasH} px</span>
 				<div class="flyer-stage-quick-actions">
-					<button type="button" class="btn" disabled={imageCount >= 6} onclick={() => addImageLayer()}>
+					<button type="button" class="btn btn-secondary" disabled={imageCount >= 6} onclick={() => addImageLayer()}>
 						🖼️ + Img
 					</button>
-					<button type="button" class="btn" disabled={textCount >= 6} onclick={addTextLayer}>
+					<button type="button" class="btn btn-secondary" disabled={textCount >= 6} onclick={addTextLayer}>
 						🔤 + {appState.L('Texto', 'Text', 'Texto')}
 					</button>
-					<button type="button" class="btn" disabled={shapeCount >= 4} onclick={addShapeLayer}>
+					<button type="button" class="btn btn-secondary" disabled={shapeCount >= 4} onclick={addShapeLayer}>
 						🔷 + {appState.L('Forma', 'Shape', 'Forma')}
 					</button>
 					<button type="button" class="btn btn-primary" onclick={renderAndExportFlyer}>
-						✨ {appState.L('Pré-visualizar', 'Preview', 'Previsualizar')}
+						✨ {appState.L('Finalizar & Pré-visualizar', 'Finish & Preview', 'Finalizar y Previsualizar')}
 					</button>
 				</div>
 			</div>
 		</section>
 	</div>
+	{/if}
 </div>
 
 <StockGalleryModal
@@ -1699,10 +1742,40 @@
 		container-name: flyer-studio;
 	}
 
+	.flyer-landing-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+		gap: 0.75rem;
+		margin-top: 1rem;
+	}
+
+	.flyer-landing-btn {
+		flex-direction: column;
+		align-items: flex-start;
+		padding: 1rem 1.05rem;
+		gap: 0.45rem;
+		min-height: 82px;
+		text-align: left;
+	}
+
+	.flyer-landing-label {
+		font-size: 0.96rem;
+		font-weight: 800;
+	}
+
 	.flyer-ratio-pills {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.4rem;
+	}
+
+	.flyer-ratio-pills .btn {
+		padding: 0.42rem 0.75rem;
+		font-size: 0.8rem;
+	}
+
+	.flyer-ratio-pills .active-format-btn {
+		box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand-secondary) 45%, transparent);
 	}
 
 	.planner-test-row {
@@ -1940,7 +2013,7 @@
 		box-shadow: 0 20px 48px rgba(0, 0, 0, 0.38);
 		border: 1px solid var(--border);
 		user-select: none;
-		touch-action: none;
+		touch-action: pan-y;
 		transition:
 			width 0.3s cubic-bezier(0.22, 1, 0.36, 1),
 			aspect-ratio 0.3s cubic-bezier(0.22, 1, 0.36, 1);
