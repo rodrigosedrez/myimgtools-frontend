@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { api, type UserLibraryItemDto, type UserLibraryOverview } from '$lib/api';
+	import { api, toUserSafeError, type UserLibraryItemDto, type UserLibraryOverview } from '$lib/api';
 	import ProtectedPreviewCanvas from '$lib/components/ProtectedPreviewCanvas.svelte';
 	import { UNIVERSAL_IMAGE_ACCEPT } from '$lib/localThumbnailCache';
 	import { appState } from '$lib/stores.svelte';
@@ -135,7 +135,7 @@
 				selectedItem = data.items[0];
 			}
 		} catch (err) {
-			errorMsg = err instanceof Error ? err.message : String(err);
+			errorMsg = toUserSafeError(err, appState.locale);
 		} finally {
 			loading = false;
 		}
@@ -215,7 +215,7 @@
 			selectedItem = created;
 			infoMsg = `"${created.title}" salvo na sua biblioteca!`;
 		} catch (err) {
-			errorMsg = err instanceof Error ? err.message : String(err);
+			errorMsg = toUserSafeError(err, appState.locale);
 		} finally {
 			uploading = false;
 			if (uploadInput) uploadInput.value = '';
@@ -241,7 +241,7 @@
 			document.body.removeChild(a);
 			setTimeout(() => URL.revokeObjectURL(url), 1500);
 		} catch (err) {
-			errorMsg = err instanceof Error ? err.message : String(err);
+			errorMsg = toUserSafeError(err, appState.locale);
 		} finally {
 			downloadingAsset = false;
 		}
@@ -267,7 +267,7 @@
 			const file = new File([blob], fileName, { type: blob.type || 'image/png' });
 			onReuseImageInSection(targetSection, file);
 		} catch (err) {
-			errorMsg = err instanceof Error ? err.message : String(err);
+			errorMsg = toUserSafeError(err, appState.locale);
 		}
 	}
 
@@ -284,7 +284,7 @@
 			await loadLibrary();
 			infoMsg = `"${item.title}" removido da biblioteca.`;
 		} catch (err) {
-			errorMsg = err instanceof Error ? err.message : String(err);
+			errorMsg = toUserSafeError(err, appState.locale);
 		}
 	}
 

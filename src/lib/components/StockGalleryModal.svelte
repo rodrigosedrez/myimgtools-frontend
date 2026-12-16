@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { api } from '$lib/api';
+	import { api, toUserSafeError } from '$lib/api';
 	import { appState } from '$lib/stores.svelte';
 
 	interface GalleryItem {
@@ -88,7 +88,7 @@
 			items = append ? [...items, ...validIncoming] : validIncoming;
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : String(err);
-			errorMsg = msg;
+			errorMsg = toUserSafeError(err, appState.locale);
 			if (msg.includes('503') || msg.toLowerCase().includes('indisponível')) {
 				appState.galleryAvailable = false;
 				onClose();
@@ -116,7 +116,7 @@
 			onClose();
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : String(err);
-			errorMsg = msg;
+			errorMsg = toUserSafeError(err, appState.locale);
 			if (msg.includes('503') || msg.toLowerCase().includes('indisponível')) {
 				appState.galleryAvailable = false;
 				onClose();

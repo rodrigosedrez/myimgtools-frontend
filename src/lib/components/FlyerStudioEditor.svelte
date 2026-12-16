@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { api, type FlyerLayerPlan, type ProcessedPreviewResult } from '$lib/api';
+	import { api, toUserSafeError, type FlyerLayerPlan, type ProcessedPreviewResult } from '$lib/api';
 	import LibraryImagePickerModal from '$lib/components/LibraryImagePickerModal.svelte';
 	import StockGalleryModal from '$lib/components/StockGalleryModal.svelte';
 	import ToneAdjustmentsPanel from '$lib/components/ToneAdjustmentsPanel.svelte';
@@ -369,7 +369,7 @@
 			const charge = await appState.registerProjectModification('Estrutura de Flyer IA', 'ai', 'flyer_plan');
 			studioInfo = `${plan.note} · ${charge.notice}`;
 		} catch (err) {
-			studioError = err instanceof Error ? err.message : String(err);
+			studioError = toUserSafeError(err, appState.locale);
 		} finally {
 			planningFlyer = false;
 		}
@@ -568,7 +568,7 @@
 			const charge = await appState.registerProjectModification('Fundo de Flyer IA', 'ai', 'flyer_bg');
 			studioInfo = `Fundo gerado (${res.providerUsed})! · ${charge.notice}`;
 		} catch (err) {
-			studioError = err instanceof Error ? err.message : String(err);
+			studioError = toUserSafeError(err, appState.locale);
 		} finally {
 			generatingBg = false;
 		}
@@ -601,7 +601,7 @@
 			const charge = await appState.registerProjectModification(`Camada Flyer: ${layer.name}`, 'ai', layer.id);
 			studioInfo = `Camada "${layer.name}" gerada (${res.providerUsed})! · ${charge.notice}`;
 		} catch (err) {
-			studioError = err instanceof Error ? err.message : String(err);
+			studioError = toUserSafeError(err, appState.locale);
 		} finally {
 			generatingLayerId = null;
 		}
@@ -628,7 +628,7 @@
 				studioInfo = `Fundo removido em "${layer.name}"! · ${charge.notice}`;
 			}
 		} catch (err) {
-			studioError = err instanceof Error ? err.message : String(err);
+			studioError = toUserSafeError(err, appState.locale);
 		} finally {
 			layer.removingBg = false;
 		}

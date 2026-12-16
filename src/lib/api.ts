@@ -272,6 +272,37 @@ export interface ProcessedPreviewResult {
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
 
+export const CONNECTION_ERROR_SENTINEL = '__CONNECTION_ERROR__';
+
+const TECHNICAL_ERROR_PATTERN =
+	/\b(http\s*\d{3}|status\s*\d{3}|\.env|[A-Z]{2,}_(KEY|SECRET|TOKEN|URL)|stripe|fal\.ai|pixabay|cloudflare|gemini|photoroom|openai|mainapi|oauth|cors|json|syntaxerror|typeerror|networkerror|failed to fetch|load failed|fetch|timeout|econn|exception|stack|endpoint|parameter|changelog|dashboard\.stripe|token|bearer|unauthorized|forbidden|internal server|bad gateway|service unavailable|not found|401|403|404|500|502|503|504)\b/i;
+
+export function getConnectionErrorMessage(locale: string = 'pt-BR'): string {
+	if (locale === 'en-US') {
+		return 'Connection error with the server. Please check your internet connection and try again shortly.';
+	}
+	if (locale === 'es-419') {
+		return 'Error de conexión con el servidor. Verifica tu conexión a internet e inténtalo de nuevo en unos instantes.';
+	}
+	return 'Erro de conexão com o servidor. Verifique sua internet e tente novamente em instantes.';
+}
+
+/**
+ * Remove qualquer mensagem técnica/direcionada ao desenvolvedor, deixando apenas
+ * mensagens amigáveis de validação do usuário ou a mensagem padrão de erro de conexão.
+ */
+export function toUserSafeError(err: unknown, locale: string = 'pt-BR'): string {
+	const raw = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+	const trimmed = raw.trim();
+	if (!trimmed || trimmed === CONNECTION_ERROR_SENTINEL) {
+		return getConnectionErrorMessage(locale);
+	}
+	if (TECHNICAL_ERROR_PATTERN.test(trimmed)) {
+		return getConnectionErrorMessage(locale);
+	}
+	return trimmed;
+}
+
 function authHeaders(token?: string | null, adminKey?: string | null): Record<string, string> {
 	const h: Record<string, string> = {};
 	if (token) h['Authorization'] = `Bearer ${token}`;
@@ -285,28 +316,27 @@ async function parseJsonOrThrow<T>(res: Response): Promise<T> {
 	try {
 		data = text ? JSON.parse(text) : null;
 	} catch {
-		data = { message: text };
+		data = null;
 	}
 
 	if (!res.ok) {
-		if (res.status === 401) {
-			throw new Error('SessÃƒÂ£o expirada (HTTP 401). Clique em Sair e faÃƒÂ§a login novamente para continuar.');
+		if (res.status >= 500 || res.status === 404 || res.status === 405 || res.status === 408 || res.status === 429) {
+			throw new Error(CONNECTION_ERROR_SENTINEL);
 		}
 		const msg =
-			(data && typeof data === 'object' && ('message' in data || 'error_description' in data || 'error' in data)
-				? String(
-						(data as Record<string, unknown>).message ??
-							(data as Record<string, unknown>).error_description ??
-							(data as Record<string, unknown>).error
-					)
-				: null) || `HTTP ${res.status}`;
+			data && typeof data === 'object' && ('message' in data || 'error_description' in data)
+				? String((data as Record<string, unknown>).message ?? (data as Record<string, unknown>).error_description ?? '')
+				: '';
+		if (!msg || TECHNICAL_ERROR_PATTERN.test(msg)) {
+			throw new Error(CONNECTION_ERROR_SENTINEL);
+		}
 		throw new Error(msg);
 	}
 	return data as T;
 }
 
 /**
- * Baixa um arquivo protegido do microserviÃƒÂ§o via Gateway usando Bearer JWT
+ * Baixa um arquivo protegido do microserviço via Gateway usando Bearer JWT
  * e cria uma Blob URL pronta para <img> e <a download>.
  */
 async function fetchAuthenticatedFile(
@@ -321,7 +351,7 @@ async function fetchAuthenticatedFile(
 		headers: authHeaders(token)
 	});
 	if (!res.ok) {
-		throw new Error(`NÃƒÂ£o foi possÃƒÂ­vel carregar a prÃƒÂ©-visualizaÃƒÂ§ÃƒÂ£o (HTTP ${res.status}).`);
+		throw new Error(CONNECTION_ERROR_SENTINEL);
 	}
 	const blob = await res.blob();
 	const contentType = res.headers.get('content-type') || blob.type || fallbackContentType;
@@ -582,7 +612,7 @@ export const api = {
 
 		return {
 			title: `Imagem convertida para .${meta.targetFormat.toUpperCase()}`,
-			subtitle: `${meta.outputWidth} Ãƒâ€” ${meta.outputHeight} px Ã‚Â· ${(meta.outputSizeBytes / 1024).toFixed(1)} KB`,
+			subtitle: `${meta.outputWidth} × ${meta.outputHeight} px · ${(meta.outputSizeBytes / 1024).toFixed(1)} KB`,
 			elapsedMs: meta.elapsedMs,
 			primary,
 			gallery: [primary],
@@ -661,7 +691,7 @@ export const api = {
 
 		return {
 			title: `Pacote multi-formato gerado (${gallery.length} formatos + ZIP)`,
-			subtitle: `${targetFormatsCsv.toUpperCase()} Ã‚Â· ZIP ${(meta.zipArchiveSizeBytes / 1024).toFixed(1)} KB`,
+			subtitle: `${targetFormatsCsv.toUpperCase()} · ZIP ${(meta.zipArchiveSizeBytes / 1024).toFixed(1)} KB`,
 			elapsedMs: meta.elapsedMs,
 			primary: gallery[0] ?? null,
 			gallery,
@@ -673,7 +703,7 @@ export const api = {
 	},
 
 	// =========================================================================
-	// 2. PRODUÃƒâ€¡ÃƒÆ’O E-COMMERCE, RECORTE GIMP & VÃƒÂDEO (MediaProcessorApi)
+	// 2. PRODUÇÃO E-COMMERCE, RECORTE GIMP & VÍDEO (MediaProcessorApi)
 	// =========================================================================
 	async processEcommercePortal(
 		token: string,
@@ -818,7 +848,7 @@ export const api = {
 		const primary = gallery[0] ?? null;
 		return {
 			title: `Foto pronta para ${opts.platform}`,
-			subtitle: `${opts.width} Ãƒâ€” ${opts.height} px Ã‚Â· ${opts.format.toUpperCase()}`,
+			subtitle: `${opts.width} × ${opts.height} px · ${opts.format.toUpperCase()}`,
 			elapsedMs: meta.elapsedMs,
 			primary,
 			gallery,
@@ -890,7 +920,7 @@ export const api = {
 
 		return {
 			title: 'Recorte aplicado com sucesso',
-			subtitle: `${meta.outputWidth} Ãƒâ€” ${meta.outputHeight} px Ã‚Â· ${(meta.outputSizeBytes / 1024).toFixed(1)} KB`,
+			subtitle: `${meta.outputWidth} × ${meta.outputHeight} px · ${(meta.outputSizeBytes / 1024).toFixed(1)} KB`,
 			primary,
 			gallery: [primary],
 			zipDownload: null,
@@ -935,7 +965,7 @@ export const api = {
 		}>(res);
 
 		const first = meta.outputs?.[0];
-		if (!first) throw new Error('Nenhuma thumbnail retornada pelo processamento de vÃƒÂ­deo.');
+		if (!first) throw new Error('Nenhuma thumbnail retornada pelo processamento de vídeo.');
 
 		const fetched = await fetchAuthenticatedFile('media', first.storageKey, token, first.fileName, 'image/webp');
 		const primary: ProcessedPreviewItem = {
@@ -949,8 +979,8 @@ export const api = {
 		};
 
 		return {
-			title: `Capa extraÃƒÂ­da do vÃƒÂ­deo (${timeSeconds}s)`,
-			subtitle: `${first.width} Ãƒâ€” ${first.height} px Ã‚Â· ${(first.fileSizeBytes / 1024).toFixed(1)} KB`,
+			title: `Capa extraída do vídeo (${timeSeconds}s)`,
+			subtitle: `${first.width} × ${first.height} px · ${(first.fileSizeBytes / 1024).toFixed(1)} KB`,
 			elapsedMs: meta.elapsedMs,
 			primary,
 			gallery: [primary],
@@ -960,7 +990,7 @@ export const api = {
 	},
 
 	// =========================================================================
-	// 3. ESTÃƒÅ¡DIO IA & THUMBNAIL MERGE (AiImageStudioApi)
+	// 3. ESTÚDIO IA & THUMBNAIL MERGE (AiImageStudioApi)
 	// =========================================================================
 	async removeBackgroundAi(token: string, file: File): Promise<ProcessedPreviewResult> {
 		const form = new FormData();
@@ -998,8 +1028,8 @@ export const api = {
 		};
 
 		return {
-			title: 'Fundo removido com transparÃƒÂªncia real (Alpha=0)',
-			subtitle: `${meta.outputWidth} Ãƒâ€” ${meta.outputHeight} px Ã‚Â· Motor: ${meta.providerUsed}`,
+			title: 'Fundo removido com transparência real (Alpha=0)',
+			subtitle: `${meta.outputWidth} × ${meta.outputHeight} px · Motor: ${meta.providerUsed}`,
 			elapsedMs: meta.elapsedMs,
 			primary,
 			gallery: [primary],
@@ -1050,8 +1080,8 @@ export const api = {
 		};
 
 		return {
-			title: 'CenÃƒÂ¡rio contextual gerado com IA',
-			subtitle: `${meta.outputWidth} Ãƒâ€” ${meta.outputHeight} px Ã‚Â· Motor: ${meta.providerUsed}`,
+			title: 'Cenário contextual gerado com IA',
+			subtitle: `${meta.outputWidth} × ${meta.outputHeight} px · Motor: ${meta.providerUsed}`,
 			elapsedMs: meta.elapsedMs,
 			primary,
 			gallery: [primary],
@@ -1093,7 +1123,17 @@ export const api = {
 		width = 1080,
 		height = 1350,
 		locale = 'pt-BR',
-		plannerProvider: 'openai' | 'gemini' | 'cloudflare' | 'local' | 'fal-flux-dev' | 'fal-ideogram' | 'fal-flux-pro' | 'fal-recraft' | 'cloudflare-flux' | 'cloudflare-flux-hq' = 'openai'
+		plannerProvider:
+			| 'openai'
+			| 'gemini'
+			| 'cloudflare'
+			| 'local'
+			| 'fal-flux-dev'
+			| 'fal-ideogram'
+			| 'fal-flux-pro'
+			| 'fal-recraft'
+			| 'cloudflare-flux'
+			| 'cloudflare-flux-hq' = 'openai'
 	): Promise<FlyerLayerPlan> {
 		const res = await fetch(`${API_BASE}/api/v1/gateway/ai/ai/flyer-plan`, {
 			method: 'POST',
@@ -1347,7 +1387,7 @@ export const api = {
 
 		return {
 			title: 'Thumbnail composta gerada',
-			subtitle: `${meta.outputWidth} Ãƒâ€” ${meta.outputHeight} px Ã‚Â· Motor: ${meta.providerUsed}`,
+			subtitle: `${meta.outputWidth} × ${meta.outputHeight} px · Motor: ${meta.providerUsed}`,
 			elapsedMs: meta.elapsedMs,
 			primary,
 			gallery: [primary],
@@ -1357,7 +1397,7 @@ export const api = {
 	},
 
 	// =========================================================================
-	// 4. PRESETS & CATÃƒÂLOGO (MainApi + Redis Cache + PresetsCatalogApi)
+	// 4. PRESETS & CATÁLOGO (MainApi + Redis Cache + PresetsCatalogApi)
 	// =========================================================================
 	async getPlatformPresetsSummary(token: string) {
 		const res = await fetch(`${API_BASE}/api/v1/platform-presets/summary`, {
@@ -1393,7 +1433,7 @@ export const api = {
 	},
 
 	// =========================================================================
-	// 5. BIBLIOTECA DO USUÃƒÂRIO (MainApi Ã¢â‚¬â€ Free 30 dias / Pro Persistente)
+	// 5. BIBLIOTECA DO USUÁRIO (MainApi — Free 30 dias / Pro Persistente)
 	// =========================================================================
 	async getMyLibrary(token: string, category?: string) {
 		const qs = category ? `?category=${encodeURIComponent(category)}` : '';
@@ -1479,7 +1519,7 @@ export const api = {
 
 		const res = await fetch(url, { headers: authHeaders(token) });
 		if (!res.ok) {
-			throw new Error(`Falha ao carregar arquivo da biblioteca (HTTP ${res.status}).`);
+			throw new Error(CONNECTION_ERROR_SENTINEL);
 		}
 		return await res.blob();
 	}

@@ -5,6 +5,7 @@
 	import { cubicOut } from 'svelte/easing';
 	import {
 		api,
+		toUserSafeError,
 		type PlatformPresetItem,
 		type PlatformSummaryResponse,
 		type ProcessedPreviewItem,
@@ -230,7 +231,7 @@
 				await selectEcommercePortal(target);
 			}
 		} catch (err) {
-			errorMessage = err instanceof Error ? err.message : String(err);
+			errorMessage = toUserSafeError(err, appState.locale);
 		} finally {
 			ecomLoadingPortals = false;
 		}
@@ -246,7 +247,7 @@
 			ecomPortalPresets = res.items;
 			ecomPortalCache = res.cacheHeader;
 		} catch (err) {
-			errorMessage = err instanceof Error ? err.message : String(err);
+			errorMessage = toUserSafeError(err, appState.locale);
 		}
 	}
 
@@ -774,7 +775,7 @@
 		try {
 			await fn();
 		} catch (err) {
-			errorMessage = err instanceof Error ? err.message : String(err);
+			errorMessage = toUserSafeError(err, appState.locale);
 		} finally {
 			busy = false;
 		}

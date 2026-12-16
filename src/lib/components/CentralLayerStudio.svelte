@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { api, type ProcessedPreviewResult, type ThumbnailLayerPlan } from '$lib/api';
+	import { api, toUserSafeError, type ProcessedPreviewResult, type ThumbnailLayerPlan } from '$lib/api';
 	import { UNIVERSAL_IMAGE_ACCEPT, resolveBrowserSafePreview } from '$lib/localThumbnailCache';
 	import { appState } from '$lib/stores.svelte';
 	import ToneAdjustmentsPanel from '$lib/components/ToneAdjustmentsPanel.svelte';
@@ -327,7 +327,7 @@
 			const charge = await appState.registerProjectModification('Thumbnail IA em camadas', 'ai', 'plan');
 			studioInfo = `IA fatorou em ${plan.subjects.length} camada(s) de personagem/imagem + ${plan.texts.length} texto(s) + fundo (${plan.engineUsed}) · ${charge.notice}`;
 		} catch (err) {
-			studioError = err instanceof Error ? err.message : String(err);
+			studioError = toUserSafeError(err, appState.locale);
 		} finally {
 			planningAi = false;
 		}
@@ -496,7 +496,7 @@
 				}).catch(() => {});
 			}
 		} catch (err) {
-			studioError = err instanceof Error ? err.message : String(err);
+			studioError = toUserSafeError(err, appState.locale);
 		} finally {
 			generatingBg = false;
 		}
@@ -550,7 +550,7 @@
 				}).catch(() => {});
 			}
 		} catch (err) {
-			studioError = err instanceof Error ? err.message : String(err);
+			studioError = toUserSafeError(err, appState.locale);
 		} finally {
 			generatingLayerId = null;
 		}
@@ -588,7 +588,7 @@
 				studioInfo = `Fundo removido com transparência real em "${layer.name}" · ${charge.notice}`;
 			}
 		} catch (err) {
-			studioError = err instanceof Error ? err.message : String(err);
+			studioError = toUserSafeError(err, appState.locale);
 		} finally {
 			layer.removingBg = false;
 		}
