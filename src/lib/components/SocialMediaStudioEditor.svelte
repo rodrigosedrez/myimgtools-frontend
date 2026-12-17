@@ -167,6 +167,26 @@
 	let voiceChangeTarget = $state('announcer');
 	let transformingVoice = $state(false);
 
+	// Gravação direta pelo Microfone e Câmera do dispositivo
+	let micModalOpen = $state(false);
+	let micRecording = $state(false);
+	let micElapsedSec = $state(0);
+	let micStream: MediaStream | null = null;
+	let micRecorder: MediaRecorder | null = null;
+	let micChunks: Blob[] = [];
+	let micTimer: ReturnType<typeof setInterval> | null = null;
+
+	let camModalOpen = $state(false);
+	let camRecording = $state(false);
+	let camElapsedSec = $state(0);
+	let camFacingMode = $state<'user' | 'environment'>('user');
+	let camIncludeAudio = $state(true);
+	let camPreviewEl: HTMLVideoElement | null = $state(null);
+	let camStream: MediaStream | null = null;
+	let camRecorder: MediaRecorder | null = null;
+	let camChunks: Blob[] = [];
+	let camTimer: ReturnType<typeof setInterval> | null = null;
+
 	// Reprodução sincronizada no preview
 	let isPlaying = $state(false);
 	let playheadSec = $state(0);
@@ -497,6 +517,247 @@
 		};
 		v.onloadedmetadata = () => finalize(v.duration);
 		v.onerror = () => finalize(totalDurationSec);
+	}
+
+	function formatRecTime(sec: number) {
+		const m = Math.floor(sec / 60);
+		const s = sec % 60;
+		return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+	}
+
+	// ===== GRAVAÇÃO PELO MICROFONE DO DISPOSITIVO =====
+	async function openMicRecorder() {
+		studioError = null;
+		if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+			studioError = appState.L(
+				'Seu navegador não permite acesso ao microfone neste ambiente.',
+				'Your browser does not allow microphone access in this environment.',
+				'Tu navegador no permite acceso al micrófono en este entorno.'
+			);
+			return;
+		}
+		micModalOpen = true;
+		micElapsedSec = 0;
+	}
+
+	async function startMicRecording() {
+		studioError = null;
+		try {
+			micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+			const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+				? 'audio/webm;codecs=opus'
+				: MediaRecorder.isTypeSupported('audio/mp4')
+					? 'audio/mp4'
+					: '';
+			micChunks = [];
+			micRecorder = mime ? new MediaRecorder(micStream, { mimeType: mime }) : new MediaRecorder(micStream);
+			micRecorder.ondataavailable = (ev) => {
+				if (ev.data.size > 0) micChunks.push(ev.data);
+			};
+			micRecorder.onstop = () => {
+				const outMime = micRecorder?.mimeType || 'audio/webm';
+				const ext = outMime.includes('mp4') ? 'm4a' : 'webm';
+				const blob = new Blob(micChunks, { type: outMime });
+				if (blob.size > 0) {
+					const file = new File([blob], `mic_${Date.now()}.${ext}`, { type: outMime });
+					const url = URL.createObjectURL(blob);
+					const dur = Math.max(1, micElapsedSec || 3);
+					const track: SocialAudioLayer = {
+						id: uid('smic'),
+						kind: 'audio',
+						sourceType: 'upload',
+						name: `🎤 ${appState.L('Gravação Mic', 'Mic Recording', 'Grabación Mic')} (${dur}s)`,
+						file,
+						audioUrl: url,
+						durationSec: dur,
+						startSec: 0,
+						trimStartSec: 0,
+						trimEndSec: Math.min(dur, totalDurationSec),
+						volume: 100,
+						speed: 1.0,
+						fadeInSec: 0,
+						fadeOutSec: 0.2,
+						muted: false
+					};
+					audioLayers = [...audioLayers, track];
+					selectedId = track.id;
+					if (dur > totalDurationSec) totalDurationSec = Math.min(60, Math.ceil(dur));
+					studioInfo = appState.L('Áudio do microfone adicionado às camadas!', 'Microphone audio added to layers!', '¡Audio del micrófono añadido a las capas!');
+				}
+				closeMicRecorder();
+			};
+			micRecorder.start(250);
+			micRecording = true;
+			micElapsedSec = 0;
+			micTimer = setInterval(() => {
+				micElapsedSec += 1;
+				if (micElapsedSec >= 60) stopMicRecording();
+			}, 1000);
+		} catch {
+			studioError = appState.L(
+				'Permissão do microfone negada ou dispositivo não encontrado.',
+				'Microphone permission denied or device not found.',
+				'Permiso de micrófono denegado o dispositivo no encontrado.'
+			);
+			closeMicRecorder();
+		}
+	}
+
+	function stopMicRecording() {
+		if (micTimer) {
+			clearInterval(micTimer);
+			micTimer = null;
+		}
+		if (micRecorder && micRecorder.state !== 'inactive') {
+			micRecorder.stop();
+		} else {
+			closeMicRecorder();
+		}
+		micRecording = false;
+	}
+
+	function closeMicRecorder() {
+		if (micTimer) {
+			clearInterval(micTimer);
+			micTimer = null;
+		}
+		micRecording = false;
+		if (micStream) {
+			micStream.getTracks().forEach((t) => t.stop());
+			micStream = null;
+		}
+		micRecorder = null;
+		micModalOpen = false;
+	}
+
+	// ===== GRAVAÇÃO PELA CÂMERA DO DISPOSITIVO =====
+	async function startCameraPreview(facing: 'user' | 'environment' = camFacingMode) {
+		if (camStream) {
+			camStream.getTracks().forEach((t) => t.stop());
+			camStream = null;
+		}
+		try {
+			camStream = await navigator.mediaDevices.getUserMedia({
+				video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } },
+				audio: camIncludeAudio
+			});
+			if (camPreviewEl) {
+				camPreviewEl.srcObject = camStream;
+				void camPreviewEl.play().catch(() => {});
+			}
+		} catch {
+			studioError = appState.L(
+				'Permissão da câmera negada ou nenhuma câmera encontrada.',
+				'Camera permission denied or no camera found.',
+				'Permiso de cámara denegado o no se encontró cámara.'
+			);
+			closeCameraRecorder();
+		}
+	}
+
+	async function openCameraRecorder() {
+		studioError = null;
+		if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+			studioError = appState.L(
+				'Seu navegador não permite acesso à câmera neste ambiente.',
+				'Your browser does not allow camera access in this environment.',
+				'Tu navegador no permite acceso a la cámara en este entorno.'
+			);
+			return;
+		}
+		camModalOpen = true;
+		camElapsedSec = 0;
+		await new Promise((r) => setTimeout(r, 40));
+		await startCameraPreview(camFacingMode);
+	}
+
+	async function flipCameraFacing() {
+		if (camRecording) return;
+		camFacingMode = camFacingMode === 'user' ? 'environment' : 'user';
+		await startCameraPreview(camFacingMode);
+	}
+
+	function startCameraRecording() {
+		if (!camStream) return;
+		const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
+			? 'video/webm;codecs=vp9,opus'
+			: MediaRecorder.isTypeSupported('video/webm')
+				? 'video/webm'
+				: MediaRecorder.isTypeSupported('video/mp4')
+					? 'video/mp4'
+					: '';
+		camChunks = [];
+		camRecorder = mime ? new MediaRecorder(camStream, { mimeType: mime }) : new MediaRecorder(camStream);
+		camRecorder.ondataavailable = (ev) => {
+			if (ev.data.size > 0) camChunks.push(ev.data);
+		};
+		camRecorder.onstop = () => {
+			const outMime = camRecorder?.mimeType || 'video/webm';
+			const ext = outMime.includes('mp4') ? 'mp4' : 'webm';
+			const blob = new Blob(camChunks, { type: outMime });
+			if (blob.size > 0) {
+				const file = new File([blob], `camera_${Date.now()}.${ext}`, { type: outMime });
+				const url = URL.createObjectURL(blob);
+				const dur = Math.max(1, camElapsedSec || 4);
+				videoLayer = {
+					id: 'svid_main',
+					kind: 'video',
+					name: `📹 ${appState.L('Vídeo Câmera', 'Camera Video', 'Video Cámara')} (${dur}s)`,
+					file,
+					videoUrl: url,
+					durationSec: dur,
+					startSec: 0,
+					trimStartSec: 0,
+					trimEndSec: dur,
+					volume: 100,
+					speed: 1.0,
+					muted: false,
+					loop: true,
+					visible: true,
+					brightness: 100,
+					contrast: 100,
+					gamma: 1
+				};
+				if (dur > totalDurationSec) totalDurationSec = Math.min(60, Math.ceil(dur));
+				selectedId = 'svid_main';
+				studioInfo = appState.L('Vídeo gravado pela câmera adicionado ao palco!', 'Camera video added to stage!', '¡Video grabado por cámara añadido al lienzo!');
+			}
+			closeCameraRecorder();
+		};
+		camRecorder.start(250);
+		camRecording = true;
+		camElapsedSec = 0;
+		camTimer = setInterval(() => {
+			camElapsedSec += 1;
+			if (camElapsedSec >= 60) stopCameraRecording();
+		}, 1000);
+	}
+
+	function stopCameraRecording() {
+		if (camTimer) {
+			clearInterval(camTimer);
+			camTimer = null;
+		}
+		if (camRecorder && camRecorder.state !== 'inactive') {
+			camRecorder.stop();
+		} else {
+			closeCameraRecorder();
+		}
+		camRecording = false;
+	}
+
+	function closeCameraRecorder() {
+		if (camTimer) {
+			clearInterval(camTimer);
+			camTimer = null;
+		}
+		camRecording = false;
+		if (camStream) {
+			camStream.getTracks().forEach((t) => t.stop());
+			camStream = null;
+		}
+		camRecorder = null;
+		camModalOpen = false;
 	}
 
 	function togglePlayback() {
@@ -864,6 +1125,12 @@
 							}}
 						/>
 					</label>
+					<button type="button" class="btn btn-secondary" onclick={openCameraRecorder}>
+						📹 {appState.L('Gravar Câmera', 'Record Camera', 'Grabar Cámara')}
+					</button>
+					<button type="button" class="btn btn-secondary" onclick={openMicRecorder}>
+						🎤 {appState.L('Gravar Mic', 'Record Mic', 'Grabar Mic')}
+					</button>
 				</div>
 
 				<!-- LISTA UNIFICADA DE CAMADAS (VISUAIS + VÍDEO + MÚLTIPLOS ÁUDIOS) -->
@@ -1327,6 +1594,92 @@
 	</div>
 {/if}
 
+<!-- POPUP GRAVADOR DE MICROFONE DO DISPOSITIVO -->
+{#if micModalOpen}
+	<div class="social-modal-backdrop" role="dialog" aria-modal="true" onclick={(e) => e.target === e.currentTarget && closeMicRecorder()}>
+		<div class="social-modal card" style="max-width: 440px;">
+			<div class="row-between">
+				<h3 style="margin: 0;">🎤 {appState.L('Gravar Áudio pelo Microfone', 'Record Microphone Audio', 'Grabar Audio por Micrófono')}</h3>
+				<button type="button" class="icon-btn" onclick={closeMicRecorder}>✕</button>
+			</div>
+			<div class="rec-stage">
+				<div class="rec-badge" class:recording={micRecording}>
+					<span class="rec-dot"></span>
+					<span>{micRecording ? 'REC' : appState.L('PRONTO', 'READY', 'LISTO')}</span>
+					<strong class="mono">{formatRecTime(micElapsedSec)}</strong>
+				</div>
+				<p class="muted" style="text-align: center; font-size: 0.84rem; margin: 0;">
+					{micRecording
+						? appState.L('Gravando sua voz... clique em Parar para adicionar às camadas.', 'Recording your voice... click Stop to add to layers.', 'Grabando tu voz... haz clic en Detener para añadir a las capas.')
+						: appState.L('Clique em Iniciar Gravação para capturar áudio do seu microfone (até 60s).', 'Click Start Recording to capture audio from your microphone (up to 60s).', 'Haz clic en Iniciar Grabación para capturar audio de tu micrófono (hasta 60s).')}
+				</p>
+			</div>
+			<div class="row-between" style="margin-top: 1rem;">
+				<button type="button" class="btn btn-secondary" onclick={closeMicRecorder}>
+					{appState.L('Cancelar', 'Cancel', 'Cancelar')}
+				</button>
+				{#if !micRecording}
+					<button type="button" class="btn btn-primary" onclick={startMicRecording}>
+						⏺️ {appState.L('Iniciar Gravação', 'Start Recording', 'Iniciar Grabación')}
+					</button>
+				{:else}
+					<button type="button" class="btn btn-danger" onclick={stopMicRecording}>
+						⏹️ {appState.L('Parar e Adicionar', 'Stop & Add', 'Detener y Añadir')}
+					</button>
+				{/if}
+			</div>
+		</div>
+	</div>
+{/if}
+
+<!-- POPUP GRAVADOR DE CÂMERA DO DISPOSITIVO -->
+{#if camModalOpen}
+	<div class="social-modal-backdrop" role="dialog" aria-modal="true" onclick={(e) => e.target === e.currentTarget && closeCameraRecorder()}>
+		<div class="social-modal card" style="max-width: 560px;">
+			<div class="row-between">
+				<h3 style="margin: 0;">📹 {appState.L('Gravar Vídeo pela Câmera', 'Record Video from Camera', 'Grabar Video desde Cámara')}</h3>
+				<button type="button" class="icon-btn" onclick={closeCameraRecorder}>✕</button>
+			</div>
+			<div class="cam-preview-wrap">
+				<video bind:this={camPreviewEl} autoplay muted playsinline class="cam-preview-video"></video>
+				{#if camRecording}
+					<div class="cam-rec-pill">
+						<span class="rec-dot"></span> REC {formatRecTime(camElapsedSec)}
+					</div>
+				{/if}
+			</div>
+			<div class="row-between" style="flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem;">
+				<label style="display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.82rem; cursor: pointer;">
+					<input
+						type="checkbox"
+						bind:checked={camIncludeAudio}
+						disabled={camRecording}
+						onchange={() => void startCameraPreview(camFacingMode)}
+					/>
+					🎤 {appState.L('Gravar com áudio', 'Record with audio', 'Grabar con audio')}
+				</label>
+				<button type="button" class="btn btn-secondary" disabled={camRecording} onclick={flipCameraFacing}>
+					🔄 {appState.L('Alternar Câmera', 'Switch Camera', 'Cambiar Cámara')}
+				</button>
+			</div>
+			<div class="row-between" style="margin-top: 0.9rem;">
+				<button type="button" class="btn btn-secondary" onclick={closeCameraRecorder}>
+					{appState.L('Cancelar', 'Cancel', 'Cancelar')}
+				</button>
+				{#if !camRecording}
+					<button type="button" class="btn btn-primary" onclick={startCameraRecording}>
+						⏺️ {appState.L('Iniciar Gravação', 'Start Recording', 'Iniciar Grabación')}
+					</button>
+				{:else}
+					<button type="button" class="btn btn-danger" onclick={stopCameraRecording}>
+						⏹️ {appState.L('Parar e Usar Vídeo', 'Stop & Use Video', 'Detener y Usar Video')}
+					</button>
+				{/if}
+			</div>
+		</div>
+	</div>
+{/if}
+
 <style>
 	.hidden-file {
 		display: none;
@@ -1677,5 +2030,87 @@
 		.social-ratio-row > * {
 			flex-shrink: 0;
 		}
+	}
+
+	/* ===== POPUPS DE GRAVAÇÃO (MICROFONE E CÂMERA) ===== */
+	.rec-stage {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 0.9rem;
+		padding: 1.4rem 1rem;
+		margin-top: 0.75rem;
+		border-radius: 14px;
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+	}
+	.rec-badge {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.55rem;
+		padding: 0.55rem 1.1rem;
+		border-radius: 999px;
+		background: var(--surface);
+		border: 1.5px solid var(--border);
+		font-size: 1rem;
+		font-weight: 800;
+	}
+	.rec-badge.recording {
+		border-color: #ef4444;
+		color: #ef4444;
+		background: rgba(239, 68, 68, 0.12);
+	}
+	.rec-dot {
+		width: 11px;
+		height: 11px;
+		border-radius: 50%;
+		background: #94a3b8;
+	}
+	.rec-badge.recording .rec-dot,
+	.cam-rec-pill .rec-dot {
+		background: #ef4444;
+		animation: recPulse 1s infinite;
+	}
+	@keyframes recPulse {
+		0%, 100% { opacity: 1; transform: scale(1); }
+		50% { opacity: 0.35; transform: scale(0.8); }
+	}
+	.cam-preview-wrap {
+		position: relative;
+		width: 100%;
+		aspect-ratio: 16 / 9;
+		background: #000;
+		border-radius: 12px;
+		overflow: hidden;
+		margin-top: 0.75rem;
+		border: 1px solid var(--border);
+	}
+	.cam-preview-video {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		display: block;
+	}
+	.cam-rec-pill {
+		position: absolute;
+		top: 10px;
+		left: 10px;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.45rem;
+		padding: 0.3rem 0.7rem;
+		border-radius: 999px;
+		background: rgba(0, 0, 0, 0.75);
+		color: #fff;
+		font-size: 0.78rem;
+		font-weight: 800;
+	}
+	.btn-danger {
+		background: #dc2626;
+		color: #fff;
+		border: 1px solid #ef4444;
+	}
+	.btn-danger:hover {
+		background: #b91c1c;
 	}
 </style>
