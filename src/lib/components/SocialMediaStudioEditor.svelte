@@ -177,7 +177,7 @@
 	// Popups de Edição de Áudio e Vídeo
 	let editingAudioId = $state<string | null>(null);
 	let editingVideoOpen = $state(false);
-	let voiceChangeTarget = $state('announcer');
+	let voiceChangeTarget = $state<string>('female_natural');
 	let transformingVoice = $state(false);
 
 	// Gravação direta pelo Microfone e Câmera do dispositivo + Menus Popup de Áudio e Vídeo
@@ -460,6 +460,22 @@
 
 	async function handleTransformVoiceInPopup(layer: SocialAudioLayer) {
 		if (!token) return;
+		if (!isPaidPlan) {
+			studioError = appState.L(
+				'A troca de voz neural com IA é exclusiva do Plano Pago (Pro).',
+				'AI neural voice transformation is exclusive to the Paid (Pro) plan.',
+				'El cambio de voz neural con IA es exclusivo del Plan Pago (Pro).'
+			);
+			return;
+		}
+		if ((appState.user?.creditBalance ?? 0) < PRO_AUDIO_CREDITS) {
+			studioError = appState.L(
+				`Saldo insuficiente: alterar voz com IA consome ${PRO_AUDIO_CREDITS} créditos.`,
+				`Insufficient balance: AI voice change costs ${PRO_AUDIO_CREDITS} credits.`,
+				`Saldo insuficiente: cambiar voz con IA consume ${PRO_AUDIO_CREDITS} créditos.`
+			);
+			return;
+		}
 		studioError = null;
 		transformingVoice = true;
 		try {
@@ -469,8 +485,12 @@
 			layer.durationSec = Math.max(1, res.durationSeconds || layer.durationSec);
 			layer.trimEndSec = Math.min(layer.durationSec, totalDurationSec);
 			audioLayers = [...audioLayers];
-			await appState.registerProjectModification('Troca de Voz IA Social Mídia', 'ai', 'social_voice');
-			studioInfo = appState.L('Voz transformada com sucesso!', 'Voice transformed successfully!', '¡Voz transformada con éxito!');
+			await appState.chargePremiumCredits(PRO_AUDIO_CREDITS, 'Troca de Voz IA Pro (Social Mídia)', 'social_voice_pro');
+			studioInfo = appState.L(
+				`Voz transformada com sucesso (-${PRO_AUDIO_CREDITS} créditos)!`,
+				`Voice transformed successfully (-${PRO_AUDIO_CREDITS} credits)!`,
+				`¡Voz transformada con éxito (-${PRO_AUDIO_CREDITS} créditos)!`
+			);
 		} catch (err) {
 			studioError = toUserSafeError(err, appState.locale);
 		} finally {
@@ -1409,74 +1429,104 @@
 	{/if}
 </div>
 
-<!-- POPUP DE EDIÇÃO DE ÁUDIO (TEMPO, CORTE, VOLUME, FADE E TROCA DE VOZ COM IA) -->
+<!-- POPUP DE EDIÇÃO DE ÁUDIO (MESMO ESTILO DA GALERIA + MESMO SELETOR DE 10 VOZES DO CRIADOR) -->
 {#if editingAudio}
-	<div class="modal-backdrop" role="dialog" aria-modal="true" tabindex="-1" onclick={() => (editingAudioId = null)}>
-		<div class="card media-edit-modal" onclick={(e) => e.stopPropagation()}>
-			<div class="row-between" style="margin-bottom: 0.75rem;">
-				<h3>🎚️ {appState.L('Editor de Áudio', 'Audio Editor', 'Editor de Audio')} — {editingAudio.name}</h3>
-				<button type="button" class="btn btn-secondary" onclick={() => (editingAudioId = null)}>✕</button>
+	<div class="sg-backdrop" role="dialog" aria-modal="true" tabindex="-1" onclick={() => (editingAudioId = null)}>
+		<div class="sg-modal card" onclick={(e) => e.stopPropagation()}>
+			<div class="sg-head">
+				<div>
+					<h3>🎚️ {appState.L('Editor de Áudio', 'Audio Editor', 'Editor de Audio')} — {editingAudio.name}</h3>
+				</div>
+				<button type="button" class="btn" onclick={() => (editingAudioId = null)} aria-label={appState.t.galleryClose}>
+					✕ {appState.t.galleryClose}
+				</button>
 			</div>
 
-			<audio src={editingAudio.audioUrl} controls style="width: 100%; margin-bottom: 0.85rem;"></audio>
+			<div class="sg-body-wrap">
+				<audio src={editingAudio.audioUrl} controls controlslist="nodownload" style="width: 100%; margin-bottom: 0.85rem;"></audio>
 
-			<div class="f-grid-2">
-				<label class="tiny-range">
-					{appState.L('Início na linha do tempo (s)', 'Timeline start (s)', 'Inicio en línea de tiempo (s)')}: <strong>{editingAudio.startSec}s</strong>
-					<input type="range" min="0" max={Math.max(0, totalDurationSec - 1)} step="0.5" bind:value={editingAudio.startSec} />
-				</label>
-				<label class="tiny-range">
-					{appState.L('Volume', 'Volume', 'Volumen')}: <strong>{editingAudio.volume}%</strong>
-					<input type="range" min="0" max="150" step="5" bind:value={editingAudio.volume} />
-				</label>
-				<label class="tiny-range">
-					{appState.L('Corte inicial (s)', 'Trim start (s)', 'Recorte inicial (s)')}: <strong>{editingAudio.trimStartSec}s</strong>
-					<input type="range" min="0" max={Math.max(0.5, editingAudio.durationSec - 0.5)} step="0.5" bind:value={editingAudio.trimStartSec} />
-				</label>
-				<label class="tiny-range">
-					{appState.L('Corte final (s)', 'Trim end (s)', 'Recorte final (s)')}: <strong>{editingAudio.trimEndSec}s</strong>
-					<input type="range" min={Math.min(editingAudio.durationSec, editingAudio.trimStartSec + 0.5)} max={editingAudio.durationSec} step="0.5" bind:value={editingAudio.trimEndSec} />
-				</label>
-				<label class="tiny-range">
-					{appState.L('Velocidade', 'Speed', 'Velocidad')}: <strong>{editingAudio.speed.toFixed(2)}x</strong>
-					<input type="range" min="0.75" max="1.5" step="0.05" bind:value={editingAudio.speed} />
-				</label>
-				<label class="tiny-range">
-					Fade In / Out: <strong>{editingAudio.fadeInSec}s / {editingAudio.fadeOutSec}s</strong>
-					<input type="range" min="0" max="3" step="0.2" bind:value={editingAudio.fadeOutSec} />
-				</label>
-			</div>
+				<div class="f-grid-2">
+					<label class="tiny-range">
+						{appState.L('Início na linha do tempo (s)', 'Timeline start (s)', 'Inicio en línea de tiempo (s)')}: <strong>{editingAudio.startSec}s</strong>
+						<input type="range" min="0" max={Math.max(0, totalDurationSec - 1)} step="0.5" bind:value={editingAudio.startSec} />
+					</label>
+					<label class="tiny-range">
+						{appState.L('Volume', 'Volume', 'Volumen')}: <strong>{editingAudio.volume}%</strong>
+						<input type="range" min="0" max="150" step="5" bind:value={editingAudio.volume} />
+					</label>
+					<label class="tiny-range">
+						{appState.L('Corte inicial (s)', 'Trim start (s)', 'Recorte inicial (s)')}: <strong>{editingAudio.trimStartSec}s</strong>
+						<input type="range" min="0" max={Math.max(0.5, editingAudio.durationSec - 0.5)} step="0.5" bind:value={editingAudio.trimStartSec} />
+					</label>
+					<label class="tiny-range">
+						{appState.L('Corte final (s)', 'Trim end (s)', 'Recorte final (s)')}: <strong>{editingAudio.trimEndSec}s</strong>
+						<input type="range" min={Math.min(editingAudio.durationSec, editingAudio.trimStartSec + 0.5)} max={editingAudio.durationSec} step="0.5" bind:value={editingAudio.trimEndSec} />
+					</label>
+					<label class="tiny-range">
+						{appState.L('Velocidade', 'Speed', 'Velocidad')}: <strong>{editingAudio.speed.toFixed(2)}x</strong>
+						<input type="range" min="0.75" max="1.5" step="0.05" bind:value={editingAudio.speed} />
+					</label>
+					<label class="tiny-range">
+						Fade In / Out: <strong>{editingAudio.fadeInSec}s / {editingAudio.fadeOutSec}s</strong>
+						<input type="range" min="0" max="3" step="0.2" bind:value={editingAudio.fadeOutSec} />
+					</label>
+				</div>
 
-			<label class="row-gap" style="margin: 0.65rem 0; font-size: 0.85rem; font-weight: 600;">
-				<input type="checkbox" bind:checked={editingAudio.muted} style="width: auto;" />
-				{appState.L('Silenciar esta faixa', 'Mute this track', 'Silenciar esta pista')}
-			</label>
+				<label class="row-gap" style="margin: 0.65rem 0; font-size: 0.85rem; font-weight: 600;">
+					<input type="checkbox" bind:checked={editingAudio.muted} style="width: auto;" />
+					{appState.L('Silenciar esta faixa', 'Mute this track', 'Silenciar esta pista')}
+				</label>
 
-			<!-- TROCA DE VOZ COM IA -->
-			<div class="voice-change-box">
-				<div class="social-block-title">🗣️ {appState.L('Alterar Tipo de Voz com IA', 'Change Voice Style with AI', 'Cambiar Tipo de Voz con IA')}</div>
-				<div class="row-gap" style="margin-top: 0.45rem; flex-wrap: wrap;">
-					<select bind:value={voiceChangeTarget} style="flex: 1; min-width: 180px;">
-						<option value="announcer">{appState.L('Locutor Grave (Estúdio)', 'Deep Studio Announcer', 'Locutor Grave (Estudio)')}</option>
-						<option value="feminine">{appState.L('Voz Feminina Suave', 'Soft Feminine Voice', 'Voz Femenina Suave')}</option>
-						<option value="masculine">{appState.L('Voz Masculina Firme', 'Strong Masculine Voice', 'Voz Masculina Firme')}</option>
-						<option value="youth">{appState.L('Jovem Dinâmico', 'Energetic Youth', 'Joven Dinámico')}</option>
-						<option value="podcast">{appState.L('Rádio / Podcast Limpo', 'Clean Podcast / Radio', 'Radio / Podcast Limpio')}</option>
-						<option value="cinematic">{appState.L('Cinematográfico Épico', 'Epic Cinematic', 'Cinematográfico Épico')}</option>
-						<option value="robot">{appState.L('Robô / Futurista', 'Robot / Futuristic', 'Robot / Futurista')}</option>
-					</select>
-					<button
-						type="button"
-						class="btn btn-secondary"
-						disabled={transformingVoice}
-						onclick={() => editingAudio && handleTransformVoiceInPopup(editingAudio)}
-					>
-						{transformingVoice ? appState.t.processing : '✨ ' + appState.L('Aplicar Voz com IA', 'Apply Voice with AI', 'Aplicar Voz con IA')}
-					</button>
+				<!-- TROCA DE VOZ COM IA (EXATAMENTE O MESMO SELETOR DE 10 VOZES DO CRIADOR POR TEXTO) -->
+				<div class="voice-change-box">
+					<div class="pro-cost-banner" style="margin-bottom: 0.5rem;">
+						<span>🗣️ {appState.L('Alterar Tipo de Voz com IA — 10 Narradores (Pro)', 'Change Voice Style with AI — 10 Narrators (Pro)', 'Cambiar Tipo de Voz con IA — 10 Narradores (Pro)')}</span>
+						<span class="badge mono">🪙 {PRO_AUDIO_CREDITS} {appState.t.credits}</span>
+					</div>
+
+					{#if !isPaidPlan}
+						<p class="muted" style="font-size: 0.84rem; margin: 0.25rem 0;">
+							{appState.L(
+								'A troca de voz neural com IA é exclusiva do Plano Pago (Pro).',
+								'AI neural voice transformation is exclusive to the Paid (Pro) plan.',
+								'El cambio de voz neural con IA es exclusivo del Plan Pago (Pro).'
+							)}
+						</p>
+					{:else}
+						<div class="voice-grid">
+							{#each AI_VOICE_OPTIONS as v (v.id)}
+								<button
+									type="button"
+									class="voice-card"
+									class:selected={voiceChangeTarget === v.id}
+									onclick={() => (voiceChangeTarget = v.id)}
+								>
+									<span class="voice-ico" aria-hidden="true">{v.icon}</span>
+									<div class="voice-meta">
+										<strong>{appState.L(v.pt, v.en, v.es)}</strong>
+										<small>{appState.L(v.descPt, v.descEn, v.descEs)}</small>
+									</div>
+								</button>
+							{/each}
+						</div>
+
+						<div style="display: flex; justify-content: flex-end; margin-top: 0.65rem;">
+							<button
+								type="button"
+								class="btn btn-primary"
+								disabled={transformingVoice}
+								onclick={() => editingAudio && handleTransformVoiceInPopup(editingAudio)}
+							>
+								{transformingVoice
+									? appState.t.processing
+									: `✨ ${appState.L('Aplicar Voz com IA', 'Apply Voice with AI', 'Aplicar Voz con IA')} (${PRO_AUDIO_CREDITS} cr)`}
+							</button>
+						</div>
+					{/if}
 				</div>
 			</div>
 
-			<div class="row-between" style="margin-top: 0.85rem;">
+			<div class="row-between" style="padding-top: 0.5rem; border-top: 1px solid var(--border);">
 				<button
 					type="button"
 					class="btn"
@@ -1495,13 +1545,17 @@
 	</div>
 {/if}
 
-<!-- POPUP DE EDIÇÃO DE VÍDEO (CORTE, VELOCIDADE, VOLUME, LOOP E LUZ/COR) -->
+<!-- POPUP DE EDIÇÃO DE VÍDEO (MESMO ESTILO DA GALERIA) -->
 {#if editingVideoOpen && videoLayer}
-	<div class="modal-backdrop" role="dialog" aria-modal="true" tabindex="-1" onclick={() => (editingVideoOpen = false)}>
-		<div class="card media-edit-modal" onclick={(e) => e.stopPropagation()}>
-			<div class="row-between" style="margin-bottom: 0.75rem;">
-				<h3>🎬 {appState.L('Editor de Vídeo', 'Video Editor', 'Editor de Video')} — {videoLayer.name}</h3>
-				<button type="button" class="btn btn-secondary" onclick={() => (editingVideoOpen = false)}>✕</button>
+	<div class="sg-backdrop" role="dialog" aria-modal="true" tabindex="-1" onclick={() => (editingVideoOpen = false)}>
+		<div class="sg-modal card" onclick={(e) => e.stopPropagation()}>
+			<div class="sg-head">
+				<div>
+					<h3>🎬 {appState.L('Editor de Vídeo', 'Video Editor', 'Editor de Video')} — {videoLayer.name}</h3>
+				</div>
+				<button type="button" class="btn" onclick={() => (editingVideoOpen = false)} aria-label={appState.t.galleryClose}>
+					✕ {appState.t.galleryClose}
+				</button>
 			</div>
 
 			<video
