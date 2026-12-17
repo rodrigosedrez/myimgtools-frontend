@@ -28,6 +28,7 @@
 	// Item selecionado + prévia carregada em memória (Blob protegido)
 	let selectedItem = $state<UserLibraryItemDto | null>(null);
 	let previewBlob = $state<Blob | null>(null);
+	let previewMediaUrl = $state<string | null>(null);
 	let loadingPreview = $state(false);
 	let downloadingAsset = $state(false);
 	let reuseMenuOpen = $state(false);
@@ -35,6 +36,7 @@
 	let uploadInput: HTMLInputElement | null = null;
 
 	const CATEGORY_ICONS: Record<string, string> = {
+		'criacoes-ia': '🤖',
 		ecommerce: '🏪',
 		formatos: '🔄',
 		recorte: '✂️',
@@ -42,6 +44,30 @@
 		thumbnails: '🎬',
 		uploads: '📤'
 	};
+
+	function itemMediaKind(item: UserLibraryItemDto): 'image' | 'audio' | 'video' | 'kit' {
+		if (item.isEcommerceKit) return 'kit';
+		const ct = (item.assetContentType || '').toLowerCase();
+		const fn = (item.assetFileName || '').toLowerCase();
+		if (ct.startsWith('audio/') || fn.endsWith('.mp3') || fn.endsWith('.wav') || fn.endsWith('.ogg') || fn.endsWith('.m4a')) return 'audio';
+		if (ct.startsWith('video/') || fn.endsWith('.mp4') || fn.endsWith('.webm') || fn.endsWith('.mov')) return 'video';
+		return 'image';
+	}
+
+	function itemIcon(item: UserLibraryItemDto): string {
+		const kind = itemMediaKind(item);
+		if (kind === 'kit') return '📦';
+		if (kind === 'audio') return '🎙️';
+		if (kind === 'video') return '🎬';
+		return '🖼️';
+	}
+
+	function categoryDisplayLabel(key: string, fallback: string): string {
+		if (key === 'criacoes-ia') {
+			return appState.L('Criações IA', 'AI Creations', 'Creaciones IA');
+		}
+		return fallback;
+	}
 
 	interface TreeSubFolder {
 		name: string;
@@ -98,12 +124,18 @@
 			}
 			result.push({
 				key,
-				label: val.label,
+				label: categoryDisplayLabel(key, val.label),
 				icon: CATEGORY_ICONS[key] ?? '📁',
 				total,
 				subFolders
 			});
 		}
+		// Mantém a pasta dedicada "Criações IA" sempre em destaque no topo da árvore
+		result.sort((a, b) => {
+			if (a.key === 'criacoes-ia' && b.key !== 'criacoes-ia') return -1;
+			if (b.key === 'criacoes-ia' && a.key !== 'criacoes-ia') return 1;
+			return a.label.localeCompare(b.label);
+		});
 		return result;
 	});
 
@@ -155,6 +187,10 @@
 		let cancelled = false;
 
 		previewBlob = null;
+		if (previewMediaUrl) {
+			URL.revokeObjectURL(previewMediaUrl);
+			previewMediaUrl = null;
+		}
 		reuseMenuOpen = false;
 
 		if (!item || !activeToken) {
@@ -173,6 +209,10 @@
 				const blob = await api.fetchLibraryAssetBlob(activeToken, thumbService, item.thumbnailStorageKey);
 				if (!cancelled) {
 					previewBlob = blob;
+					const kind = itemMediaKind(item);
+					if (kind === 'audio' || kind === 'video') {
+						previewMediaUrl = URL.createObjectURL(blob);
+					}
 				}
 			} catch {
 				if (!cancelled) {
@@ -436,7 +476,7 @@
 																class="tree-leaf-btn"
 																onclick={() => (selectedItem = item)}
 															>
-																<span class="leaf-ico">{item.isEcommerceKit ? '📦' : '🖼️'}</span>
+																<span class="leaf-ico">{itemIcon(item)}</span>
 																<span class="leaf-title">{item.title}</span>
 																{#if item.willBeEvictedNext}
 																	<span class="eviction-pill">
@@ -497,7 +537,7 @@
 			{:else}
 				<div class="viewer-head">
 					<div>
-						<h3>{selectedItem.isEcommerceKit ? '📦' : '🖼️'} {selectedItem.title}</h3>
+						<h3>{itemIcon(selectedItem)} {selectedItem.title}</h3>
 						<div class="muted" style="font-size: 0.8rem;">
 							{selectedItem.folderName} / {selectedItem.subFolder} · {formatDate(selectedItem.createdAtUtc)}
 						</div>
@@ -517,7 +557,7 @@
 									: appState.t.libraryDownloadAsset}
 						</button>
 
-						{#if onReuseImageInSection}
+						{#if onReuseImageInSection && itemMediaKind(selectedItem) === 'image'}
 							<div class="reuse-dropdown">
 								<button
 									type="button"
@@ -565,6 +605,28 @@
 				>
 					{#if loadingPreview}
 						<div class="muted">{appState.t.processing}</div>
+					{:else if previewBlob && itemMediaKind(selectedItem) === 'audio' && previewMediaUrl}
+						<div style="width: 100%; max-width: 460px; padding: 1.5rem; text-align: center;">
+							<div style="font-size: 2.6rem; margin-bottom: 0.75rem;">🎙️</div>
+							<audio
+								src={previewMediaUrl}
+								controls
+								controlslist="nodownload"
+								style="width: 100%;"
+								oncontextmenu={(e) => e.preventDefault()}
+							></audio>
+						</div>
+					{:else if previewBlob && itemMediaKind(selectedItem) === 'video' && previewMediaUrl}
+						<video
+							src={previewMediaUrl}
+							controls
+							controlslist="nodownload noplaybackrate"
+							disablepictureinpicture
+							style="max-width: 100%; max-height: 380px; border-radius: 10px; background: #000;"
+							oncontextmenu={(e) => e.preventDefault()}
+						>
+							<track kind="captions" />
+						</video>
 					{:else if previewBlob}
 						<ProtectedPreviewCanvas
 							blob={previewBlob}

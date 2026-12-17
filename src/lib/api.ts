@@ -272,6 +272,50 @@ export interface ProcessedPreviewResult {
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/,'');
 
+/**
+ * Salva automaticamente TODA criaÃ§Ã£o gerada por IA (imagens, fundos, recortes, Ã¡udios, vÃ­deos)
+ * na pasta dedicada "CriaÃ§Ãµes IA" da Biblioteca do usuÃ¡rio, sem precisar finalizar o projeto.
+ */
+function autoSaveAiCreationToLibrary(
+	token: string,
+	opts: {
+		subFolder: string;
+		title: string;
+		operationType: string;
+		changeDetails: string;
+		storageKey: string;
+		fileName: string;
+		contentType: string;
+		width?: number | null;
+		height?: number | null;
+	}
+) {
+	if (!token || !opts.storageKey) return;
+	void fetch(`${API_BASE}/api/v1/library`, {
+		method: 'POST',
+		headers: {
+			'Content-Type': 'application/json',
+			Authorization: `Bearer ${token}`
+		},
+		body: JSON.stringify({
+			category: 'criacoes-ia',
+			folderName: 'CriaÃ§Ãµes IA',
+			subFolder: opts.subFolder,
+			title: opts.title,
+			operationType: opts.operationType,
+			changeDetails: opts.changeDetails,
+			sourceService: 'ai',
+			thumbnailStorageKey: opts.storageKey,
+			assetStorageKey: opts.storageKey,
+			assetFileName: opts.fileName,
+			assetContentType: opts.contentType,
+			isEcommerceKit: false,
+			width: opts.width ?? null,
+			height: opts.height ?? null
+		})
+	}).catch(() => {});
+}
+
 export const CONNECTION_ERROR_SENTINEL = '__CONNECTION_ERROR__';
 
 const TECHNICAL_ERROR_PATTERN =
@@ -1027,6 +1071,18 @@ export const api = {
 			note: meta.note
 		};
 
+		autoSaveAiCreationToLibrary(token, {
+			subFolder: 'RemoÃ§Ã£o de Fundo',
+			title: `Recorte IA â€” ${file.name.replace(/\.[^.]+$/, '').slice(0, 32)}`,
+			operationType: 'ai_remove_background',
+			changeDetails: `RemoÃ§Ã£o de fundo com IA (${meta.outputWidth} Ã— ${meta.outputHeight} px)`,
+			storageKey: meta.storageKey,
+			fileName: meta.outputFileName,
+			contentType: meta.contentType,
+			width: meta.outputWidth,
+			height: meta.outputHeight
+		});
+
 		return {
 			title: 'Fundo removido com transparÃªncia real (Alpha=0)',
 			subtitle: `${meta.outputWidth} Ã— ${meta.outputHeight} px Â· Motor: ${meta.providerUsed}`,
@@ -1079,6 +1135,18 @@ export const api = {
 			note: meta.note
 		};
 
+		autoSaveAiCreationToLibrary(token, {
+			subFolder: 'CenÃ¡rios IA',
+			title: `CenÃ¡rio IA â€” ${contextPrompt.trim().slice(0, 36) || file.name}`,
+			operationType: 'ai_contextual_scene',
+			changeDetails: `CenÃ¡rio contextual gerado com IA: "${contextPrompt.trim().slice(0, 120)}"`,
+			storageKey: meta.storageKey,
+			fileName: meta.outputFileName,
+			contentType: meta.contentType,
+			width: meta.outputWidth,
+			height: meta.outputHeight
+		});
+
 		return {
 			title: 'CenÃ¡rio contextual gerado com IA',
 			subtitle: `${meta.outputWidth} Ã— ${meta.outputHeight} px Â· Motor: ${meta.providerUsed}`,
@@ -1113,6 +1181,18 @@ export const api = {
 				'image/webp'
 			);
 			plan.background.blobUrl = fetched.blobUrl;
+
+			autoSaveAiCreationToLibrary(token, {
+				subFolder: 'Thumbnails IA',
+				title: `Fundo Thumb IA â€” ${prompt.trim().slice(0, 34)}`,
+				operationType: 'ai_thumbnail_background',
+				changeDetails: `Fundo gerado por IA para Thumbnail: "${prompt.trim().slice(0, 120)}"`,
+				storageKey: plan.background.storageKey,
+				fileName: 'ai_thumbnail_bg.webp',
+				contentType: 'image/webp',
+				width: plan.background.width || width,
+				height: plan.background.height || height
+			});
 		}
 		return plan;
 	},
@@ -1151,6 +1231,18 @@ export const api = {
 					'image/jpeg'
 				);
 				plan.background.blobUrl = fetched.blobUrl;
+
+				autoSaveAiCreationToLibrary(token, {
+					subFolder: 'Flyers IA',
+					title: `Fundo Flyer IA â€” ${prompt.trim().slice(0, 34)}`,
+					operationType: 'ai_flyer_background',
+					changeDetails: `Fundo gerado por IA para Flyer: "${prompt.trim().slice(0, 120)}"`,
+					storageKey: plan.background.storageKey,
+					fileName: 'ai_flyer_bg.jpg',
+					contentType: 'image/jpeg',
+					width: plan.background.width || width,
+					height: plan.background.height || height
+				});
 			} catch {
 				// fallback gradiente
 			}
@@ -1330,6 +1422,18 @@ export const api = {
 			`ai_${opts.layerType}.${ext}`,
 			meta.contentType
 		);
+
+		autoSaveAiCreationToLibrary(token, {
+			subFolder: opts.layerType === 'background' ? 'Fundos IA' : 'Camadas & Elementos IA',
+			title: `${opts.layerType === 'background' ? 'Fundo IA' : 'Elemento IA'} â€” ${opts.prompt.trim().slice(0, 34)}`,
+			operationType: opts.layerType === 'background' ? 'ai_layer_background' : 'ai_layer_subject',
+			changeDetails: `Imagem gerada por IA (${meta.width} Ã— ${meta.height} px): "${opts.prompt.trim().slice(0, 120)}"`,
+			storageKey: meta.storageKey,
+			fileName: `ai_${opts.layerType}.${ext}`,
+			contentType: meta.contentType,
+			width: meta.width,
+			height: meta.height
+		});
 
 		return {
 			...fetched,
@@ -1587,6 +1691,17 @@ export const api = {
 		}>(res);
 		const fetched = await fetchAuthenticatedFile('ai', meta.storageKey, token, meta.fileName, meta.contentType);
 		const file = new File([fetched.blob], meta.fileName, { type: meta.contentType });
+
+		autoSaveAiCreationToLibrary(token, {
+			subFolder: 'Ãudios & Vozes IA',
+			title: `Voz IA â€” ${opts.text.trim().slice(0, 34)}`,
+			operationType: 'ai_tts_audio',
+			changeDetails: `Ãudio gerado com IA (${meta.durationSeconds}s): "${opts.text.trim().slice(0, 120)}"`,
+			storageKey: meta.storageKey,
+			fileName: meta.fileName,
+			contentType: meta.contentType
+		});
+
 		return { ...fetched, file, durationSeconds: meta.durationSeconds, providerUsed: meta.providerUsed };
 	},
 
@@ -1608,6 +1723,17 @@ export const api = {
 		}>(res);
 		const fetched = await fetchAuthenticatedFile('ai', meta.storageKey, token, meta.fileName, meta.contentType);
 		const outFile = new File([fetched.blob], meta.fileName, { type: meta.contentType });
+
+		autoSaveAiCreationToLibrary(token, {
+			subFolder: 'Ãudios & Vozes IA',
+			title: `Voz Transformada IA â€” ${targetVoice}`,
+			operationType: 'ai_voice_change',
+			changeDetails: `TransformaÃ§Ã£o vocal com IA (${targetVoice} Â· ${meta.durationSeconds}s)`,
+			storageKey: meta.storageKey,
+			fileName: meta.fileName,
+			contentType: meta.contentType
+		});
+
 		return { ...fetched, file: outFile, durationSeconds: meta.durationSeconds, providerUsed: meta.providerUsed };
 	},
 
@@ -1637,6 +1763,19 @@ export const api = {
 		}>(res);
 		const fetched = await fetchAuthenticatedFile('ai', meta.storageKey, token, meta.fileName, meta.contentType);
 		const outFile = new File([fetched.blob], meta.fileName, { type: meta.contentType });
+
+		autoSaveAiCreationToLibrary(token, {
+			subFolder: 'VÃ­deos IA',
+			title: `VÃ­deo IA â€” ${opts.prompt.trim().slice(0, 34)}`,
+			operationType: 'ai_short_video',
+			changeDetails: `VÃ­deo curto gerado por IA (${meta.width} Ã— ${meta.height} px Â· ${meta.durationSeconds}s): "${opts.prompt.trim().slice(0, 120)}"`,
+			storageKey: meta.storageKey,
+			fileName: meta.fileName,
+			contentType: meta.contentType,
+			width: meta.width,
+			height: meta.height
+		});
+
 		return {
 			...fetched,
 			file: outFile,
