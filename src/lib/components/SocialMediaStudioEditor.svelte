@@ -161,6 +161,132 @@
 	let previewingVoiceId = $state<string | null>(null);
 	let voicePreviewAudio: HTMLAudioElement | null = null;
 
+	// Músicas Free externas (Freesound CC0 + Jamendo + Local fallback)
+	interface ExternalMusicItem {
+		id: string;
+		title: string;
+		artist: string;
+		provider: string;
+		license: string;
+		durationSeconds: number;
+		previewUrl: string;
+		downloadUrl: string;
+		mood: string;
+	}
+	let musicProvider = $state<'auto' | 'freesound' | 'jamendo' | 'local'>('auto');
+	let musicSearchQuery = $state('');
+	let musicCategory = $state('lofi background music');
+	let externalMusicTracks = $state<ExternalMusicItem[]>([]);
+	let searchingMusic = $state(false);
+	let musicProvidersStatus = $state<{ freesoundConfigured: boolean; jamendoConfigured: boolean }>({
+		freesoundConfigured: false,
+		jamendoConfigured: false
+	});
+	let previewingMusicId = $state<string | null>(null);
+	let musicPreviewAudio: HTMLAudioElement | null = null;
+
+	const MUSIC_CATEGORIES = [
+		{ q: 'lofi background music', pt: 'Lo-Fi Chill', en: 'Lo-Fi Chill', es: 'Lo-Fi Chill' },
+		{ q: 'upbeat pop music', pt: 'Pop Animado', en: 'Upbeat Pop', es: 'Pop Animado' },
+		{ q: 'cinematic epic music', pt: 'Cinematográfico', en: 'Cinematic', es: 'Cinematográfico' },
+		{ q: 'corporate background music', pt: 'Corporativo', en: 'Corporate', es: 'Corporativo' },
+		{ q: 'acoustic guitar music', pt: 'Acústico', en: 'Acoustic', es: 'Acústico' },
+		{ q: 'electronic trap beat', pt: 'Eletrônica / Beat', en: 'Electronic / Beat', es: 'Electrónica / Beat' },
+		{ q: 'whoosh transition sound effect', pt: 'Efeitos Sonoros', en: 'Sound Effects', es: 'Efectos Sonoros' }
+	];
+
+	function stopMusicPreview() {
+		if (musicPreviewAudio) {
+			musicPreviewAudio.pause();
+			musicPreviewAudio = null;
+		}
+		previewingMusicId = null;
+	}
+
+	function toggleMusicPreview(tr: ExternalMusicItem) {
+		if (previewingMusicId === tr.id) {
+			stopMusicPreview();
+			return;
+		}
+		stopMusicPreview();
+		if (!tr.previewUrl) return;
+		const audio = new Audio(tr.previewUrl);
+		musicPreviewAudio = audio;
+		previewingMusicId = tr.id;
+		audio.onended = () => (previewingMusicId = null);
+		audio.onerror = () => (previewingMusicId = null);
+		void audio.play().catch(() => (previewingMusicId = null));
+	}
+
+	async function runExternalMusicSearch(overrideCategory?: string) {
+		if (!token) return;
+		if (overrideCategory !== undefined) musicCategory = overrideCategory;
+		if (musicProvider === 'local') {
+			externalMusicTracks = [];
+			return;
+		}
+		searchingMusic = true;
+		studioError = null;
+		try {
+			const res = await api.searchSocialFreeMusic(token, {
+				provider: musicProvider,
+				query: musicSearchQuery.trim(),
+				category: musicCategory
+			});
+			musicProvidersStatus = {
+				freesoundConfigured: res.freesoundConfigured,
+				jamendoConfigured: res.jamendoConfigured
+			};
+			externalMusicTracks = res.tracks ?? [];
+		} catch (err) {
+			studioError = toUserSafeError(err, appState.locale);
+		} finally {
+			searchingMusic = false;
+		}
+	}
+
+	async function handleImportExternalMusic(tr: ExternalMusicItem): Promise<boolean> {
+		if (!token) return false;
+		stopMusicPreview();
+		studioError = null;
+		loadingMusicId = tr.id;
+		try {
+			const res = await api.importSocialFreeMusic(token, {
+				title: tr.title,
+				audioUrl: tr.downloadUrl || tr.previewUrl,
+				provider: tr.provider === 'freesound' ? 'Freesound (CC0)' : 'Jamendo',
+				maxDurationSeconds: Math.max(totalDurationSec, 30)
+			});
+			const dur = Math.max(1, res.durationSeconds || tr.durationSeconds || totalDurationSec);
+			const track: SocialAudioLayer = {
+				id: uid('smus'),
+				kind: 'audio',
+				sourceType: 'music',
+				name: `🎵 ${tr.title.slice(0, 26)}`,
+				file: res.file,
+				audioUrl: res.blobUrl,
+				durationSec: dur,
+				startSec: 0,
+				trimStartSec: 0,
+				trimEndSec: Math.min(dur, totalDurationSec),
+				volume: 45,
+				speed: 1.0,
+				fadeInSec: 0.5,
+				fadeOutSec: 1.0,
+				muted: false
+			};
+			audioLayers = [...audioLayers, track];
+			selectedId = track.id;
+			studioInfo = appState.L('Música adicionada às camadas!', 'Music added to layers!', '¡Música añadida a las capas!');
+			return true;
+		} catch (err) {
+			studioError = toUserSafeError(err, appState.locale);
+			return false;
+		} finally {
+			loadingMusicId = null;
+		}
+	}
+
 	let ttsText = $state('');
 	let ttsVoice = $state<string>('');
 	let ttsSpeed = $state(1.0);
@@ -844,6 +970,7 @@
 	}
 
 	function closeMicRecorder() {
+		stopMusicPreview();
 		if (micTimer) {
 			clearInterval(micTimer);
 			micTimer = null;
@@ -1929,6 +2056,9 @@
 							const res = await api.getSocialFreeMusicCatalog(token).catch(() => ({ tracks: [] }));
 							freeTracks = res.tracks ?? [];
 						}
+						if (externalMusicTracks.length === 0 && musicProvider !== 'local') {
+							void runExternalMusicSearch();
+						}
 					}}
 				>
 					🎵 {appState.L('Músicas Free', 'Free Music', 'Música Free')}
@@ -2017,27 +2147,126 @@
 						<p class="ai-library-note">{appState.t.aiAutoSaveLibraryNote}</p>
 					</div>
 				{:else if audioMenuTab === 'music'}
-					<div class="music-list">
-						{#each freeTracks as tr}
-							<div class="music-row">
-								<div>
-									<strong>{trackTitle(tr)}</strong>
-									<small class="muted"> · {tr.bpm} BPM</small>
-								</div>
-								<button
-									type="button"
-									class="btn btn-secondary"
-									style="padding: 0.4rem 0.8rem; font-size: 0.82rem;"
-									disabled={loadingMusicId === tr.id}
-									onclick={async () => {
-										const added = await handleAddFreeMusic(tr.id, trackTitle(tr));
-										if (added) closeMicRecorder();
-									}}
-								>
-									{loadingMusicId === tr.id ? '...' : '+ ' + appState.L('Usar', 'Use', 'Usar')}
+					<div class="stack-sm">
+						<!-- Seletor de provedor (Freesound CC0 / Jamendo / Local) + Busca -->
+						<div class="row-gap" style="flex-wrap: wrap;">
+							<select
+								aria-label={appState.L('Fonte de músicas', 'Music source', 'Fuente de música')}
+								bind:value={musicProvider}
+								onchange={() => void runExternalMusicSearch()}
+								style="max-width: 240px;"
+							>
+								<option value="auto">🌐 {appState.L('Automático (Freesound CC0 + Jamendo)', 'Auto (Freesound CC0 + Jamendo)', 'Automático (Freesound CC0 + Jamendo)')}</option>
+								<option value="freesound">🎼 Freesound (CC0 — Domínio Público){musicProvidersStatus.freesoundConfigured ? ' ✓' : ''}</option>
+								<option value="jamendo">🎸 Jamendo (Indie CC){musicProvidersStatus.jamendoConfigured ? ' ✓' : ''}</option>
+								<option value="local">🎹 {appState.L('Trilhas Locais (Instantâneo)', 'Local Tracks (Instant)', 'Pistas Locales (Instantáneo)')}</option>
+							</select>
+							{#if musicProvider !== 'local'}
+								<input
+									type="text"
+									bind:value={musicSearchQuery}
+									placeholder={appState.L('Buscar estilo, clima ou instrumento (ex: lofi, trap, piano)...', 'Search mood, genre or instrument (e.g. lofi, trap, piano)...', 'Buscar estilo, clima o instrumento (ej: lofi, trap, piano)...')}
+									onkeydown={(e) => e.key === 'Enter' && void runExternalMusicSearch()}
+									style="flex: 1; min-width: 180px;"
+								/>
+								<button type="button" class="btn btn-secondary" disabled={searchingMusic} onclick={() => void runExternalMusicSearch()}>
+									{searchingMusic ? '...' : '🔍 ' + appState.L('Buscar', 'Search', 'Buscar')}
 								</button>
+							{/if}
+						</div>
+
+						{#if musicProvider !== 'local'}
+							<div class="row-gap" style="flex-wrap: wrap;">
+								{#each MUSIC_CATEGORIES as cat}
+									<button
+										type="button"
+										class="btn {musicCategory === cat.q && !musicSearchQuery.trim() ? 'btn-secondary active-fmt' : ''}"
+										style="padding: 0.28rem 0.65rem; font-size: 0.76rem;"
+										disabled={searchingMusic}
+										onclick={() => {
+											musicSearchQuery = '';
+											void runExternalMusicSearch(cat.q);
+										}}
+									>
+										{appState.L(cat.pt, cat.en, cat.es)}
+									</button>
+								{/each}
 							</div>
-						{/each}
+						{/if}
+
+						{#if musicProvider !== 'local' && !musicProvidersStatus.freesoundConfigured && !musicProvidersStatus.jamendoConfigured && !searchingMusic}
+							<p class="muted" style="font-size: 0.78rem; margin: 0;">
+								ℹ️ {appState.L(
+									'Exibindo trilhas locais enquanto as chaves Freesound / Jamendo não estão configuradas.',
+									'Showing local tracks while Freesound / Jamendo keys are not configured.',
+									'Mostrando pistas locales mientras las claves de Freesound / Jamendo no están configuradas.'
+								)}
+							</p>
+						{/if}
+
+						{#if searchingMusic}
+							<p class="muted" style="font-size: 0.84rem; text-align: center; padding: 1rem 0;">
+								🔍 {appState.L('Buscando músicas livres de direitos autorais...', 'Searching royalty-free music...', 'Buscando música libre de derechos...')}
+							</p>
+						{:else if musicProvider !== 'local' && externalMusicTracks.length > 0}
+							<div class="music-list">
+								{#each externalMusicTracks as tr}
+									<div class="music-row">
+										<div class="row-gap" style="min-width: 0; flex: 1;">
+											<button
+												type="button"
+												class="voice-preview-btn"
+												title={appState.L('Ouvir prévia', 'Play preview', 'Escuchar previa')}
+												onclick={() => toggleMusicPreview(tr)}
+											>
+												{previewingMusicId === tr.id ? '⏹️' : '▶️'}
+											</button>
+											<div style="min-width: 0;">
+												<strong style="display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{tr.title}</strong>
+												<small class="muted">
+													{tr.artist} · {Math.round(tr.durationSeconds)}s · {tr.license}
+												</small>
+											</div>
+										</div>
+										<button
+											type="button"
+											class="btn btn-secondary"
+											style="padding: 0.4rem 0.8rem; font-size: 0.82rem; flex-shrink: 0;"
+											disabled={loadingMusicId === tr.id}
+											onclick={async () => {
+												const added = await handleImportExternalMusic(tr);
+												if (added) closeMicRecorder();
+											}}
+										>
+											{loadingMusicId === tr.id ? '...' : '+ ' + appState.L('Usar', 'Use', 'Usar')}
+										</button>
+									</div>
+								{/each}
+							</div>
+						{:else}
+							<div class="music-list">
+								{#each freeTracks as tr}
+									<div class="music-row">
+										<div>
+											<strong>{trackTitle(tr)}</strong>
+											<small class="muted"> · {tr.bpm} BPM · CC0</small>
+										</div>
+										<button
+											type="button"
+											class="btn btn-secondary"
+											style="padding: 0.4rem 0.8rem; font-size: 0.82rem;"
+											disabled={loadingMusicId === tr.id}
+											onclick={async () => {
+												const added = await handleAddFreeMusic(tr.id, trackTitle(tr));
+												if (added) closeMicRecorder();
+											}}
+										>
+											{loadingMusicId === tr.id ? '...' : '+ ' + appState.L('Usar', 'Use', 'Usar')}
+										</button>
+									</div>
+								{/each}
+							</div>
+						{/if}
 					</div>
 				{:else}
 					<div class="rec-stage">

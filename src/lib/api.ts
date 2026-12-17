@@ -1696,6 +1696,61 @@ export const api = {
 		return { ...fetched, file, durationSeconds: meta.durationSeconds, providerUsed: meta.providerUsed };
 	},
 
+	async searchSocialFreeMusic(
+		token: string,
+		opts?: { provider?: string; query?: string; category?: string }
+	): Promise<{
+		freesoundConfigured: boolean;
+		jamendoConfigured: boolean;
+		providerUsed: string;
+		tracks: Array<{
+			id: string;
+			title: string;
+			artist: string;
+			provider: string;
+			license: string;
+			durationSeconds: number;
+			previewUrl: string;
+			downloadUrl: string;
+			mood: string;
+		}>;
+	}> {
+		const params = new URLSearchParams();
+		if (opts?.provider) params.set('provider', opts.provider);
+		if (opts?.query) params.set('query', opts.query);
+		if (opts?.category) params.set('category', opts.category);
+		const res = await fetch(`${API_BASE}/api/v1/gateway/ai/ai/social/free-music/search?${params.toString()}`, {
+			headers: authHeaders(token)
+		});
+		return parseJsonOrThrow(res);
+	},
+
+	async importSocialFreeMusic(
+		token: string,
+		opts: { title: string; audioUrl: string; provider?: string; maxDurationSeconds?: number }
+	) {
+		const res = await fetch(`${API_BASE}/api/v1/gateway/ai/ai/social/free-music/import`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+			body: JSON.stringify({
+				title: opts.title,
+				audioUrl: opts.audioUrl,
+				provider: opts.provider ?? 'Biblioteca Free',
+				maxDurationSeconds: opts.maxDurationSeconds ?? 60
+			})
+		});
+		const meta = await parseJsonOrThrow<{
+			storageKey: string;
+			fileName: string;
+			contentType: string;
+			durationSeconds: number;
+			providerUsed: string;
+		}>(res);
+		const fetched = await fetchAuthenticatedFile('ai', meta.storageKey, token, meta.fileName, meta.contentType);
+		const file = new File([fetched.blob], meta.fileName, { type: meta.contentType });
+		return { ...fetched, file, durationSeconds: meta.durationSeconds, providerUsed: meta.providerUsed };
+	},
+
 	async generateSocialTts(
 		token: string,
 		opts: { text: string; voiceProfile: string; locale: string; speed?: number }
