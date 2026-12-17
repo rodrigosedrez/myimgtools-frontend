@@ -68,6 +68,8 @@
 		kind: 'audio';
 		sourceType: 'tts' | 'music' | 'upload';
 		name: string;
+		scriptText?: string;
+		voiceId?: string;
 		file: File;
 		audioUrl: string;
 		durationSec: number;
@@ -158,6 +160,43 @@
 	let narratorGenderFilter = $state<'all' | 'female' | 'male' | 'neutral'>('all');
 	let previewingVoiceId = $state<string | null>(null);
 	let voicePreviewAudio: HTMLAudioElement | null = null;
+	let playingLocalizedDemo = $state(false);
+	let loadingLocalizedDemo = $state(false);
+	let localizedDemoUrls = $state<Record<string, string>>({});
+
+	async function toggleLocalizedLanguageDemo() {
+		if (!token) return;
+		if (voicePreviewAudio) {
+			voicePreviewAudio.pause();
+			voicePreviewAudio = null;
+		}
+		previewingVoiceId = null;
+		if (playingLocalizedDemo) {
+			playingLocalizedDemo = false;
+			return;
+		}
+		const locKey = appState.locale || locale || 'pt-BR';
+		loadingLocalizedDemo = true;
+		studioError = null;
+		try {
+			let url = localizedDemoUrls[locKey];
+			if (!url) {
+				url = await api.fetchSocialSampleDemoBlobUrl(token, locKey);
+				localizedDemoUrls = { ...localizedDemoUrls, [locKey]: url };
+			}
+			const audio = new Audio(url);
+			voicePreviewAudio = audio;
+			playingLocalizedDemo = true;
+			audio.onended = () => (playingLocalizedDemo = false);
+			audio.onerror = () => (playingLocalizedDemo = false);
+			await audio.play();
+		} catch (err) {
+			playingLocalizedDemo = false;
+			studioError = toUserSafeError(err, appState.locale);
+		} finally {
+			loadingLocalizedDemo = false;
+		}
+	}
 
 	let ttsText = $state('');
 	let ttsVoice = $state<string>('');
@@ -265,6 +304,66 @@
 	let dragStartY = 0;
 	let dragOrigX = 50;
 	let dragOrigY = 50;
+
+	// Arraste horizontal de clips (áudio/vídeo) na Linha do Tempo
+	let draggingClip = $state<{ kind: 'audio' | 'video'; id: string; trackWidth: number; startX: number; origStartSec: number } | null>(null);
+
+	function startTimelineClipDrag(kind: 'audio' | 'video', id: string, origStartSec: number, e: PointerEvent) {
+		const target = e.currentTarget as HTMLElement;
+		const trackEl = target.closest('.tl-track') as HTMLElement | null;
+		if (!trackEl) return;
+		e.stopPropagation();
+		target.setPointerCapture(e.pointerId);
+		draggingClip = {
+			kind,
+			id,
+			trackWidth: Math.max(80, trackEl.getBoundingClientRect().width),
+			startX: e.clientX,
+			origStartSec
+		};
+	}
+
+	function moveTimelineClipDrag(e: PointerEvent) {
+		if (!draggingClip) return;
+		const dx = e.clientX - draggingClip.startX;
+		const deltaSec = (dx / draggingClip.trackWidth) * totalDurationSec;
+		const snapped = Math.round(Math.max(0, Math.min(totalDurationSec - 0.5, draggingClip.origStartSec + deltaSec)) * 2) / 2;
+
+		if (draggingClip.kind === 'video' && videoLayer) {
+			videoLayer.startSec = snapped;
+		} else if (draggingClip.kind === 'audio') {
+			const aud = audioLayers.find((a) => a.id === draggingClip!.id);
+			if (aud) {
+				aud.startSec = snapped;
+				audioLayers = [...audioLayers];
+			}
+		}
+	}
+
+	function endTimelineClipDrag() {
+		draggingClip = null;
+	}
+
+	function openAudioEditorPopup(aud: SocialAudioLayer) {
+		if (aud.scriptText === undefined) aud.scriptText = '';
+		editingAudioId = aud.id;
+		if (aud.voiceId) {
+			voiceChangeTarget = aud.voiceId;
+		} else if (!voiceChangeTarget && narratorVoices.length > 0) {
+			voiceChangeTarget = narratorVoices[0].voiceId;
+		}
+	}
+
+	let timelineRulerMarks = $derived.by(() => {
+		const steps = 4;
+		const out: Array<{ sec: number; pct: number }> = [];
+		for (let i = 0; i <= steps; i++) {
+			const pct = (i / steps) * 100;
+			const sec = Math.round((totalDurationSec * i) / steps);
+			out.push({ sec, pct });
+		}
+		return out;
+	});
 
 	let selectedVisual = $derived(visualLayers.find((l) => l.id === selectedId) ?? null);
 	let editingAudio = $derived(audioLayers.find((a) => a.id === editingAudioId) ?? null);
@@ -418,6 +517,8 @@
 				kind: 'audio',
 				sourceType: 'tts',
 				name: `🎙️ ${ttsText.trim().slice(0, 22)}`,
+				scriptText: ttsText.trim(),
+				voiceId: ttsVoice,
 				file: res.file,
 				audioUrl: res.blobUrl,
 				durationSec: dur,
@@ -531,17 +632,31 @@
 		studioError = null;
 		transformingVoice = true;
 		try {
-			const res = await api.transformSocialVoice(token, layer.file, voiceChangeTarget);
+			const savedScript = (layer.scriptText ?? '').trim();
+			const res = savedScript
+				? await api.generateSocialTts(token, {
+						text: savedScript,
+						voiceProfile: voiceChangeTarget,
+						locale,
+						speed: Math.min(1.2, Math.max(0.7, layer.speed || 1.0))
+					})
+				: await api.transformSocialVoice(token, layer.file, voiceChangeTarget);
+
 			layer.file = res.file;
 			layer.audioUrl = res.blobUrl;
+			layer.voiceId = voiceChangeTarget;
+			if (savedScript) {
+				layer.name = `🎙️ ${savedScript.slice(0, 22)}`;
+			}
 			layer.durationSec = Math.max(1, res.durationSeconds || layer.durationSec);
+			layer.trimStartSec = 0;
 			layer.trimEndSec = Math.min(layer.durationSec, totalDurationSec);
 			audioLayers = [...audioLayers];
-			await appState.chargePremiumCredits(PRO_AUDIO_CREDITS, 'Troca de Voz IA Pro (Social Mídia)', 'social_voice_pro');
+			await appState.chargePremiumCredits(PRO_AUDIO_CREDITS, 'Troca de Narrador IA Pro (Social Mídia)', 'social_voice_pro');
 			studioInfo = appState.L(
-				`Voz transformada com sucesso (-${PRO_AUDIO_CREDITS} créditos)!`,
-				`Voice transformed successfully (-${PRO_AUDIO_CREDITS} credits)!`,
-				`¡Voz transformada con éxito (-${PRO_AUDIO_CREDITS} créditos)!`
+				`Narrador atualizado com sucesso (-${PRO_AUDIO_CREDITS} créditos)!`,
+				`Narrator updated successfully (-${PRO_AUDIO_CREDITS} credits)!`,
+				`¡Narrador actualizado con éxito (-${PRO_AUDIO_CREDITS} créditos)!`
 			);
 		} catch (err) {
 			studioError = toUserSafeError(err, appState.locale);
@@ -1303,7 +1418,7 @@
 									<span class="truncate">{aud.name} ({aud.startSec}s · {Math.round(aud.volume)}%)</span>
 								</button>
 								<div class="layer-btns">
-									<button type="button" class="mini-edit-btn" title={appState.L('Editar Áudio', 'Edit Audio', 'Editar Audio')} onclick={() => (editingAudioId = aud.id)}>
+									<button type="button" class="mini-edit-btn" title={appState.L('Editar Áudio', 'Edit Audio', 'Editar Audio')} onclick={() => openAudioEditorPopup(aud)}>
 										🎚️
 									</button>
 									<button type="button" onclick={() => (audioLayers = audioLayers.filter((x) => x.id !== aud.id))}>✕</button>
@@ -1426,23 +1541,82 @@
 					</div>
 				</div>
 
-				<!-- MINI LINHA DO TEMPO (VÍDEO + MÚLTIPLAS CAMADAS DE ÁUDIO) -->
-				<div class="mini-timeline">
-					<div class="row-between" style="margin-bottom: 0.4rem;">
-						<span class="muted" style="font-size: 0.78rem; font-weight: 700;">
-							🎞️ {appState.L('Linha do Tempo', 'Timeline', 'Línea de Tiempo')} (0s — {totalDurationSec}s)
+				<!-- LINHA DO TEMPO REMODELADA (RÉGUA DE TEMPO + ARRASTE DE CLIPS + TOOLTIPS + MOBILE) -->
+				<div
+					class="mini-timeline"
+					role="region"
+					aria-label={appState.L('Linha do Tempo', 'Timeline', 'Línea de Tiempo')}
+					onpointermove={moveTimelineClipDrag}
+					onpointerup={endTimelineClipDrag}
+					onpointercancel={endTimelineClipDrag}
+				>
+					<div class="row-between" style="flex-wrap: wrap; gap: 0.4rem;">
+						<span class="muted" style="font-size: 0.78rem; font-weight: 800;">
+							🎞️ {appState.L('Linha do Tempo — arraste os clips para posicionar o início', 'Timeline — drag clips to set start time', 'Línea de Tiempo — arrastra los clips para fijar el inicio')}
 						</span>
 						<span class="badge mono">{playheadSec.toFixed(1)}s / {totalDurationSec}s</span>
 					</div>
 
-					{#if videoLayer}
+					<!-- RÉGUA DE TEMPO TOTAL DO VÍDEO -->
+					<div class="tl-ruler-row">
+						<span class="tl-ruler-spacer">{appState.L('Camadas', 'Layers', 'Capas')}</span>
+						<div class="tl-ruler">
+							{#each timelineRulerMarks as mark}
+								<span class="tl-mark" style="left: {mark.pct}%;">{mark.sec}s</span>
+							{/each}
+							<div class="tl-playhead" style="left: {Math.min(100, (playheadSec / Math.max(1, totalDurationSec)) * 100)}%;"></div>
+						</div>
+						<span class="tl-ruler-act"></span>
+					</div>
+
+					<!-- CAMADAS VISUAIS (IMAGENS E TEXTOS) COM TOOLTIP DO NOME DA CAMADA -->
+					{#each visualLayers as vLayer (vLayer.id)}
 						<div class="tl-row">
-							<span class="tl-label truncate">🎬 {videoLayer.name}</span>
+							<span
+								class="tl-label truncate"
+								title={vLayer.kind === 'text' ? `${vLayer.name}: ${vLayer.text}` : vLayer.name}
+							>
+								{vLayer.kind === 'image' ? '🖼️' : '🔤'} {vLayer.name}
+							</span>
 							<div class="tl-track">
 								<div
-									class="tl-clip tl-video"
-									style="left:{Math.min(95, (videoLayer.startSec / totalDurationSec) * 100)}%; width:{Math.min(100, (Math.max(0.5, videoLayer.trimEndSec - videoLayer.trimStartSec) / totalDurationSec) * 100)}%;"
-								></div>
+									class="tl-clip tl-visual"
+									title={vLayer.kind === 'text' ? `${vLayer.name}: ${vLayer.text}` : vLayer.name}
+									style="left: 0%; width: 100%;"
+								>
+									<span class="tl-clip-txt">{vLayer.kind === 'text' ? vLayer.text : vLayer.name}</span>
+								</div>
+								<div class="tl-playhead" style="left: {Math.min(100, (playheadSec / Math.max(1, totalDurationSec)) * 100)}%;"></div>
+							</div>
+							<button type="button" class="btn btn-secondary tl-edit-btn" onclick={() => (selectedId = vLayer.id)}>
+								✏️
+							</button>
+						</div>
+					{/each}
+
+					<!-- CAMADA DE VÍDEO (ARRASTÁVEL + TOOLTIP COM NOME DA CAMADA) -->
+					{#if videoLayer}
+						{@const vidDur = Math.max(0.5, videoLayer.trimEndSec - videoLayer.trimStartSec)}
+						<div class="tl-row">
+							<span class="tl-label truncate" title={videoLayer.name}>
+								🎬 {videoLayer.name}
+							</span>
+							<div class="tl-track">
+								<div
+									class="tl-clip tl-video tl-draggable"
+									role="slider"
+									tabindex="0"
+									aria-label={videoLayer.name}
+									aria-valuemin={0}
+									aria-valuemax={totalDurationSec}
+									aria-valuenow={videoLayer.startSec}
+									title={`${videoLayer.name} (${videoLayer.startSec}s → ${(videoLayer.startSec + vidDur).toFixed(1)}s)`}
+									style="left:{Math.min(95, (videoLayer.startSec / totalDurationSec) * 100)}%; width:{Math.min(100, (vidDur / totalDurationSec) * 100)}%;"
+									onpointerdown={(e) => startTimelineClipDrag('video', videoLayer!.id, videoLayer!.startSec, e)}
+								>
+									<span class="tl-clip-txt">↔ {videoLayer.startSec}s</span>
+								</div>
+								<div class="tl-playhead" style="left: {Math.min(100, (playheadSec / Math.max(1, totalDurationSec)) * 100)}%;"></div>
 							</div>
 							<button type="button" class="btn btn-secondary tl-edit-btn" onclick={() => (editingVideoOpen = true)}>
 								✏️ {appState.L('Editar', 'Edit', 'Editar')}
@@ -1450,28 +1624,44 @@
 						</div>
 					{/if}
 
+					<!-- CAMADAS DE ÁUDIO (ARRASTÁVEIS PARA COLAGEM SEQUENCIAL + TOOLTIP COM TEXTO DO ÁUDIO) -->
 					{#each audioLayers as aud (aud.id)}
+						{@const audDur = Math.max(0.5, aud.trimEndSec - aud.trimStartSec)}
+						{@const audTooltip = aud.scriptText ? aud.scriptText : aud.name}
 						<div class="tl-row">
-							<span class="tl-label truncate">{aud.name}</span>
+							<span class="tl-label truncate" title={audTooltip}>
+								{aud.name}
+							</span>
 							<div class="tl-track">
 								<div
-									class="tl-clip tl-audio"
+									class="tl-clip tl-audio tl-draggable"
 									class:muted-clip={aud.muted}
-									style="left:{Math.min(95, (aud.startSec / totalDurationSec) * 100)}%; width:{Math.min(100, (Math.max(0.5, aud.trimEndSec - aud.trimStartSec) / totalDurationSec) * 100)}%;"
-								></div>
+									role="slider"
+									tabindex="0"
+									aria-label={audTooltip}
+									aria-valuemin={0}
+									aria-valuemax={totalDurationSec}
+									aria-valuenow={aud.startSec}
+									title={`${audTooltip} (${aud.startSec}s → ${(aud.startSec + audDur).toFixed(1)}s)`}
+									style="left:{Math.min(95, (aud.startSec / totalDurationSec) * 100)}%; width:{Math.min(100, (audDur / totalDurationSec) * 100)}%;"
+									onpointerdown={(e) => startTimelineClipDrag('audio', aud.id, aud.startSec, e)}
+								>
+									<span class="tl-clip-txt">↔ {aud.startSec}s</span>
+								</div>
+								<div class="tl-playhead" style="left: {Math.min(100, (playheadSec / Math.max(1, totalDurationSec)) * 100)}%;"></div>
 							</div>
-							<button type="button" class="btn btn-secondary tl-edit-btn" onclick={() => (editingAudioId = aud.id)}>
+							<button type="button" class="btn btn-secondary tl-edit-btn" onclick={() => openAudioEditorPopup(aud)}>
 								🎚️ {appState.L('Editar', 'Edit', 'Editar')}
 							</button>
 						</div>
 					{/each}
 
 					{#if !videoLayer && audioLayers.length === 0}
-						<p class="muted" style="font-size: 0.78rem; margin: 0;">
+						<p class="muted" style="font-size: 0.76rem; margin: 0.15rem 0 0;">
 							{appState.L(
-								'Adicione um vídeo curto ou uma faixa de áudio/música no painel lateral para controlar o tempo aqui.',
-								'Add a short video or an audio/music track from the panel to control timing here.',
-								'Añade un video corto o una pista de audio/música desde el panel para controlar el tiempo aquí.'
+								'Adicione vídeos ou áudios em "Criar novo" para arrastá-los e montar sua colagem na linha do tempo.',
+								'Add videos or audios in "Create new" to drag and arrange them along the timeline.',
+								'Añade videos o audios en "Crear nuevo" para arrastrarlos y armar tu mezcla en la línea de tiempo.'
 							)}
 						</p>
 					{/if}
@@ -1582,24 +1772,36 @@
 					{appState.L('Silenciar esta faixa', 'Mute this track', 'Silenciar esta pista')}
 				</label>
 
-				<!-- TROCA DE NARRADOR COM IA (EXATAMENTE O MESMO SISTEMA DO CRIADOR DE NARRAÇÃO POR IA) -->
+				<!-- TROCA DE NARRADOR COM IA (TEXTO SALVO EDITÁVEL + MESMO SISTEMA DO CRIADOR) -->
 				<div class="voice-change-box">
 					<div class="pro-cost-banner" style="margin-bottom: 0.5rem;">
-						<span>🗣️ {appState.L('Alterar Narrador com IA (Pro)', 'Change Narrator with AI (Pro)', 'Cambiar Narrador con IA (Pro)')}</span>
+						<span>🗣️ {appState.L('Trocar Narrador / Ajustar Texto com IA (Pro)', 'Change Narrator / Fine-Tune Script with AI (Pro)', 'Cambiar Narrador / Ajustar Guion con IA (Pro)')}</span>
 						<span class="badge mono">🪙 {PRO_AUDIO_CREDITS} {appState.t.credits}</span>
 					</div>
 
+					<div style="margin-bottom: 0.55rem;">
+						<span class="muted" style="display: block; font-size: 0.76rem; font-weight: 700; margin-bottom: 0.25rem;">
+							📝 {appState.L('Texto da narração (salvo para ajuste fino ou troca de narrador):', 'Narration script (saved for fine-tuning or changing narrator):', 'Texto de narración (guardado para ajuste fino o cambio de narrador):')}
+						</span>
+						<AutoGrowPromptBox
+							compact
+							minRows={2}
+							placeholder={appState.L('Digite ou ajuste o texto da narração para gerar com outro narrador...', 'Type or edit the narration script to generate with another narrator...', 'Escribe o edita el texto de narración para generar con otro narrador...')}
+							bind:value={editingAudio.scriptText}
+						/>
+					</div>
+
+					{@render narratorPicker(voiceChangeTarget, (id) => (voiceChangeTarget = id))}
+
 					{#if !isPaidPlan}
-						<p class="muted" style="font-size: 0.84rem; margin: 0.25rem 0;">
-							{appState.L(
-								'A troca de narrador com IA é exclusiva do Plano Pago (Pro).',
-								'AI narrator transformation is exclusive to the Paid (Pro) plan.',
-								'El cambio de narrador con IA es exclusivo del Plan Pago (Pro).'
+						<p class="muted" style="font-size: 0.82rem; margin: 0.45rem 0 0;">
+							🔒 {appState.L(
+								'Você pode ouvir as amostras acima, mas a geração e troca de narrador com IA são exclusivas do Plano Pago (Pro).',
+								'You can preview the samples above, while AI narration & narrator switching are exclusive to the Paid (Pro) plan.',
+								'Puedes escuchar las muestras arriba, pero la generación y cambio de narrador con IA son exclusivos del Plan Pago (Pro).'
 							)}
 						</p>
 					{:else}
-						{@render narratorPicker(voiceChangeTarget, (id) => (voiceChangeTarget = id))}
-
 						<div style="display: flex; justify-content: flex-end; margin-top: 0.65rem;">
 							<button
 								type="button"
@@ -1762,27 +1964,47 @@
 				{:else if audioMenuTab === 'ai'}
 					<div class="stack-sm">
 						<div class="pro-cost-banner">
-							<span>⭐ {appState.L('Exclusivo Plano Pago — 10 Vozes Neurais de Estúdio', 'Paid Plan Exclusive — 10 Studio Neural Voices', 'Exclusivo Plan Pago — 10 Voces Neurales de Estudio')}</span>
+							<span>⭐ {appState.L('Exclusivo Plano Pago — Narradores Humanos de Estúdio', 'Paid Plan Exclusive — Studio Human Narrators', 'Exclusivo Plan Pago — Narradores Humanos de Estudio')}</span>
 							<span class="badge mono">🪙 {PRO_AUDIO_CREDITS} {appState.t.credits}</span>
 						</div>
-						{#if !isPaidPlan}
-							<p class="muted" style="font-size: 0.86rem; margin: 0.35rem 0;">
-								{appState.L(
-									'Faça upgrade para o Plano Pago para gerar narrações com nossas 10 vozes neurais de estúdio. Você pode gravar pelo Microfone ou usar Músicas Free gratuitamente!',
-									'Upgrade to the Paid Plan to generate voiceovers with our 10 studio neural voices. You can still record with your Microphone or use Free Music!',
-									'Actualiza al Plan Pago para generar locuciones con nuestras 10 voces neurales de estudio. ¡Puedes grabar con tu Micrófono o usar Música Free gratis!'
-								)}
-							</p>
-						{:else}
+
+						<!-- TESTE DE ÁUDIO NO IDIOMA DA PÁGINA (DISPONÍVEL ATÉ NO PLANO FREE!) -->
+						<div class="demo-sample-bar">
+							<div>
+								<strong>🎧 {appState.L('Ouça um exemplo real em Português (BR)', 'Listen to a real sample in English', 'Escucha una muestra real en Español')}</strong>
+								<small class="muted" style="display: block;">
+									{appState.L('Demonstração gratuita da qualidade de estúdio (não consome créditos).', 'Free studio quality preview (does not consume credits).', 'Demostración gratuita de calidad de estudio (no consume créditos).')}
+								</small>
+							</div>
+							<button type="button" class="btn btn-secondary" disabled={loadingLocalizedDemo} onclick={toggleLocalizedLanguageDemo}>
+								{loadingLocalizedDemo
+									? '...'
+									: playingLocalizedDemo
+										? '⏹️ ' + appState.L('Parar Exemplo', 'Stop Sample', 'Detener Muestra')
+										: '▶️ ' + appState.L('Ouvir Exemplo', 'Play Sample', 'Escuchar Muestra')}
+							</button>
+						</div>
+
+						{#if isPaidPlan}
 							<AutoGrowPromptBox
 								compact
 								minRows={3}
 								placeholder={appState.L('Digite o roteiro da narração para gerar áudio com IA...', 'Type the narration script to generate audio with AI...', 'Escribe el guion de narración para generar audio con IA...')}
 								bind:value={ttsText}
 							/>
+						{/if}
 
-							{@render narratorPicker(ttsVoice, (id) => (ttsVoice = id))}
+						{@render narratorPicker(ttsVoice, (id) => (ttsVoice = id))}
 
+						{#if !isPaidPlan}
+							<div class="pro-lock-notice">
+								🔒 {appState.L(
+									'Você pode ouvir o exemplo no seu idioma e testar as amostras dos narradores acima! Para gerar suas próprias narrações personalizadas com IA, faça upgrade para o Plano Pago.',
+									'You can play the sample in your language and preview all narrators above! To generate custom AI narrations, upgrade to the Paid Plan.',
+									'¡Puedes escuchar el ejemplo en tu idioma y probar las muestras de los narradores arriba! Para generar tus propias narraciones con IA, actualiza al Plan Pago.'
+								)}
+							</div>
+						{:else}
 							<div class="row-between" style="flex-wrap: wrap; gap: 0.75rem; margin-top: 0.35rem;">
 								<label class="tiny-range" style="min-width: 200px;">
 									{appState.L('Velocidade da fala', 'Speech speed', 'Velocidad de habla')}: {ttsSpeed.toFixed(1)}x
@@ -2547,5 +2769,111 @@
 	.voice-preview-btn:hover {
 		border-color: var(--brand-primary);
 		background: color-mix(in srgb, var(--brand-primary) 18%, var(--surface));
+	}
+	.demo-sample-bar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		flex-wrap: wrap;
+		padding: 0.65rem 0.8rem;
+		border-radius: 12px;
+		background: color-mix(in srgb, var(--brand-accent) 10%, var(--surface-2));
+		border: 1px solid color-mix(in srgb, var(--brand-accent) 35%, var(--border));
+		font-size: 0.84rem;
+	}
+	.pro-lock-notice {
+		padding: 0.7rem 0.85rem;
+		border-radius: 12px;
+		background: color-mix(in srgb, var(--brand-primary) 10%, var(--surface-2));
+		border: 1px dashed color-mix(in srgb, var(--brand-primary) 45%, var(--border));
+		font-size: 0.84rem;
+		color: var(--text);
+		margin-top: 0.35rem;
+	}
+	/* ===== LINHA DO TEMPO REMODELADA (DESKTOP + MOBILE) ===== */
+	.mini-timeline {
+		width: 100%;
+		min-width: 0;
+		box-sizing: border-box;
+	}
+	.tl-ruler-row {
+		display: grid;
+		grid-template-columns: 115px minmax(0, 1fr) 72px;
+		align-items: center;
+		gap: 0.5rem;
+		font-size: 0.7rem;
+		color: var(--text-muted);
+	}
+	.tl-ruler-spacer {
+		font-weight: 700;
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
+	}
+	.tl-ruler {
+		position: relative;
+		height: 18px;
+		border-bottom: 1px solid var(--border);
+	}
+	.tl-mark {
+		position: absolute;
+		top: 0;
+		transform: translateX(-50%);
+		font-family: monospace;
+		font-size: 0.68rem;
+	}
+	.tl-mark:first-child {
+		transform: none;
+	}
+	.tl-mark:last-child {
+		transform: translateX(-100%);
+	}
+	.tl-playhead {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		width: 2px;
+		background: #ef4444;
+		pointer-events: none;
+		z-index: 3;
+	}
+	.tl-visual {
+		background: color-mix(in srgb, var(--text-muted) 28%, var(--surface-2));
+		border: 1px solid var(--border);
+	}
+	.tl-draggable {
+		cursor: grab;
+		touch-action: none;
+		user-select: none;
+		display: flex;
+		align-items: center;
+		padding: 0 5px;
+		overflow: hidden;
+	}
+	.tl-draggable:active {
+		cursor: grabbing;
+		filter: brightness(1.12);
+	}
+	.tl-clip-txt {
+		font-size: 0.66rem;
+		font-weight: 800;
+		color: #fff;
+		text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		pointer-events: none;
+	}
+	@media (max-width: 720px) {
+		.tl-ruler-row,
+		.tl-row {
+			grid-template-columns: 76px minmax(0, 1fr) auto;
+			gap: 0.35rem;
+		}
+		.mini-timeline {
+			display: flex !important;
+			visibility: visible !important;
+			opacity: 1 !important;
+		}
 	}
 </style>

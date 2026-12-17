@@ -1649,6 +1649,16 @@ export const api = {
 		return parseJsonOrThrow(res);
 	},
 
+	async fetchSocialSampleDemoBlobUrl(token: string, locale: string): Promise<string> {
+		const res = await fetch(
+			`${API_BASE}/api/v1/gateway/ai/ai/social/sample-demo?locale=${encodeURIComponent(locale)}`,
+			{ headers: authHeaders(token) }
+		);
+		if (!res.ok) throw new Error(getConnectionErrorMessage(locale));
+		const blob = await res.blob();
+		return URL.createObjectURL(blob);
+	},
+
 	async getSocialFreeMusicCatalog(token: string): Promise<{
 		tracks: Array<{
 			id: string;
