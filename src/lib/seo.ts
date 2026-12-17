@@ -73,6 +73,13 @@ const SECTION_SEO: Record<
 			keywords: 'criar flyer online ia, criador de cartaz promocional, panfleto digital editável, design com ia',
 			breadcrumb: 'Flyers'
 		},
+		'social-midia': {
+			title: 'Estúdio Social Mídia com IA (Posts, Áudio, Música e Vídeo Curto) | MyImgTools',
+			description:
+				'Crie posts, Reels e vídeos curtos em camadas com locução por IA, troca de voz, músicas gratuitas e edição de tempo por trilha.',
+			keywords: 'criar post social media ia, audio ia texto, video curto ia, editor reels tiktok online',
+			breadcrumb: 'Social Mídia'
+		},
 		biblioteca: {
 			title: 'Minha Biblioteca de Projetos | MyImgTools',
 			description: 'Acesse suas imagens salvas, kits de e-commerce e criações prontas para reutilizar.',
@@ -150,6 +157,13 @@ const SECTION_SEO: Record<
 			keywords: 'ai flyer maker, online poster creator, layered flyer editor, promotional design ai',
 			breadcrumb: 'Flyers'
 		},
+		'social-midia': {
+			title: 'AI Social Media Studio (Posts, Voiceover, Music & Short Video) | MyImgTools',
+			description:
+				'Create layered social posts, Reels and short videos with AI text-to-speech, voice changer, royalty-free music and multi-track timing.',
+			keywords: 'social media studio ai, ai voiceover, short video generator ai, reels tiktok editor',
+			breadcrumb: 'Social Media'
+		},
 		biblioteca: {
 			title: 'My Project Library | MyImgTools',
 			description: 'Manage your generated images, e-commerce bundles and reusable assets.',
@@ -226,6 +240,13 @@ const SECTION_SEO: Record<
 				'Describe tu flyer promocional y obtén fondo, imágenes, insignias y textos en capas editables con 12 fuentes profesionales listas para descargar.',
 			keywords: 'crear flyer online ia, creador de carteles, volante digital editable, diseño con ia',
 			breadcrumb: 'Flyers'
+		},
+		'social-midia': {
+			title: 'Estudio de Redes Sociales con IA (Posts, Audio, Música y Video Corto) | MyImgTools',
+			description:
+				'Crea posts, Reels y videos cortos en capas con voz por IA, cambio de voz, música libre de derechos y control de tiempo por pista.',
+			keywords: 'crear post redes sociales ia, audio ia texto, video corto ia, editor reels tiktok',
+			breadcrumb: 'Redes Sociales'
 		},
 		biblioteca: {
 			title: 'Mi Biblioteca de Proyectos | MyImgTools',

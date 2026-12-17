@@ -1,0 +1,1681 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { api, toUserSafeError, type ProcessedPreviewResult } from '$lib/api';
+	import AutoGrowPromptBox from '$lib/components/AutoGrowPromptBox.svelte';
+	import ToneAdjustmentsPanel from '$lib/components/ToneAdjustmentsPanel.svelte';
+	import { buildToneCssFilter, createAdjustedImageCanvas } from '$lib/imageAdjustments';
+	import { UNIVERSAL_IMAGE_ACCEPT, resolveBrowserSafePreview } from '$lib/localThumbnailCache';
+	import { appState } from '$lib/stores.svelte';
+
+	interface SocialImageLayer {
+		id: string;
+		kind: 'image';
+		name: string;
+		promptHint: string;
+		file: File | null;
+		imgUrl: string | null;
+		x: number;
+		y: number;
+		scale: number;
+		rotation: number;
+		opacity: number;
+		visible: boolean;
+		brightness: number;
+		contrast: number;
+		gamma: number;
+	}
+
+	interface SocialTextLayer {
+		id: string;
+		kind: 'text';
+		name: string;
+		text: string;
+		fontFamily: string;
+		fontSize: number;
+		color: string;
+		bgColor: string;
+		uppercase: boolean;
+		shadow: boolean;
+		x: number;
+		y: number;
+		rotation: number;
+		opacity: number;
+		visible: boolean;
+	}
+
+	interface SocialVideoLayer {
+		id: string;
+		kind: 'video';
+		name: string;
+		file: File;
+		videoUrl: string;
+		durationSec: number;
+		startSec: number;
+		trimStartSec: number;
+		trimEndSec: number;
+		volume: number;
+		speed: number;
+		muted: boolean;
+		loop: boolean;
+		visible: boolean;
+		brightness: number;
+		contrast: number;
+		gamma: number;
+	}
+
+	interface SocialAudioLayer {
+		id: string;
+		kind: 'audio';
+		sourceType: 'tts' | 'music' | 'upload';
+		name: string;
+		file: File;
+		audioUrl: string;
+		durationSec: number;
+		startSec: number;
+		trimStartSec: number;
+		trimEndSec: number;
+		volume: number;
+		speed: number;
+		fadeInSec: number;
+		fadeOutSec: number;
+		muted: boolean;
+	}
+
+	type VisualLayer = SocialImageLayer | SocialTextLayer;
+
+	const SOCIAL_FORMATS = [
+		{ id: 'ig-square', label: 'Instagram Post 1:1', w: 1080, h: 1080 },
+		{ id: 'ig-portrait', label: 'Instagram Feed 4:5', w: 1080, h: 1350 },
+		{ id: 'reels', label: 'Reels / TikTok / Shorts 9:16', w: 1080, h: 1920 },
+		{ id: 'yt-land', label: 'YouTube / LinkedIn 16:9', w: 1920, h: 1080 },
+		{ id: 'fb-x', label: 'Facebook / X 1.91:1', w: 1200, h: 628 }
+	];
+
+	const SOCIAL_FONTS = ['Montserrat', 'Bebas Neue', 'Oswald', 'Poppins', 'Playfair Display', 'Inter'];
+	const SOCIAL_COLORS = ['#FFFFFF', '#0B0F19', '#FACC15', '#EF4444', '#4F46E5', '#06B6D4', '#10B981', 'transparent'];
+
+	let {
+		token,
+		locale = 'pt-BR',
+		onRenderPreview
+	}: {
+		token: string | null;
+		locale?: string;
+		onRenderPreview?: (result: ProcessedPreviewResult) => void;
+	} = $props();
+
+	let formatChosen = $state(false);
+	let canvasW = $state(1080);
+	let canvasH = $state(1920);
+	let stageOrientation = $derived<'landscape' | 'portrait' | 'square'>(
+		canvasW > canvasH ? 'landscape' : canvasW < canvasH ? 'portrait' : 'square'
+	);
+
+	let totalDurationSec = $state(15);
+	let stageRenderW = $state(0);
+	let stageScale = $derived(stageRenderW > 0 ? stageRenderW / Math.max(1, canvasW) : 0.35);
+
+	let bgGradient = $state('linear-gradient(155deg, #0b0f19 0%, #312e81 55%, #0e7490 100%)');
+	let bgImageUrl = $state<string | null>(null);
+	let bgPrompt = $state('');
+
+	let visualLayers = $state<VisualLayer[]>([
+		{
+			id: 'stxt_1',
+			kind: 'text',
+			name: 'Headline',
+			text: 'NOVIDADE NO AR',
+			fontFamily: 'Bebas Neue',
+			fontSize: 82,
+			color: '#FFFFFF',
+			bgColor: 'transparent',
+			uppercase: true,
+			shadow: true,
+			x: 50,
+			y: 18,
+			rotation: 0,
+			opacity: 100,
+			visible: true
+		}
+	]);
+	let videoLayer = $state<SocialVideoLayer | null>(null);
+	let audioLayers = $state<SocialAudioLayer[]>([]);
+	let selectedId = $state<string>('stxt_1');
+
+	// Ferramentas IA (Áudio TTS, Troca de Voz, Vídeo Curto, Fundo)
+	let ttsText = $state('');
+	let ttsVoice = $state<'pt_female' | 'pt_male'>('pt_female');
+	let ttsSpeed = $state(1.0);
+	let generatingTts = $state(false);
+
+	let videoPrompt = $state('');
+	let videoGenDuration = $state(5);
+	let aiQualityTier = $state<'draft' | 'pro'>('draft');
+	let isPaidPlan = $derived(appState.user?.planTier === 'Paid' || Boolean(appState.user?.isAdmin));
+	let generatingVideo = $state(false);
+	let generatingBg = $state(false);
+	let loadingMusicId = $state<string | null>(null);
+	let exportingFinal = $state(false);
+
+	let freeTracks = $state<
+		Array<{ id: string; titlePt: string; titleEn: string; titleEs: string; mood: string; bpm: number; defaultDurationSeconds: number }>
+	>([]);
+
+	// Popups de Edição de Áudio e Vídeo
+	let editingAudioId = $state<string | null>(null);
+	let editingVideoOpen = $state(false);
+	let voiceChangeTarget = $state('announcer');
+	let transformingVoice = $state(false);
+
+	// Reprodução sincronizada no preview
+	let isPlaying = $state(false);
+	let playheadSec = $state(0);
+	let playTimer: ReturnType<typeof setInterval> | null = null;
+	let stageVideoEl: HTMLVideoElement | null = $state(null);
+	let audioEls: Record<string, HTMLAudioElement> = {};
+
+	let studioError = $state<string | null>(null);
+	let studioInfo = $state<string | null>(null);
+
+	// Arraste de camadas visuais
+	let stageEl: HTMLDivElement | null = $state(null);
+	let draggingId = $state<string | null>(null);
+	let dragStartX = 0;
+	let dragStartY = 0;
+	let dragOrigX = 50;
+	let dragOrigY = 50;
+
+	let selectedVisual = $derived(visualLayers.find((l) => l.id === selectedId) ?? null);
+	let editingAudio = $derived(audioLayers.find((a) => a.id === editingAudioId) ?? null);
+
+	function uid(prefix: string) {
+		return `${prefix}_${Math.random().toString(36).slice(2, 8)}`;
+	}
+
+	onMount(async () => {
+		if (!token) return;
+		try {
+			const res = await api.getSocialFreeMusicCatalog(token);
+			freeTracks = res.tracks ?? [];
+		} catch {
+			// silencioso
+		}
+	});
+
+	function trackTitle(tr: (typeof freeTracks)[number]) {
+		if (appState.locale === 'en-US') return tr.titleEn;
+		if (appState.locale === 'es-419') return tr.titleEs;
+		return tr.titlePt;
+	}
+
+	function switchSize(w: number, h: number) {
+		canvasW = w;
+		canvasH = h;
+	}
+
+	async function addImageLayer(file?: File) {
+		studioError = null;
+		let url: string | null = null;
+		if (file) {
+			const safe = await resolveBrowserSafePreview(file, { maxDim: 1600, token });
+			url = safe?.url ?? URL.createObjectURL(file);
+		}
+		const layer: SocialImageLayer = {
+			id: uid('simg'),
+			kind: 'image',
+			name: file ? file.name.replace(/\.[^.]+$/, '').slice(0, 20) : `Img ${visualLayers.length + 1}`,
+			promptHint: '',
+			file: file ?? null,
+			imgUrl: url,
+			x: 50,
+			y: 52,
+			scale: 60,
+			rotation: 0,
+			opacity: 100,
+			visible: true,
+			brightness: 100,
+			contrast: 100,
+			gamma: 1
+		};
+		visualLayers = [...visualLayers, layer];
+		selectedId = layer.id;
+	}
+
+	function addTextLayer() {
+		const layer: SocialTextLayer = {
+			id: uid('stxt'),
+			kind: 'text',
+			name: `${appState.L('Texto', 'Text', 'Texto')} ${visualLayers.length + 1}`,
+			text: appState.L('NOVO TEXTO', 'NEW TEXT', 'NUEVO TEXTO'),
+			fontFamily: 'Montserrat',
+			fontSize: 56,
+			color: '#FFFFFF',
+			bgColor: 'transparent',
+			uppercase: true,
+			shadow: true,
+			x: 50,
+			y: 78,
+			rotation: 0,
+			opacity: 100,
+			visible: true
+		};
+		visualLayers = [...visualLayers, layer];
+		selectedId = layer.id;
+	}
+
+	function deleteVisualLayer(id: string) {
+		visualLayers = visualLayers.filter((l) => l.id !== id);
+		if (selectedId === id) selectedId = visualLayers[0]?.id ?? 'background';
+	}
+
+	async function handleGenerateBgWithAi() {
+		if (!token || !bgPrompt.trim()) return;
+		studioError = null;
+		generatingBg = true;
+		try {
+			const res = await api.generateAiLayerImage(token, {
+				prompt: bgPrompt,
+				layerType: 'background',
+				width: canvasW,
+				height: canvasH,
+				removeBackground: false,
+				qualityTier: isPaidPlan ? aiQualityTier : 'draft'
+			});
+			bgImageUrl = res.blobUrl;
+			await appState.registerProjectModification('Fundo Social Mídia IA', 'ai', 'social_bg');
+			studioInfo = appState.L('Fundo gerado com IA!', 'Background generated with AI!', '¡Fondo generado con IA!');
+		} catch (err) {
+			studioError = toUserSafeError(err, appState.locale);
+		} finally {
+			generatingBg = false;
+		}
+	}
+
+	async function handleGenerateTtsWithAi() {
+		if (!token) return;
+		if (!ttsText.trim()) {
+			studioError = appState.L('Digite o texto para gerar o áudio com IA.', 'Type text to generate audio with AI.', 'Escribe el texto para generar el audio con IA.');
+			return;
+		}
+		studioError = null;
+		generatingTts = true;
+		try {
+			const res = await api.generateSocialTts(token, {
+				text: ttsText,
+				voiceProfile: ttsVoice,
+				locale,
+				speed: ttsSpeed
+			});
+			const dur = Math.max(1, res.durationSeconds || 5);
+			const track: SocialAudioLayer = {
+				id: uid('saud'),
+				kind: 'audio',
+				sourceType: 'tts',
+				name: `🎙️ ${ttsText.trim().slice(0, 22)}`,
+				file: res.file,
+				audioUrl: res.blobUrl,
+				durationSec: dur,
+				startSec: 0,
+				trimStartSec: 0,
+				trimEndSec: Math.min(dur, totalDurationSec),
+				volume: 100,
+				speed: 1.0,
+				fadeInSec: 0,
+				fadeOutSec: 0.3,
+				muted: false
+			};
+			audioLayers = [...audioLayers, track];
+			selectedId = track.id;
+			await appState.registerProjectModification('Áudio TTS IA Social Mídia', 'ai', 'social_tts');
+			studioInfo = appState.L('Áudio gerado com IA e adicionado às camadas!', 'Audio generated with AI and added to layers!', '¡Audio generado con IA y añadido a las capas!');
+		} catch (err) {
+			studioError = toUserSafeError(err, appState.locale);
+		} finally {
+			generatingTts = false;
+		}
+	}
+
+	async function handleAddFreeMusic(trackId: string, title: string) {
+		if (!token) return;
+		studioError = null;
+		loadingMusicId = trackId;
+		try {
+			const res = await api.generateSocialFreeMusic(token, trackId, totalDurationSec);
+			const dur = Math.max(1, res.durationSeconds || totalDurationSec);
+			const track: SocialAudioLayer = {
+				id: uid('smus'),
+				kind: 'audio',
+				sourceType: 'music',
+				name: `🎵 ${title}`,
+				file: res.file,
+				audioUrl: res.blobUrl,
+				durationSec: dur,
+				startSec: 0,
+				trimStartSec: 0,
+				trimEndSec: Math.min(dur, totalDurationSec),
+				volume: 45,
+				speed: 1.0,
+				fadeInSec: 0.5,
+				fadeOutSec: 1.0,
+				muted: false
+			};
+			audioLayers = [...audioLayers, track];
+			selectedId = track.id;
+			studioInfo = appState.L('Música adicionada às camadas!', 'Music added to layers!', '¡Música añadida a las capas!');
+		} catch (err) {
+			studioError = toUserSafeError(err, appState.locale);
+		} finally {
+			loadingMusicId = null;
+		}
+	}
+
+	function handleUploadAudio(file: File | null) {
+		if (!file) return;
+		const url = URL.createObjectURL(file);
+		const probe = new Audio(url);
+		const finalize = (dur: number) => {
+			const safeDur = Number.isFinite(dur) && dur > 0 ? Number(dur.toFixed(1)) : totalDurationSec;
+			const track: SocialAudioLayer = {
+				id: uid('saud'),
+				kind: 'audio',
+				sourceType: 'upload',
+				name: `🎧 ${file.name.replace(/\.[^.]+$/, '').slice(0, 22)}`,
+				file,
+				audioUrl: url,
+				durationSec: safeDur,
+				startSec: 0,
+				trimStartSec: 0,
+				trimEndSec: Math.min(safeDur, totalDurationSec),
+				volume: 85,
+				speed: 1.0,
+				fadeInSec: 0,
+				fadeOutSec: 0.5,
+				muted: false
+			};
+			audioLayers = [...audioLayers, track];
+			selectedId = track.id;
+		};
+		probe.onloadedmetadata = () => finalize(probe.duration);
+		probe.onerror = () => finalize(totalDurationSec);
+	}
+
+	async function handleTransformVoiceInPopup(layer: SocialAudioLayer) {
+		if (!token) return;
+		studioError = null;
+		transformingVoice = true;
+		try {
+			const res = await api.transformSocialVoice(token, layer.file, voiceChangeTarget);
+			layer.file = res.file;
+			layer.audioUrl = res.blobUrl;
+			layer.durationSec = Math.max(1, res.durationSeconds || layer.durationSec);
+			layer.trimEndSec = Math.min(layer.durationSec, totalDurationSec);
+			audioLayers = [...audioLayers];
+			await appState.registerProjectModification('Troca de Voz IA Social Mídia', 'ai', 'social_voice');
+			studioInfo = appState.L('Voz transformada com sucesso!', 'Voice transformed successfully!', '¡Voz transformada con éxito!');
+		} catch (err) {
+			studioError = toUserSafeError(err, appState.locale);
+		} finally {
+			transformingVoice = false;
+		}
+	}
+
+	async function handleGenerateShortVideoWithAi() {
+		if (!token) return;
+		if (!videoPrompt.trim()) {
+			studioError = appState.L('Descreva o vídeo curto desejado.', 'Describe the short video you want.', 'Describe el video corto que deseas.');
+			return;
+		}
+		studioError = null;
+		generatingVideo = true;
+		try {
+			const res = await api.generateSocialShortVideo(token, {
+				prompt: videoPrompt,
+				width: canvasW,
+				height: canvasH,
+				durationSeconds: videoGenDuration,
+				qualityTier: isPaidPlan ? aiQualityTier : 'draft'
+			});
+			const dur = Math.max(1, res.durationSeconds || videoGenDuration);
+			videoLayer = {
+				id: 'svid_main',
+				kind: 'video',
+				name: `🎬 ${videoPrompt.trim().slice(0, 22)}`,
+				file: res.file,
+				videoUrl: res.blobUrl,
+				durationSec: dur,
+				startSec: 0,
+				trimStartSec: 0,
+				trimEndSec: dur,
+				volume: 100,
+				speed: 1.0,
+				muted: false,
+				loop: true,
+				visible: true,
+				brightness: 100,
+				contrast: 100,
+				gamma: 1
+			};
+			if (dur > totalDurationSec) totalDurationSec = Math.min(60, Math.ceil(dur));
+			selectedId = 'svid_main';
+			await appState.registerProjectModification('Vídeo Curto IA Social Mídia', 'ai', 'social_video');
+			studioInfo = appState.L('Vídeo curto gerado com IA!', 'Short video generated with AI!', '¡Video corto generado con IA!');
+		} catch (err) {
+			studioError = toUserSafeError(err, appState.locale);
+		} finally {
+			generatingVideo = false;
+		}
+	}
+
+	function handleUploadVideo(file: File | null) {
+		if (!file) return;
+		const url = URL.createObjectURL(file);
+		const v = document.createElement('video');
+		v.preload = 'metadata';
+		v.src = url;
+		const finalize = (dur: number) => {
+			const safeDur = Number.isFinite(dur) && dur > 0 ? Number(dur.toFixed(1)) : totalDurationSec;
+			videoLayer = {
+				id: 'svid_main',
+				kind: 'video',
+				name: `🎬 ${file.name.replace(/\.[^.]+$/, '').slice(0, 22)}`,
+				file,
+				videoUrl: url,
+				durationSec: safeDur,
+				startSec: 0,
+				trimStartSec: 0,
+				trimEndSec: Math.min(safeDur, 60),
+				volume: 100,
+				speed: 1.0,
+				muted: false,
+				loop: true,
+				visible: true,
+				brightness: 100,
+				contrast: 100,
+				gamma: 1
+			};
+			selectedId = 'svid_main';
+		};
+		v.onloadedmetadata = () => finalize(v.duration);
+		v.onerror = () => finalize(totalDurationSec);
+	}
+
+	function togglePlayback() {
+		if (isPlaying) {
+			stopPlayback();
+			return;
+		}
+		isPlaying = true;
+		playheadSec = 0;
+		if (stageVideoEl && videoLayer?.visible) {
+			stageVideoEl.currentTime = videoLayer.trimStartSec;
+			stageVideoEl.playbackRate = videoLayer.speed;
+			stageVideoEl.muted = videoLayer.muted;
+			stageVideoEl.volume = Math.min(1, videoLayer.volume / 100);
+			void stageVideoEl.play().catch(() => {});
+		}
+		for (const a of audioLayers) {
+			const el = audioEls[a.id];
+			if (!el) continue;
+			el.pause();
+			el.currentTime = a.trimStartSec;
+			el.playbackRate = a.speed;
+			el.muted = a.muted;
+			el.volume = Math.min(1, a.volume / 100);
+		}
+		playTimer = setInterval(() => {
+			playheadSec = Number((playheadSec + 0.1).toFixed(1));
+			for (const a of audioLayers) {
+				const el = audioEls[a.id];
+				if (!el || a.muted) continue;
+				const activeDur = Math.max(0.2, (a.trimEndSec - a.trimStartSec) / Math.max(0.5, a.speed));
+				if (playheadSec >= a.startSec && playheadSec <= a.startSec + activeDur) {
+					if (el.paused) {
+						el.currentTime = a.trimStartSec + (playheadSec - a.startSec) * a.speed;
+						void el.play().catch(() => {});
+					}
+				} else if (!el.paused) {
+					el.pause();
+				}
+			}
+			if (playheadSec >= totalDurationSec) {
+				stopPlayback();
+			}
+		}, 100);
+	}
+
+	function stopPlayback() {
+		isPlaying = false;
+		if (playTimer) {
+			clearInterval(playTimer);
+			playTimer = null;
+		}
+		stageVideoEl?.pause();
+		for (const el of Object.values(audioEls)) {
+			el?.pause();
+		}
+	}
+
+	function startDrag(layer: VisualLayer, e: PointerEvent) {
+		e.stopPropagation();
+		selectedId = layer.id;
+		draggingId = layer.id;
+		dragStartX = e.clientX;
+		dragStartY = e.clientY;
+		dragOrigX = layer.x;
+		dragOrigY = layer.y;
+	}
+
+	function onPointerMoveStage(e: PointerEvent) {
+		if (!draggingId || !stageEl) return;
+		const layer = visualLayers.find((l) => l.id === draggingId);
+		if (!layer) return;
+		const rect = stageEl.getBoundingClientRect();
+		const dx = ((e.clientX - dragStartX) / Math.max(1, rect.width)) * 100;
+		const dy = ((e.clientY - dragStartY) / Math.max(1, rect.height)) * 100;
+		layer.x = Math.max(0, Math.min(100, Math.round(dragOrigX + dx)));
+		layer.y = Math.max(0, Math.min(100, Math.round(dragOrigY + dy)));
+	}
+
+	function endDrag() {
+		draggingId = null;
+	}
+
+	function loadHtmlImg(url: string): Promise<HTMLImageElement> {
+		return new Promise((resolve, reject) => {
+			const img = new Image();
+			img.crossOrigin = 'anonymous';
+			img.onload = () => resolve(img);
+			img.onerror = reject;
+			img.src = url;
+		});
+	}
+
+	async function renderOverlayCanvasBlob(includeBackground: boolean): Promise<Blob> {
+		const canvas = document.createElement('canvas');
+		canvas.width = canvasW;
+		canvas.height = canvasH;
+		const ctx = canvas.getContext('2d')!;
+
+		if (includeBackground) {
+			const grad = ctx.createLinearGradient(0, 0, canvasW, canvasH);
+			grad.addColorStop(0, '#0b0f19');
+			grad.addColorStop(0.55, '#312e81');
+			grad.addColorStop(1, '#0e7490');
+			ctx.fillStyle = grad;
+			ctx.fillRect(0, 0, canvasW, canvasH);
+			if (bgImageUrl) {
+				try {
+					const bg = await loadHtmlImg(bgImageUrl);
+					const scale = Math.max(canvasW / bg.naturalWidth, canvasH / bg.naturalHeight);
+					const dw = bg.naturalWidth * scale;
+					const dh = bg.naturalHeight * scale;
+					ctx.drawImage(bg, (canvasW - dw) / 2, (canvasH - dh) / 2, dw, dh);
+				} catch {
+					// mantém gradiente
+				}
+			}
+		}
+
+		for (const layer of visualLayers) {
+			if (!layer.visible) continue;
+			ctx.save();
+			ctx.globalAlpha = Math.max(0.05, Math.min(1, layer.opacity / 100));
+			ctx.translate((layer.x / 100) * canvasW, (layer.y / 100) * canvasH);
+			ctx.rotate((layer.rotation * Math.PI) / 180);
+
+			if (layer.kind === 'image' && layer.imgUrl) {
+				try {
+					const img = await loadHtmlImg(layer.imgUrl);
+					const adj = createAdjustedImageCanvas(img, {
+						brightness: layer.brightness,
+						contrast: layer.contrast,
+						gamma: layer.gamma
+					});
+					const maxBox = Math.min(canvasW, canvasH) * 0.6 * (layer.scale / 100);
+					const r = Math.min(maxBox / img.naturalWidth, maxBox / img.naturalHeight);
+					ctx.drawImage(adj, (-img.naturalWidth * r) / 2, (-img.naturalHeight * r) / 2, img.naturalWidth * r, img.naturalHeight * r);
+				} catch {
+					// ignora
+				}
+			} else if (layer.kind === 'text') {
+				const content = layer.uppercase ? layer.text.toUpperCase() : layer.text;
+				ctx.font = `800 ${layer.fontSize}px "${layer.fontFamily}", sans-serif`;
+				ctx.textAlign = 'center';
+				ctx.textBaseline = 'middle';
+				if (layer.bgColor && layer.bgColor !== 'transparent') {
+					const m = ctx.measureText(content);
+					ctx.fillStyle = layer.bgColor;
+					ctx.beginPath();
+					ctx.roundRect(-(m.width + 44) / 2, -(layer.fontSize * 1.3) / 2, m.width + 44, layer.fontSize * 1.3, 14);
+					ctx.fill();
+				}
+				if (layer.shadow) {
+					ctx.shadowColor = 'rgba(0,0,0,0.65)';
+					ctx.shadowBlur = 14;
+					ctx.shadowOffsetY = 4;
+				}
+				ctx.fillStyle = layer.color;
+				ctx.fillText(content, 0, 0);
+			}
+			ctx.restore();
+		}
+
+		return await new Promise<Blob>((resolve, reject) =>
+			canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Falha ao gerar imagem'))), 'image/png')
+		);
+	}
+
+	async function handleFinishAndPreview() {
+		stopPlayback();
+		studioError = null;
+		const hasMedia = Boolean(videoLayer?.visible) || audioLayers.some((a) => !a.muted);
+
+		if (hasMedia && token) {
+			exportingFinal = true;
+			try {
+				const overlayBlob = await renderOverlayCanvasBlob(!videoLayer?.visible);
+				const res = await api.composeSocialPostVideo(token, {
+					canvasBlob: overlayBlob,
+					videoFile: videoLayer?.visible ? videoLayer.file : null,
+					videoSpec: videoLayer?.visible
+						? {
+								startSec: videoLayer.startSec,
+								trimStartSec: videoLayer.trimStartSec,
+								trimEndSec: videoLayer.trimEndSec,
+								volume: videoLayer.volume / 100,
+								speed: videoLayer.speed,
+								muted: videoLayer.muted,
+								loop: videoLayer.loop
+							}
+						: null,
+					audioTracks: audioLayers
+						.filter((a) => !a.muted)
+						.map((a) => ({
+							file: a.file,
+							spec: {
+								startSec: a.startSec,
+								trimStartSec: a.trimStartSec,
+								trimEndSec: a.trimEndSec,
+								volume: a.volume / 100,
+								speed: a.speed,
+								fadeInSec: a.fadeInSec,
+								fadeOutSec: a.fadeOutSec,
+								muted: a.muted
+							}
+						})),
+					width: canvasW,
+					height: canvasH,
+					totalDurationSeconds: totalDurationSec
+				});
+				onRenderPreview?.(res);
+			} catch (err) {
+				studioError = toUserSafeError(err, appState.locale);
+			} finally {
+				exportingFinal = false;
+			}
+			return;
+		}
+
+		// Sem áudio/vídeo -> exporta PNG estático em alta resolução
+		const blob = await renderOverlayCanvasBlob(true);
+		const blobUrl = URL.createObjectURL(blob);
+		const item = {
+			fileName: `social_post_${canvasW}x${canvasH}.png`,
+			contentType: 'image/png',
+			blobUrl,
+			blob,
+			width: canvasW,
+			height: canvasH,
+			format: 'PNG'
+		};
+		onRenderPreview?.({
+			title: appState.L('Post Social Mídia Pronto', 'Social Media Post Ready', 'Post de Redes Sociales Listo'),
+			subtitle: `${canvasW} × ${canvasH} px`,
+			primary: item,
+			gallery: [item],
+			zipDownload: null,
+			rawMeta: {}
+		});
+	}
+</script>
+
+<svelte:window onpointerup={endDrag} />
+
+<!-- Elementos de áudio ocultos para pré-escuta sincronizada -->
+{#each audioLayers as a (a.id)}
+	<audio bind:this={audioEls[a.id]} src={a.audioUrl} preload="auto" style="display:none;"></audio>
+{/each}
+
+<div class="social-studio">
+	{#if !formatChosen}
+		<!-- SELETOR INICIAL DE TAMANHO DO POST -->
+		<section class="card">
+			<h2>📱 {appState.L('Estúdio Social Mídia com IA', 'Social Media Studio with AI', 'Estudio de Redes Sociales con IA')}</h2>
+			<p class="muted" style="margin-top: 0.35rem;">
+				{appState.L(
+					'Escolha o tamanho do seu post ou vídeo curto. Você poderá incluir camadas de imagem, texto, vídeo curto com IA, músicas gratuitas e múltiplas faixas de áudio com IA.',
+					'Choose your post or short video size. You can combine image, text, short AI video, royalty-free music and multiple AI audio layers.',
+					'Elige el tamaño de tu post o video corto. Podrás combinar imagen, texto, video corto con IA, música gratuita y múltiples capas de audio con IA.'
+				)}
+			</p>
+			<div class="social-format-grid">
+				{#each SOCIAL_FORMATS as fmt}
+					<button
+						type="button"
+						class="btn btn-secondary social-format-btn"
+						onclick={() => {
+							switchSize(fmt.w, fmt.h);
+							formatChosen = true;
+						}}
+					>
+						<strong>{fmt.label}</strong>
+						<span class="badge mono">{fmt.w} × {fmt.h} px</span>
+					</button>
+				{/each}
+			</div>
+		</section>
+	{:else}
+		<!-- CABEÇALHO DO EDITOR SOCIAL MÍDIA -->
+		<section class="card social-head-card">
+			<div class="row-between" style="flex-wrap: wrap; gap: 0.65rem;">
+				<div class="row-gap" style="flex-wrap: wrap;">
+					<button type="button" class="btn btn-secondary" style="padding: 0.38rem 0.7rem; font-size: 0.8rem;" onclick={() => (formatChosen = false)}>
+						← {appState.L('Formatos', 'Formats', 'Formatos')}
+					</button>
+					<h2>📱 {appState.L('Estúdio Social Mídia com IA', 'Social Media Studio with AI', 'Estudio de Redes Sociales con IA')}</h2>
+				</div>
+
+				<div class="social-ratio-row">
+					{#each SOCIAL_FORMATS as fmt}
+						<button
+							type="button"
+							class="btn {canvasW === fmt.w && canvasH === fmt.h ? 'btn-secondary active-fmt' : ''}"
+							onclick={() => switchSize(fmt.w, fmt.h)}
+						>
+							{fmt.label}
+						</button>
+					{/each}
+				</div>
+			</div>
+
+			<!-- SELETOR DE TEMPO TOTAL DA MÍDIA -->
+			<div class="duration-bar">
+				<label class="dur-label">
+					⏱️ {appState.L('Tempo total da mídia:', 'Total media duration:', 'Duración total del medio:')}
+					<strong>{totalDurationSec}s</strong>
+					<input type="range" min="5" max="60" step="1" bind:value={totalDurationSec} style="max-width: 220px;" />
+				</label>
+				<button type="button" class="btn btn-secondary" onclick={togglePlayback}>
+					{isPlaying ? '⏹️ ' + appState.L('Parar', 'Stop', 'Detener') : '▶️ ' + appState.L('Testar Prévia', 'Play Preview', 'Probar Vista Previa')}
+					{#if isPlaying} ({playheadSec.toFixed(1)}s){/if}
+				</button>
+			</div>
+		</section>
+
+		{#if studioError}
+			<div class="banner-err">⚠️ {studioError}</div>
+		{/if}
+		{#if studioInfo}
+			<div class="banner-ok">✅ {studioInfo}</div>
+		{/if}
+
+		<!-- WORKSPACE PRINCIPAL: PAINEL LATERAL DE CAMADAS/MÍDIA + PALCO FLUIDO -->
+		<div class="social-workspace">
+			<aside class="card social-sidebar">
+				<!-- ADICIONAR CAMADAS VISUAIS -->
+				<div class="social-add-row">
+					<label class="btn btn-secondary" style="cursor: pointer;">
+						🖼️ + Img
+						<input
+							type="file"
+							accept={UNIVERSAL_IMAGE_ACCEPT}
+							class="hidden-file"
+							onchange={(e) => {
+								const f = (e.currentTarget as HTMLInputElement).files?.[0];
+								if (f) void addImageLayer(f);
+								(e.currentTarget as HTMLInputElement).value = '';
+							}}
+						/>
+					</label>
+					<button type="button" class="btn btn-secondary" onclick={addTextLayer}>
+						🔤 + {appState.L('Texto', 'Text', 'Texto')}
+					</button>
+					<label class="btn btn-secondary" style="cursor: pointer;">
+						🎬 + {appState.L('Vídeo', 'Video', 'Video')}
+						<input
+							type="file"
+							accept="video/mp4,video/webm,video/quicktime"
+							class="hidden-file"
+							onchange={(e) => {
+								handleUploadVideo((e.currentTarget as HTMLInputElement).files?.[0] ?? null);
+								(e.currentTarget as HTMLInputElement).value = '';
+							}}
+						/>
+					</label>
+					<label class="btn btn-secondary" style="cursor: pointer;">
+						🎧 + {appState.L('Áudio', 'Audio', 'Audio')}
+						<input
+							type="file"
+							accept="audio/*"
+							class="hidden-file"
+							onchange={(e) => {
+								handleUploadAudio((e.currentTarget as HTMLInputElement).files?.[0] ?? null);
+								(e.currentTarget as HTMLInputElement).value = '';
+							}}
+						/>
+					</label>
+				</div>
+
+				<!-- LISTA UNIFICADA DE CAMADAS (VISUAIS + VÍDEO + MÚLTIPLOS ÁUDIOS) -->
+				<div class="social-block">
+					<div class="social-block-title">
+						📚 {appState.L('Camadas (Visual, Vídeo & Áudio)', 'Layers (Visual, Video & Audio)', 'Capas (Visual, Video y Audio)')}
+					</div>
+					<div class="social-layers-list">
+						{#each [...visualLayers].reverse() as layer}
+							<div class="social-layer-row" class:selected={selectedId === layer.id}>
+								<button type="button" class="layer-sel" onclick={() => (selectedId = layer.id)}>
+									<span>{layer.kind === 'image' ? '🖼️' : '🔤'}</span>
+									<span class="truncate">{layer.name}</span>
+								</button>
+								<div class="layer-btns">
+									<button type="button" onclick={() => (layer.visible = !layer.visible)}>{layer.visible ? '👁️' : '🙈'}</button>
+									<button type="button" onclick={() => deleteVisualLayer(layer.id)}>✕</button>
+								</div>
+							</div>
+						{/each}
+
+						{#if videoLayer}
+							<div class="social-layer-row" class:selected={selectedId === videoLayer.id}>
+								<button type="button" class="layer-sel" onclick={() => (selectedId = videoLayer!.id)}>
+									<span>🎬</span>
+									<span class="truncate">{videoLayer.name} ({videoLayer.trimStartSec}s–{videoLayer.trimEndSec}s)</span>
+								</button>
+								<div class="layer-btns">
+									<button type="button" class="mini-edit-btn" title={appState.L('Editar Vídeo', 'Edit Video', 'Editar Video')} onclick={() => (editingVideoOpen = true)}>
+										✏️
+									</button>
+									<button type="button" onclick={() => (videoLayer = null)}>✕</button>
+								</div>
+							</div>
+						{/if}
+
+						{#each audioLayers as aud (aud.id)}
+							<div class="social-layer-row audio-row" class:selected={selectedId === aud.id}>
+								<button type="button" class="layer-sel" onclick={() => (selectedId = aud.id)}>
+									<span>{aud.sourceType === 'music' ? '🎵' : '🎙️'}</span>
+									<span class="truncate">{aud.name} ({aud.startSec}s · {Math.round(aud.volume)}%)</span>
+								</button>
+								<div class="layer-btns">
+									<button type="button" class="mini-edit-btn" title={appState.L('Editar Áudio', 'Edit Audio', 'Editar Audio')} onclick={() => (editingAudioId = aud.id)}>
+										🎚️
+									</button>
+									<button type="button" onclick={() => (audioLayers = audioLayers.filter((x) => x.id !== aud.id))}>✕</button>
+								</div>
+							</div>
+						{/each}
+
+						<button type="button" class="social-layer-row" class:selected={selectedId === 'background'} onclick={() => (selectedId = 'background')}>
+							<span>🎨 {appState.L('Fundo do Post', 'Post Background', 'Fondo del Post')}</span>
+						</button>
+					</div>
+				</div>
+
+				<!-- GERADOR DE ÁUDIO POR TEXTO COM IA -->
+				<details class="social-block" open>
+					<summary class="social-block-title" style="cursor: pointer;">
+						🎙️ {appState.L('Gerar Áudio por Texto com IA', 'Generate Audio from Text with AI', 'Generar Audio por Texto con IA')}
+					</summary>
+					<div class="stack-sm" style="margin-top: 0.5rem;">
+						<AutoGrowPromptBox
+							compact
+							minRows={2}
+							placeholder={appState.L('Digite o roteiro da locução para gerar áudio com IA...', 'Type the voiceover script to generate audio with AI...', 'Escribe el guion de locución para generar audio con IA...')}
+							bind:value={ttsText}
+						/>
+						<div class="f-grid-2">
+							<select bind:value={ttsVoice}>
+								<option value="pt_female">{appState.L('Voz Feminina Natural', 'Natural Female Voice', 'Voz Femenina Natural')}</option>
+								<option value="pt_male">{appState.L('Voz Masculina Locução', 'Male Announcer Voice', 'Voz Masculina Locución')}</option>
+							</select>
+							<label class="tiny-range">
+								{appState.L('Velocidade', 'Speed', 'Velocidad')}: {ttsSpeed.toFixed(1)}x
+								<input type="range" min="0.8" max="1.4" step="0.1" bind:value={ttsSpeed} />
+							</label>
+						</div>
+						<button type="button" class="btn btn-secondary full" disabled={generatingTts} onclick={handleGenerateTtsWithAi}>
+							{generatingTts ? appState.t.processing : '🎙️ ' + appState.L('Gerar Áudio com IA', 'Generate Audio with AI', 'Generar Audio con IA')}
+						</button>
+					</div>
+				</details>
+
+				<!-- BIBLIOTECA DE MÚSICAS FREE -->
+				<details class="social-block">
+					<summary class="social-block-title" style="cursor: pointer;">
+						🎵 {appState.L('Músicas Gratuitas (Free)', 'Royalty-Free Music', 'Música Gratuita (Free)')}
+					</summary>
+					<div class="music-list" style="margin-top: 0.5rem;">
+						{#each freeTracks as tr}
+							<div class="music-row">
+								<div>
+									<strong>{trackTitle(tr)}</strong>
+									<small class="muted"> · {tr.bpm} BPM</small>
+								</div>
+								<button
+									type="button"
+									class="btn btn-secondary"
+									style="padding: 0.3rem 0.6rem; font-size: 0.76rem;"
+									disabled={loadingMusicId === tr.id}
+									onclick={() => handleAddFreeMusic(tr.id, trackTitle(tr))}
+								>
+									{loadingMusicId === tr.id ? '...' : '+ ' + appState.L('Usar', 'Use', 'Usar')}
+								</button>
+							</div>
+						{/each}
+					</div>
+				</details>
+
+				<!-- GERADOR DE VÍDEO CURTO COM IA -->
+				<details class="social-block">
+					<summary class="social-block-title" style="cursor: pointer;">
+						🎬 {appState.L('Gerar Vídeo Curto com IA', 'Generate Short Video with AI', 'Generar Video Corto con IA')}
+					</summary>
+					<div class="stack-sm" style="margin-top: 0.5rem;">
+						<AutoGrowPromptBox
+							compact
+							minRows={2}
+							placeholder={appState.L('Descreva o vídeo curto desejado (cena, movimento, luz)...', 'Describe the short video (scene, motion, lighting)...', 'Describe el video corto deseado (escena, movimiento, luz)...')}
+							bind:value={videoPrompt}
+						/>
+						<div class="f-grid-2">
+							<label class="tiny-range">
+								{appState.L('Duração', 'Duration', 'Duración')}: {videoGenDuration}s
+								<input type="range" min="3" max="12" step="1" bind:value={videoGenDuration} />
+							</label>
+							<select
+								value={isPaidPlan ? aiQualityTier : 'draft'}
+								onchange={(e) => {
+									const v = (e.currentTarget as HTMLSelectElement).value as 'draft' | 'pro';
+									if (v === 'pro' && !isPaidPlan) return;
+									aiQualityTier = v;
+								}}
+							>
+								<option value="draft">{appState.t.aiQualityDraft}</option>
+								<option value="pro" disabled={!isPaidPlan}>{appState.t.aiQualityPro}</option>
+							</select>
+						</div>
+						<button type="button" class="btn btn-secondary full" disabled={generatingVideo} onclick={handleGenerateShortVideoWithAi}>
+							{generatingVideo ? appState.t.processing : '🎬 ' + appState.L('Gerar Vídeo Curto com IA', 'Generate Short Video with AI', 'Generar Video Corto con IA')}
+						</button>
+					</div>
+				</details>
+
+				<!-- PROPRIEDADES DA CAMADA SELECIONADA -->
+				<div class="social-block">
+					{#if selectedVisual?.kind === 'text'}
+						<div class="social-block-title">🔤 {appState.L('Editar Texto', 'Edit Text', 'Editar Texto')}</div>
+						<input type="text" bind:value={selectedVisual.text} />
+						<select bind:value={selectedVisual.fontFamily} style="margin-top: 0.4rem;">
+							{#each SOCIAL_FONTS as f}<option value={f}>{f}</option>{/each}
+						</select>
+						<label class="tiny-range" style="margin-top: 0.4rem;">
+							{appState.L('Tamanho', 'Size', 'Tamaño')}: {selectedVisual.fontSize}px
+							<input type="range" min="20" max="140" bind:value={selectedVisual.fontSize} />
+						</label>
+						<div class="f-swatches" style="margin-top: 0.4rem;">
+							{#each SOCIAL_COLORS.filter((c) => c !== 'transparent') as c}
+								<button type="button" class="f-swatch" style="background:{c};" onclick={() => (selectedVisual.color = c)}></button>
+							{/each}
+						</div>
+					{:else if selectedVisual?.kind === 'image'}
+						<div class="social-block-title">🖼️ {appState.L('Editar Imagem', 'Edit Image', 'Editar Imagen')}</div>
+						<label class="tiny-range">
+							{appState.L('Tamanho', 'Size', 'Tamaño')}: {selectedVisual.scale}%
+							<input type="range" min="15" max="150" bind:value={selectedVisual.scale} />
+						</label>
+						<ToneAdjustmentsPanel
+							bind:brightness={selectedVisual.brightness}
+							bind:contrast={selectedVisual.contrast}
+							bind:gamma={selectedVisual.gamma}
+							compact
+						/>
+					{:else}
+						<div class="social-block-title">🎨 {appState.L('Fundo com IA', 'Background with AI', 'Fondo con IA')}</div>
+						<AutoGrowPromptBox
+							compact
+							minRows={2}
+							placeholder={appState.L('Descreva o fundo do post...', 'Describe the post background...', 'Describe el fondo del post...')}
+							bind:value={bgPrompt}
+						/>
+						<button type="button" class="btn btn-secondary full" style="margin-top: 0.45rem;" disabled={generatingBg} onclick={handleGenerateBgWithAi}>
+							{generatingBg ? appState.t.processing : '✨ ' + appState.L('Gerar Fundo com IA', 'Generate Background with AI', 'Generar Fondo con IA')}
+						</button>
+					{/if}
+				</div>
+
+				<!-- BOTÃO PRINCIPAL EXCLUSIVO PARA FINALIZAR -->
+				<button type="button" class="btn btn-primary full" style="padding: 0.85rem;" disabled={exportingFinal} onclick={handleFinishAndPreview}>
+					{exportingFinal
+						? appState.t.processing
+						: '✨ ' + appState.L('Finalizar & Pré-visualizar', 'Finish & Preview', 'Finalizar y Previsualizar')}
+				</button>
+			</aside>
+
+			<!-- PALCO CENTRAL + MINI-LINHA DO TEMPO DE ÁUDIO E VÍDEO -->
+			<section class="card social-stage-card">
+				<div class="social-stage-viewport">
+					<div
+						bind:this={stageEl}
+						bind:clientWidth={stageRenderW}
+						class="social-stage ratio-{stageOrientation}"
+						style="aspect-ratio: {canvasW} / {canvasH}; --stage-ratio: {canvasW / canvasH}; background: {bgImageUrl ? '#0b0f19' : bgGradient};"
+						role="application"
+						onpointermove={onPointerMoveStage}
+						onclick={() => (selectedId = 'background')}
+					>
+						{#if videoLayer?.visible}
+							<video
+								bind:this={stageVideoEl}
+								src={videoLayer.videoUrl}
+								class="stage-media-bg"
+								loop={videoLayer.loop}
+								muted={videoLayer.muted}
+								playsinline
+								style="filter: brightness({videoLayer.brightness}%) contrast({videoLayer.contrast}%);"
+							></video>
+						{:else if bgImageUrl}
+							<img src={bgImageUrl} alt="Background" class="stage-media-bg" draggable="false" />
+						{/if}
+
+						{#each visualLayers as layer}
+							{#if layer.visible}
+								<div
+									class="social-item"
+									class:selected={selectedId === layer.id}
+									style="left:{layer.x}%; top:{layer.y}%; opacity:{layer.opacity / 100}; transform: translate(-50%,-50%) rotate({layer.rotation}deg);"
+									role="button"
+									tabindex="0"
+									onpointerdown={(e) => startDrag(layer, e)}
+									onclick={(e) => e.stopPropagation()}
+								>
+									{#if layer.kind === 'image' && layer.imgUrl}
+										<img
+											src={layer.imgUrl}
+											alt={layer.name}
+											style="max-width: {Math.max(70, Math.round(Math.min(canvasW, canvasH) * 0.5 * (layer.scale / 100) * stageScale))}px; display:block; pointer-events:none; filter: brightness({layer.brightness}%) contrast({layer.contrast}%);"
+											draggable="false"
+										/>
+									{:else if layer.kind === 'text'}
+										<div
+											class="social-text"
+											style="font-family:'{layer.fontFamily}',sans-serif; font-size:{Math.max(10, Math.round(layer.fontSize * stageScale))}px; color:{layer.color}; background:{layer.bgColor}; text-shadow:{layer.shadow ? '0 3px 10px rgba(0,0,0,0.65)' : 'none'};"
+										>
+											{layer.uppercase ? layer.text.toUpperCase() : layer.text}
+										</div>
+									{/if}
+								</div>
+							{/if}
+						{/each}
+					</div>
+				</div>
+
+				<!-- MINI LINHA DO TEMPO (VÍDEO + MÚLTIPLAS CAMADAS DE ÁUDIO) -->
+				<div class="mini-timeline">
+					<div class="row-between" style="margin-bottom: 0.4rem;">
+						<span class="muted" style="font-size: 0.78rem; font-weight: 700;">
+							🎞️ {appState.L('Linha do Tempo', 'Timeline', 'Línea de Tiempo')} (0s — {totalDurationSec}s)
+						</span>
+						<span class="badge mono">{playheadSec.toFixed(1)}s / {totalDurationSec}s</span>
+					</div>
+
+					{#if videoLayer}
+						<div class="tl-row">
+							<span class="tl-label truncate">🎬 {videoLayer.name}</span>
+							<div class="tl-track">
+								<div
+									class="tl-clip tl-video"
+									style="left:{Math.min(95, (videoLayer.startSec / totalDurationSec) * 100)}%; width:{Math.min(100, (Math.max(0.5, videoLayer.trimEndSec - videoLayer.trimStartSec) / totalDurationSec) * 100)}%;"
+								></div>
+							</div>
+							<button type="button" class="btn btn-secondary tl-edit-btn" onclick={() => (editingVideoOpen = true)}>
+								✏️ {appState.L('Editar', 'Edit', 'Editar')}
+							</button>
+						</div>
+					{/if}
+
+					{#each audioLayers as aud (aud.id)}
+						<div class="tl-row">
+							<span class="tl-label truncate">{aud.name}</span>
+							<div class="tl-track">
+								<div
+									class="tl-clip tl-audio"
+									class:muted-clip={aud.muted}
+									style="left:{Math.min(95, (aud.startSec / totalDurationSec) * 100)}%; width:{Math.min(100, (Math.max(0.5, aud.trimEndSec - aud.trimStartSec) / totalDurationSec) * 100)}%;"
+								></div>
+							</div>
+							<button type="button" class="btn btn-secondary tl-edit-btn" onclick={() => (editingAudioId = aud.id)}>
+								🎚️ {appState.L('Editar', 'Edit', 'Editar')}
+							</button>
+						</div>
+					{/each}
+
+					{#if !videoLayer && audioLayers.length === 0}
+						<p class="muted" style="font-size: 0.78rem; margin: 0;">
+							{appState.L(
+								'Adicione um vídeo curto ou uma faixa de áudio/música no painel lateral para controlar o tempo aqui.',
+								'Add a short video or an audio/music track from the panel to control timing here.',
+								'Añade un video corto o una pista de audio/música desde el panel para controlar el tiempo aquí.'
+							)}
+						</p>
+					{/if}
+				</div>
+			</section>
+		</div>
+	{/if}
+</div>
+
+<!-- POPUP DE EDIÇÃO DE ÁUDIO (TEMPO, CORTE, VOLUME, FADE E TROCA DE VOZ COM IA) -->
+{#if editingAudio}
+	<div class="modal-backdrop" role="dialog" aria-modal="true" tabindex="-1" onclick={() => (editingAudioId = null)}>
+		<div class="card media-edit-modal" onclick={(e) => e.stopPropagation()}>
+			<div class="row-between" style="margin-bottom: 0.75rem;">
+				<h3>🎚️ {appState.L('Editor de Áudio', 'Audio Editor', 'Editor de Audio')} — {editingAudio.name}</h3>
+				<button type="button" class="btn btn-secondary" onclick={() => (editingAudioId = null)}>✕</button>
+			</div>
+
+			<audio src={editingAudio.audioUrl} controls style="width: 100%; margin-bottom: 0.85rem;"></audio>
+
+			<div class="f-grid-2">
+				<label class="tiny-range">
+					{appState.L('Início na linha do tempo (s)', 'Timeline start (s)', 'Inicio en línea de tiempo (s)')}: <strong>{editingAudio.startSec}s</strong>
+					<input type="range" min="0" max={Math.max(0, totalDurationSec - 1)} step="0.5" bind:value={editingAudio.startSec} />
+				</label>
+				<label class="tiny-range">
+					{appState.L('Volume', 'Volume', 'Volumen')}: <strong>{editingAudio.volume}%</strong>
+					<input type="range" min="0" max="150" step="5" bind:value={editingAudio.volume} />
+				</label>
+				<label class="tiny-range">
+					{appState.L('Corte inicial (s)', 'Trim start (s)', 'Recorte inicial (s)')}: <strong>{editingAudio.trimStartSec}s</strong>
+					<input type="range" min="0" max={Math.max(0.5, editingAudio.durationSec - 0.5)} step="0.5" bind:value={editingAudio.trimStartSec} />
+				</label>
+				<label class="tiny-range">
+					{appState.L('Corte final (s)', 'Trim end (s)', 'Recorte final (s)')}: <strong>{editingAudio.trimEndSec}s</strong>
+					<input type="range" min={Math.min(editingAudio.durationSec, editingAudio.trimStartSec + 0.5)} max={editingAudio.durationSec} step="0.5" bind:value={editingAudio.trimEndSec} />
+				</label>
+				<label class="tiny-range">
+					{appState.L('Velocidade', 'Speed', 'Velocidad')}: <strong>{editingAudio.speed.toFixed(2)}x</strong>
+					<input type="range" min="0.75" max="1.5" step="0.05" bind:value={editingAudio.speed} />
+				</label>
+				<label class="tiny-range">
+					Fade In / Out: <strong>{editingAudio.fadeInSec}s / {editingAudio.fadeOutSec}s</strong>
+					<input type="range" min="0" max="3" step="0.2" bind:value={editingAudio.fadeOutSec} />
+				</label>
+			</div>
+
+			<label class="row-gap" style="margin: 0.65rem 0; font-size: 0.85rem; font-weight: 600;">
+				<input type="checkbox" bind:checked={editingAudio.muted} style="width: auto;" />
+				{appState.L('Silenciar esta faixa', 'Mute this track', 'Silenciar esta pista')}
+			</label>
+
+			<!-- TROCA DE VOZ COM IA -->
+			<div class="voice-change-box">
+				<div class="social-block-title">🗣️ {appState.L('Alterar Tipo de Voz com IA', 'Change Voice Style with AI', 'Cambiar Tipo de Voz con IA')}</div>
+				<div class="row-gap" style="margin-top: 0.45rem; flex-wrap: wrap;">
+					<select bind:value={voiceChangeTarget} style="flex: 1; min-width: 180px;">
+						<option value="announcer">{appState.L('Locutor Grave (Estúdio)', 'Deep Studio Announcer', 'Locutor Grave (Estudio)')}</option>
+						<option value="feminine">{appState.L('Voz Feminina Suave', 'Soft Feminine Voice', 'Voz Femenina Suave')}</option>
+						<option value="masculine">{appState.L('Voz Masculina Firme', 'Strong Masculine Voice', 'Voz Masculina Firme')}</option>
+						<option value="youth">{appState.L('Jovem Dinâmico', 'Energetic Youth', 'Joven Dinámico')}</option>
+						<option value="podcast">{appState.L('Rádio / Podcast Limpo', 'Clean Podcast / Radio', 'Radio / Podcast Limpio')}</option>
+						<option value="cinematic">{appState.L('Cinematográfico Épico', 'Epic Cinematic', 'Cinematográfico Épico')}</option>
+						<option value="robot">{appState.L('Robô / Futurista', 'Robot / Futuristic', 'Robot / Futurista')}</option>
+					</select>
+					<button
+						type="button"
+						class="btn btn-secondary"
+						disabled={transformingVoice}
+						onclick={() => editingAudio && handleTransformVoiceInPopup(editingAudio)}
+					>
+						{transformingVoice ? appState.t.processing : '✨ ' + appState.L('Aplicar Voz com IA', 'Apply Voice with AI', 'Aplicar Voz con IA')}
+					</button>
+				</div>
+			</div>
+
+			<div class="row-between" style="margin-top: 0.85rem;">
+				<button
+					type="button"
+					class="btn"
+					onclick={() => {
+						audioLayers = audioLayers.filter((x) => x.id !== editingAudio?.id);
+						editingAudioId = null;
+					}}
+				>
+					🗑️ {appState.L('Excluir Áudio', 'Delete Audio', 'Eliminar Audio')}
+				</button>
+				<button type="button" class="btn btn-primary" onclick={() => (editingAudioId = null)}>
+					✓ {appState.L('Concluir Edição', 'Done', 'Listo')}
+				</button>
+			</div>
+		</div>
+	</div>
+{/if}
+
+<!-- POPUP DE EDIÇÃO DE VÍDEO (CORTE, VELOCIDADE, VOLUME, LOOP E LUZ/COR) -->
+{#if editingVideoOpen && videoLayer}
+	<div class="modal-backdrop" role="dialog" aria-modal="true" tabindex="-1" onclick={() => (editingVideoOpen = false)}>
+		<div class="card media-edit-modal" onclick={(e) => e.stopPropagation()}>
+			<div class="row-between" style="margin-bottom: 0.75rem;">
+				<h3>🎬 {appState.L('Editor de Vídeo', 'Video Editor', 'Editor de Video')} — {videoLayer.name}</h3>
+				<button type="button" class="btn btn-secondary" onclick={() => (editingVideoOpen = false)}>✕</button>
+			</div>
+
+			<video
+				src={videoLayer.videoUrl}
+				controls
+				playsinline
+				style="width: 100%; max-height: 240px; border-radius: 10px; background: #000; margin-bottom: 0.85rem; filter: brightness({videoLayer.brightness}%) contrast({videoLayer.contrast}%);"
+			></video>
+
+			<div class="f-grid-2">
+				<label class="tiny-range">
+					{appState.L('Corte inicial (s)', 'Trim start (s)', 'Recorte inicial (s)')}: <strong>{videoLayer.trimStartSec}s</strong>
+					<input type="range" min="0" max={Math.max(0.5, videoLayer.durationSec - 0.5)} step="0.5" bind:value={videoLayer.trimStartSec} />
+				</label>
+				<label class="tiny-range">
+					{appState.L('Corte final (s)', 'Trim end (s)', 'Recorte final (s)')}: <strong>{videoLayer.trimEndSec}s</strong>
+					<input type="range" min={Math.min(videoLayer.durationSec, videoLayer.trimStartSec + 0.5)} max={videoLayer.durationSec} step="0.5" bind:value={videoLayer.trimEndSec} />
+				</label>
+				<label class="tiny-range">
+					{appState.L('Velocidade', 'Speed', 'Velocidad')}: <strong>{videoLayer.speed.toFixed(2)}x</strong>
+					<input type="range" min="0.5" max="2.0" step="0.1" bind:value={videoLayer.speed} />
+				</label>
+				<label class="tiny-range">
+					{appState.L('Volume original', 'Original volume', 'Volumen original')}: <strong>{videoLayer.volume}%</strong>
+					<input type="range" min="0" max="150" step="5" bind:value={videoLayer.volume} />
+				</label>
+			</div>
+
+			<div class="row-gap" style="margin: 0.6rem 0; flex-wrap: wrap;">
+				<label class="row-gap" style="font-size: 0.84rem; font-weight: 600;">
+					<input type="checkbox" bind:checked={videoLayer.muted} style="width: auto;" />
+					{appState.L('Silenciar áudio do vídeo', 'Mute video audio', 'Silenciar audio del video')}
+				</label>
+				<label class="row-gap" style="font-size: 0.84rem; font-weight: 600;">
+					<input type="checkbox" bind:checked={videoLayer.loop} style="width: auto;" />
+					{appState.L('Repetir até o fim do post', 'Loop until end of post', 'Repetir hasta el fin del post')}
+				</label>
+			</div>
+
+			<ToneAdjustmentsPanel bind:brightness={videoLayer.brightness} bind:contrast={videoLayer.contrast} bind:gamma={videoLayer.gamma} compact />
+
+			<div class="row-between" style="margin-top: 0.85rem;">
+				<button
+					type="button"
+					class="btn"
+					onclick={() => {
+						videoLayer = null;
+						editingVideoOpen = false;
+					}}
+				>
+					🗑️ {appState.L('Remover Vídeo', 'Remove Video', 'Eliminar Video')}
+				</button>
+				<button type="button" class="btn btn-primary" onclick={() => (editingVideoOpen = false)}>
+					✓ {appState.L('Concluir Edição', 'Done', 'Listo')}
+				</button>
+			</div>
+		</div>
+	</div>
+{/if}
+
+<style>
+	.hidden-file {
+		display: none;
+	}
+	.social-studio {
+		display: flex;
+		flex-direction: column;
+		gap: 0.9rem;
+		min-width: 0;
+		max-width: 100%;
+		container-type: inline-size;
+		container-name: social-studio;
+	}
+	.social-format-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+		gap: 0.75rem;
+		margin-top: 1rem;
+	}
+	.social-format-btn {
+		flex-direction: column;
+		align-items: flex-start;
+		padding: 1rem;
+		gap: 0.4rem;
+		min-height: 82px;
+	}
+	.social-ratio-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+	}
+	.social-ratio-row .btn {
+		padding: 0.38rem 0.68rem;
+		font-size: 0.78rem;
+	}
+	.duration-bar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 0.75rem;
+		margin-top: 0.75rem;
+		padding-top: 0.65rem;
+		border-top: 1px solid var(--border);
+	}
+	.dur-label {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.55rem;
+		flex-wrap: wrap;
+		font-size: 0.84rem;
+	}
+	.social-workspace {
+		display: grid;
+		grid-template-columns: 350px minmax(0, 1fr);
+		gap: 1rem;
+		align-items: start;
+	}
+	.social-sidebar {
+		display: flex;
+		flex-direction: column;
+		gap: 0.8rem;
+		min-width: 0;
+	}
+	.social-add-row {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0.4rem;
+	}
+	.social-block {
+		padding: 0.7rem;
+		border-radius: 12px;
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+		display: flex;
+		flex-direction: column;
+		gap: 0.45rem;
+	}
+	.social-block-title {
+		font-size: 0.8rem;
+		font-weight: 800;
+	}
+	.social-layers-list {
+		display: flex;
+		flex-direction: column;
+		gap: 0.32rem;
+	}
+	.social-layer-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.35rem;
+		padding: 0.4rem 0.55rem;
+		border-radius: 9px;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		color: var(--text);
+		font-size: 0.78rem;
+	}
+	.social-layer-row.selected {
+		border-color: var(--brand-secondary);
+		background: color-mix(in srgb, var(--brand-secondary) 14%, var(--surface));
+	}
+	.social-layer-row.audio-row {
+		border-left: 3px solid var(--brand-accent);
+	}
+	.layer-sel {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		background: transparent;
+		border: none;
+		color: inherit;
+		min-width: 0;
+		flex: 1;
+		text-align: left;
+		padding: 0;
+	}
+	.layer-btns {
+		display: inline-flex;
+		gap: 0.25rem;
+	}
+	.layer-btns button {
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+		color: var(--text);
+		border-radius: 6px;
+		padding: 0.2rem 0.4rem;
+		font-size: 0.74rem;
+	}
+	.music-list {
+		display: flex;
+		flex-direction: column;
+		gap: 0.38rem;
+	}
+	.music-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.45rem;
+		font-size: 0.8rem;
+		padding: 0.38rem 0.5rem;
+		border-radius: 8px;
+		background: var(--surface);
+		border: 1px solid var(--border);
+	}
+	.stack-sm {
+		display: flex;
+		flex-direction: column;
+		gap: 0.45rem;
+	}
+	.f-grid-2 {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0.5rem;
+	}
+	.tiny-range {
+		display: flex;
+		flex-direction: column;
+		gap: 0.2rem;
+		font-size: 0.76rem;
+		color: var(--text-muted);
+	}
+	.f-swatches {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.32rem;
+	}
+	.f-swatch {
+		width: 22px;
+		height: 22px;
+		border-radius: 999px;
+		border: 2px solid var(--border);
+	}
+	.social-stage-card {
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+		min-width: 0;
+		max-width: 100%;
+		overflow: hidden;
+	}
+	.social-stage-viewport {
+		width: 100%;
+		max-width: 100%;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 0.55rem;
+		border-radius: 16px;
+		background: var(--surface-2);
+		border: 1px dashed var(--border);
+		overflow: hidden;
+	}
+	.social-stage {
+		position: relative;
+		width: min(100%, calc(var(--stage-max-h, 62dvh) * var(--stage-ratio, 0.5625)));
+		max-width: 100%;
+		height: auto;
+		border-radius: 14px;
+		overflow: hidden;
+		border: 1px solid var(--border);
+		box-shadow: 0 18px 42px rgba(0, 0, 0, 0.35);
+		user-select: none;
+		touch-action: pan-y;
+	}
+	.social-stage.ratio-landscape {
+		width: min(100%, 760px);
+	}
+	.stage-media-bg {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		pointer-events: none;
+	}
+	.social-item {
+		position: absolute;
+		cursor: grab;
+		touch-action: none;
+		border: 2px solid transparent;
+		border-radius: 8px;
+		padding: 2px 6px;
+	}
+	.social-item.selected {
+		border-color: var(--brand-accent);
+	}
+	.social-text {
+		font-weight: 800;
+		white-space: nowrap;
+		padding: 0.15rem 0.45rem;
+		border-radius: 8px;
+	}
+	.mini-timeline {
+		padding: 0.7rem;
+		border-radius: 12px;
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+		display: flex;
+		flex-direction: column;
+		gap: 0.45rem;
+	}
+	.tl-row {
+		display: grid;
+		grid-template-columns: 115px minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	.tl-label {
+		font-size: 0.74rem;
+		font-weight: 700;
+	}
+	.tl-track {
+		position: relative;
+		height: 22px;
+		border-radius: 8px;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		overflow: hidden;
+	}
+	.tl-clip {
+		position: absolute;
+		top: 2px;
+		bottom: 2px;
+		border-radius: 6px;
+	}
+	.tl-video {
+		background: var(--brand-primary);
+		opacity: 0.85;
+	}
+	.tl-audio {
+		background: var(--brand-accent);
+		opacity: 0.85;
+	}
+	.tl-audio.muted-clip {
+		opacity: 0.3;
+	}
+	.tl-edit-btn {
+		padding: 0.25rem 0.55rem;
+		font-size: 0.74rem;
+		min-height: 28px;
+	}
+	.modal-backdrop {
+		position: fixed;
+		inset: 0;
+		z-index: 90;
+		background: rgba(2, 6, 23, 0.72);
+		backdrop-filter: blur(4px);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 1rem;
+	}
+	.media-edit-modal {
+		width: 100%;
+		max-width: 560px;
+		max-height: 88dvh;
+		overflow-y: auto;
+	}
+	.voice-change-box {
+		margin-top: 0.65rem;
+		padding: 0.7rem;
+		border-radius: 12px;
+		background: var(--surface-2);
+		border: 1px dashed var(--border);
+	}
+	.truncate {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.full {
+		width: 100%;
+	}
+	@container social-studio (max-width: 820px) {
+		.social-workspace {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.social-stage-card {
+			order: -1;
+			padding: 0.45rem;
+		}
+		.social-stage {
+			--stage-max-h: 54dvh;
+		}
+		.tl-row {
+			grid-template-columns: 82px minmax(0, 1fr) auto;
+		}
+	}
+	@media (max-width: 1180px) {
+		.social-workspace {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.social-stage-card {
+			order: -1;
+			padding: 0.45rem;
+		}
+		.social-stage {
+			--stage-max-h: 54dvh;
+		}
+		.social-ratio-row {
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			-webkit-overflow-scrolling: touch;
+			max-width: 100%;
+		}
+		.social-ratio-row > * {
+			flex-shrink: 0;
+		}
+	}
+</style>

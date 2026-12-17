@@ -19,6 +19,7 @@
 	import EcommerceCanvasEditor from '$lib/components/EcommerceCanvasEditor.svelte';
 	import UserLibraryView from '$lib/components/UserLibraryView.svelte';
 	import FlyerStudioEditor from '$lib/components/FlyerStudioEditor.svelte';
+	import SocialMediaStudioEditor from '$lib/components/SocialMediaStudioEditor.svelte';
 	import AutoGrowPromptBox from '$lib/components/AutoGrowPromptBox.svelte';
 	import { resolveBrowserSafePreview } from '$lib/localThumbnailCache';
 	import {
@@ -58,6 +59,7 @@
 
 	let sidebarExpanded = $state(true);
 	let mobileMenuOpen = $state(false);
+	let createLauncherOpen = $state(false);
 	let langMenuOpen = $state(false);
 	let quickPaletteOpen = $state(false);
 	let quickPaletteQuery = $state('');
@@ -886,6 +888,8 @@
 				return appState.t.railThumbnails;
 			case 'flyers':
 				return appState.t.railFlyers;
+			case 'social-midia':
+				return appState.t.railSocialMedia;
 			case 'biblioteca':
 				return appState.t.railLibrary;
 			case 'planos':
@@ -906,6 +910,7 @@
 			{ id: 'ia-studio', icon: '✨', label: appState.t.railAi, hint: appState.L('Remover fundo e cenários IA', 'Background removal & AI scenes', 'Quitar fondo y escenarios IA'), run: () => navigateTo('ia-studio') },
 			{ id: 'thumbnails', icon: '🎬', label: appState.t.railThumbnails, hint: appState.L('Camadas IA + capa de vídeo', 'AI layers + video cover', 'Capas IA + portada de video'), run: () => navigateTo('thumbnails') },
 			{ id: 'flyers', icon: '📰', label: appState.t.railFlyers, hint: appState.L('Flyers e cartazes em camadas', 'Layered flyers & posters', 'Flyers y carteles en capas'), run: () => navigateTo('flyers') },
+			{ id: 'social-midia', icon: '📱', label: appState.t.railSocialMedia, hint: appState.L('Posts, Reels, vídeos curtos e áudios com IA', 'Posts, Reels, short videos & AI audio', 'Posts, Reels, videos cortos y audios con IA'), run: () => navigateTo('social-midia') },
 			{ id: 'biblioteca', icon: '📚', label: appState.t.railLibrary, hint: appState.L('Seus arquivos e projetos salvos', 'Your saved files and projects', 'Tus archivos y proyectos guardados'), run: () => navigateTo('biblioteca') },
 			{ id: 'planos', icon: '💳', label: appState.t.railBilling, hint: appState.L('Planos e pacotes de créditos', 'Plans & credit packs', 'Planes y paquetes de créditos'), run: () => navigateTo('planos') },
 			{ id: 'conta', icon: '👤', label: appState.t.railAccount, hint: appState.L('Perfil, senha e extrato', 'Profile, password & ledger', 'Perfil, contraseña y extracto'), run: () => navigateTo('conta') },
@@ -932,6 +937,7 @@
 		}
 		if (e.key === 'Escape') {
 			quickPaletteOpen = false;
+			createLauncherOpen = false;
 			langMenuOpen = false;
 			mobileMenuOpen = false;
 		}
@@ -1305,20 +1311,25 @@
 				</button>
 			</div>
 
-			<!-- Botão primário "+ Criar" -> /{lang}/formatos -->
-			<a
+			<!-- Botão primário "+ Criar" -> Abre lançador visual com ícones grandes -->
+			<button
+				type="button"
 				class="create-fab"
-				href={buildLocalizedUrl(langSlug, 'formatos')}
 				title={appState.t.railCreate}
 				aria-label={appState.t.railCreate}
-				onclick={() => (mobileMenuOpen = false)}
+				aria-haspopup="dialog"
+				aria-expanded={createLauncherOpen}
+				onclick={() => {
+					mobileMenuOpen = false;
+					createLauncherOpen = true;
+				}}
 			>
 				<span class="fab-plus">+</span>
 				<span class="fab-label" class:desktop-hidden={!sidebarExpanded}>{appState.t.railCreate}</span>
 				{#if !sidebarExpanded}
 					<span class="rail-mini-label desktop-only">{appState.t.railCreate}</span>
 				{/if}
-			</a>
+			</button>
 
 			<!-- Navegação real por URL com tooltips e aria-current -->
 			<nav class="canva-nav" aria-label="Ferramentas do Estúdio">
@@ -1417,6 +1428,18 @@
 				>
 					<span class="rail-ico" aria-hidden="true">📰</span>
 					<span class="rail-label">{appState.t.railFlyers}</span>
+				</a>
+				<a
+					class="rail-item"
+					class:active={section === 'social-midia'}
+					aria-current={section === 'social-midia' ? 'page' : undefined}
+					title={appState.t.railSocialMedia}
+					aria-label={appState.t.railSocialMedia}
+					href={buildLocalizedUrl(langSlug, 'social-midia')}
+					onclick={() => (mobileMenuOpen = false)}
+				>
+					<span class="rail-ico" aria-hidden="true">📱</span>
+					<span class="rail-label">{appState.t.railSocialMedia}</span>
 				</a>
 
 				<div class="rail-sep" role="separator"></div>
@@ -1791,8 +1814,19 @@
 											alt={activePreviewItem.fileName}
 											maxHeight={480}
 										/>
+									{:else if activePreviewItem.contentType.startsWith('video/') || activePreviewItem.fileName.endsWith('.mp4') || activePreviewItem.fileName.endsWith('.webm')}
+										<video
+											class="preview-video-player"
+											src={activePreviewItem.blobUrl}
+											controls
+											controlslist="nodownload noplaybackrate"
+											disablepictureinpicture
+											oncontextmenu={(e) => e.preventDefault()}
+										>
+											<track kind="captions" />
+										</video>
 									{:else}
-										<div class="muted">Arquivo pronto para download: {activePreviewItem.fileName}</div>
+										<div class="muted">{appState.L('Arquivo pronto para download:', 'File ready for download:', 'Archivo listo para descargar:')} {activePreviewItem.fileName}</div>
 									{/if}
 								</div>
 							{/if}
@@ -2714,13 +2748,28 @@
 					<div class="card">
 						<div class="row-between" style="margin-bottom: 1rem;">
 							<div>
-								<h2>📰 Estúdio de Flyers & Cartazes em Camadas (IA)</h2>
+								<h2>📰 {appState.L('Estúdio de Flyers & Cartazes em Camadas com IA', 'Layered Flyers & Posters Studio with AI', 'Estudio de Flyers y Carteles en Capas con IA')}</h2>
 								<p class="muted">
-									Descreva o flyer desejado para a IA separar automaticamente fundo, imagens, selos e textos em camadas editáveis com 12 fontes profissionais.
+									{appState.L(
+										'Descreva o flyer desejado para a IA separar automaticamente fundo, imagens, selos e textos em camadas editáveis com 12 fontes profissionais.',
+										'Describe the flyer you want so AI automatically separates background, images, badges, and text into editable layers with 12 professional fonts.',
+										'Describe el flyer que deseas para que la IA separe automáticamente fondo, imágenes, sellos y textos en capas editables con 12 fuentes profesionales.'
+									)}
 								</p>
 							</div>
 						</div>
 						<FlyerStudioEditor
+							token={appState.token}
+							locale={appState.locale}
+							onRenderPreview={(res) => void showPreview(res, false)}
+						/>
+					</div>
+				{/if}
+
+				<!-- 5.6 SOCIAL MÍDIA — POSTS, VÍDEO CURTO COM IA, ÁUDIO E MÚSICAS EM CAMADAS (/{lang}/social-midia) -->
+				{#if section === 'social-midia'}
+					<div class="card">
+						<SocialMediaStudioEditor
 							token={appState.token}
 							locale={appState.locale}
 							onRenderPreview={(res) => void showPreview(res, false)}
@@ -3071,6 +3120,78 @@
 				<span>{appState.t.mobileMenuLabel}</span>
 			</button>
 		</nav>
+
+		<!-- MODAL "+ CRIAR" COM ÍCONES GRANDES (THUMBNAILS, FLYER, SOCIAL MÍDIA, E-COMMERCE) -->
+		{#if createLauncherOpen}
+			<div
+				class="modal-backdrop"
+				transition:fade={{ duration: 150 }}
+				role="dialog"
+				aria-modal="true"
+				aria-label={appState.t.railCreate}
+				onclick={(e) => {
+					if (e.target === e.currentTarget) createLauncherOpen = false;
+				}}
+			>
+				<div class="create-launcher-card card" in:scale={{ start: 0.94, duration: 170 }}>
+					<div class="row-between" style="margin-bottom: 1rem;">
+						<div>
+							<h2 style="margin: 0;">✨ {appState.L('O que você deseja criar hoje?', 'What would you like to create today?', '¿Qué deseas crear hoy?')}</h2>
+							<p class="muted" style="margin: 0.2rem 0 0; font-size: 0.86rem;">
+								{appState.L(
+									'Escolha um estúdio criativo para começar seu projeto agora mesmo.',
+									'Choose a creative studio to start your project right away.',
+									'Elige un estudio creativo para comenzar tu proyecto ahora mismo.'
+								)}
+							</p>
+						</div>
+						<button type="button" class="icon-btn" aria-label={appState.L('Fechar', 'Close', 'Cerrar')} onclick={() => (createLauncherOpen = false)}>✕</button>
+					</div>
+
+					<div class="create-launcher-grid">
+						<a
+							class="create-tile"
+							href={buildLocalizedUrl(langSlug, 'thumbnails')}
+							onclick={() => (createLauncherOpen = false)}
+						>
+							<span class="create-tile-icon" aria-hidden="true">🎬</span>
+							<strong>{appState.t.railThumbnails}</strong>
+							<small>{appState.L('Capas de YouTube, Reels e vídeos com IA', 'YouTube, Reels & video covers with AI', 'Portadas de YouTube, Reels y videos con IA')}</small>
+						</a>
+
+						<a
+							class="create-tile"
+							href={buildLocalizedUrl(langSlug, 'flyers')}
+							onclick={() => (createLauncherOpen = false)}
+						>
+							<span class="create-tile-icon" aria-hidden="true">📰</span>
+							<strong>{appState.t.railFlyers}</strong>
+							<small>{appState.L('Cartazes, panfletos e ofertas em camadas com IA', 'Layered posters, flyers & promos with AI', 'Carteles, flyers y ofertas en capas con IA')}</small>
+						</a>
+
+						<a
+							class="create-tile create-tile-featured"
+							href={buildLocalizedUrl(langSlug, 'social-midia')}
+							onclick={() => (createLauncherOpen = false)}
+						>
+							<span class="create-tile-icon" aria-hidden="true">📱</span>
+							<strong>{appState.t.railSocialMedia}</strong>
+							<small>{appState.L('Posts, Reels, áudio/voz com IA, música e vídeo curto', 'Posts, Reels, AI audio/voice, music & short video', 'Posts, Reels, audio/voz con IA, música y video corto')}</small>
+						</a>
+
+						<a
+							class="create-tile"
+							href={buildLocalizedUrl(langSlug, 'ecommerce')}
+							onclick={() => (createLauncherOpen = false)}
+						>
+							<span class="create-tile-icon" aria-hidden="true">🛒</span>
+							<strong>{appState.t.railEcommerce}</strong>
+							<small>{appState.L('Fotos prontas para Amazon, Shopee, Mercado Livre e mais', 'Ready photos for Amazon, Shopee, Mercado Libre & more', 'Fotos listas para Amazon, Shopee, Mercado Libre y más')}</small>
+						</a>
+					</div>
+				</div>
+			</div>
+		{/if}
 
 		<!-- PALETA DE COMANDOS RÁPIDOS (Ctrl+K) -->
 		{#if quickPaletteOpen}
@@ -5004,6 +5125,78 @@
 		.mb-item.active {
 			color: var(--brand-accent);
 			background: color-mix(in srgb, var(--brand-primary) 16%, transparent);
+		}
+	}
+
+	/* ===== MODAL "+ CRIAR" COM ÍCONES GRANDES ===== */
+	.create-launcher-card {
+		width: min(740px, 94vw);
+		max-height: 90vh;
+		overflow-y: auto;
+		padding: 1.5rem;
+	}
+	.create-launcher-grid {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0.9rem;
+	}
+	.create-tile {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		text-align: center;
+		gap: 0.45rem;
+		padding: 1.5rem 1.1rem;
+		border-radius: 18px;
+		border: 1.5px solid var(--border);
+		background: var(--surface-2);
+		color: var(--text);
+		text-decoration: none;
+		transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+	}
+	.create-tile:hover {
+		transform: translateY(-3px);
+		border-color: var(--brand-primary);
+		background: color-mix(in srgb, var(--brand-primary) 10%, var(--surface-2));
+		box-shadow: 0 14px 32px rgba(0, 0, 0, 0.22);
+	}
+	.create-tile-featured {
+		border-color: color-mix(in srgb, var(--brand-accent) 55%, var(--border));
+	}
+	.create-tile-icon {
+		font-size: 3.4rem;
+		line-height: 1;
+		margin-bottom: 0.2rem;
+		filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.25));
+	}
+	.create-tile strong {
+		font-size: 1.12rem;
+		letter-spacing: -0.01em;
+	}
+	.create-tile small {
+		font-size: 0.8rem;
+		color: var(--text-muted);
+		line-height: 1.35;
+		max-width: 240px;
+	}
+	.preview-video-player {
+		width: 100%;
+		max-width: 720px;
+		max-height: 520px;
+		border-radius: 12px;
+		background: #000;
+		box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+	}
+	@media (max-width: 600px) {
+		.create-launcher-grid {
+			grid-template-columns: 1fr;
+		}
+		.create-tile {
+			padding: 1.2rem 1rem;
+		}
+		.create-tile-icon {
+			font-size: 2.8rem;
 		}
 	}
 </style>

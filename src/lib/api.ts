@@ -1,4 +1,4 @@
-import type { BillingRegion, SupportedLocale } from './i18n';
+﻿import type { BillingRegion, SupportedLocale } from './i18n';
 
 export interface UserProfile {
 	id: string;
@@ -270,7 +270,7 @@ export interface ProcessedPreviewResult {
 	rawMeta: unknown;
 }
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
+const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/,'');
 
 export const CONNECTION_ERROR_SENTINEL = '__CONNECTION_ERROR__';
 
@@ -282,14 +282,14 @@ export function getConnectionErrorMessage(locale: string = 'pt-BR'): string {
 		return 'Connection error with the server. Please check your internet connection and try again shortly.';
 	}
 	if (locale === 'es-419') {
-		return 'Error de conexión con el servidor. Verifica tu conexión a internet e inténtalo de nuevo en unos instantes.';
+		return 'Error de conexiÃ³n con el servidor. Verifica tu conexiÃ³n a internet e intÃ©ntalo de nuevo en unos instantes.';
 	}
-	return 'Erro de conexão com o servidor. Verifique sua internet e tente novamente em instantes.';
+	return 'Erro de conexÃ£o com o servidor. Verifique sua internet e tente novamente em instantes.';
 }
 
 /**
- * Remove qualquer mensagem técnica/direcionada ao desenvolvedor, deixando apenas
- * mensagens amigáveis de validação do usuário ou a mensagem padrão de erro de conexão.
+ * Remove qualquer mensagem tÃ©cnica/direcionada ao desenvolvedor, deixando apenas
+ * mensagens amigÃ¡veis de validaÃ§Ã£o do usuÃ¡rio ou a mensagem padrÃ£o de erro de conexÃ£o.
  */
 export function toUserSafeError(err: unknown, locale: string = 'pt-BR'): string {
 	const raw = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
@@ -336,7 +336,7 @@ async function parseJsonOrThrow<T>(res: Response): Promise<T> {
 }
 
 /**
- * Baixa um arquivo protegido do microserviço via Gateway usando Bearer JWT
+ * Baixa um arquivo protegido do microserviÃ§o via Gateway usando Bearer JWT
  * e cria uma Blob URL pronta para <img> e <a download>.
  */
 async function fetchAuthenticatedFile(
@@ -612,7 +612,7 @@ export const api = {
 
 		return {
 			title: `Imagem convertida para .${meta.targetFormat.toUpperCase()}`,
-			subtitle: `${meta.outputWidth} × ${meta.outputHeight} px · ${(meta.outputSizeBytes / 1024).toFixed(1)} KB`,
+			subtitle: `${meta.outputWidth} Ã— ${meta.outputHeight} px Â· ${(meta.outputSizeBytes / 1024).toFixed(1)} KB`,
 			elapsedMs: meta.elapsedMs,
 			primary,
 			gallery: [primary],
@@ -691,7 +691,7 @@ export const api = {
 
 		return {
 			title: `Pacote multi-formato gerado (${gallery.length} formatos + ZIP)`,
-			subtitle: `${targetFormatsCsv.toUpperCase()} · ZIP ${(meta.zipArchiveSizeBytes / 1024).toFixed(1)} KB`,
+			subtitle: `${targetFormatsCsv.toUpperCase()} Â· ZIP ${(meta.zipArchiveSizeBytes / 1024).toFixed(1)} KB`,
 			elapsedMs: meta.elapsedMs,
 			primary: gallery[0] ?? null,
 			gallery,
@@ -703,7 +703,7 @@ export const api = {
 	},
 
 	// =========================================================================
-	// 2. PRODUÇÃO E-COMMERCE, RECORTE GIMP & VÍDEO (MediaProcessorApi)
+	// 2. PRODUÃ‡ÃƒO E-COMMERCE, RECORTE GIMP & VÃDEO (MediaProcessorApi)
 	// =========================================================================
 	async processEcommercePortal(
 		token: string,
@@ -848,7 +848,7 @@ export const api = {
 		const primary = gallery[0] ?? null;
 		return {
 			title: `Foto pronta para ${opts.platform}`,
-			subtitle: `${opts.width} × ${opts.height} px · ${opts.format.toUpperCase()}`,
+			subtitle: `${opts.width} Ã— ${opts.height} px Â· ${opts.format.toUpperCase()}`,
 			elapsedMs: meta.elapsedMs,
 			primary,
 			gallery,
@@ -920,7 +920,7 @@ export const api = {
 
 		return {
 			title: 'Recorte aplicado com sucesso',
-			subtitle: `${meta.outputWidth} × ${meta.outputHeight} px · ${(meta.outputSizeBytes / 1024).toFixed(1)} KB`,
+			subtitle: `${meta.outputWidth} Ã— ${meta.outputHeight} px Â· ${(meta.outputSizeBytes / 1024).toFixed(1)} KB`,
 			primary,
 			gallery: [primary],
 			zipDownload: null,
@@ -965,7 +965,7 @@ export const api = {
 		}>(res);
 
 		const first = meta.outputs?.[0];
-		if (!first) throw new Error('Nenhuma thumbnail retornada pelo processamento de vídeo.');
+		if (!first) throw new Error('Nenhuma thumbnail retornada pelo processamento de vÃ­deo.');
 
 		const fetched = await fetchAuthenticatedFile('media', first.storageKey, token, first.fileName, 'image/webp');
 		const primary: ProcessedPreviewItem = {
@@ -979,8 +979,8 @@ export const api = {
 		};
 
 		return {
-			title: `Capa extraída do vídeo (${timeSeconds}s)`,
-			subtitle: `${first.width} × ${first.height} px · ${(first.fileSizeBytes / 1024).toFixed(1)} KB`,
+			title: `Capa extraÃ­da do vÃ­deo (${timeSeconds}s)`,
+			subtitle: `${first.width} Ã— ${first.height} px Â· ${(first.fileSizeBytes / 1024).toFixed(1)} KB`,
 			elapsedMs: meta.elapsedMs,
 			primary,
 			gallery: [primary],
@@ -990,7 +990,7 @@ export const api = {
 	},
 
 	// =========================================================================
-	// 3. ESTÚDIO IA & THUMBNAIL MERGE (AiImageStudioApi)
+	// 3. ESTÃšDIO IA & THUMBNAIL MERGE (AiImageStudioApi)
 	// =========================================================================
 	async removeBackgroundAi(token: string, file: File): Promise<ProcessedPreviewResult> {
 		const form = new FormData();
@@ -1028,8 +1028,8 @@ export const api = {
 		};
 
 		return {
-			title: 'Fundo removido com transparência real (Alpha=0)',
-			subtitle: `${meta.outputWidth} × ${meta.outputHeight} px · Motor: ${meta.providerUsed}`,
+			title: 'Fundo removido com transparÃªncia real (Alpha=0)',
+			subtitle: `${meta.outputWidth} Ã— ${meta.outputHeight} px Â· Motor: ${meta.providerUsed}`,
 			elapsedMs: meta.elapsedMs,
 			primary,
 			gallery: [primary],
@@ -1080,8 +1080,8 @@ export const api = {
 		};
 
 		return {
-			title: 'Cenário contextual gerado com IA',
-			subtitle: `${meta.outputWidth} × ${meta.outputHeight} px · Motor: ${meta.providerUsed}`,
+			title: 'CenÃ¡rio contextual gerado com IA',
+			subtitle: `${meta.outputWidth} Ã— ${meta.outputHeight} px Â· Motor: ${meta.providerUsed}`,
 			elapsedMs: meta.elapsedMs,
 			primary,
 			gallery: [primary],
@@ -1387,7 +1387,7 @@ export const api = {
 
 		return {
 			title: 'Thumbnail composta gerada',
-			subtitle: `${meta.outputWidth} × ${meta.outputHeight} px · Motor: ${meta.providerUsed}`,
+			subtitle: `${meta.outputWidth} Ã— ${meta.outputHeight} px Â· Motor: ${meta.providerUsed}`,
 			elapsedMs: meta.elapsedMs,
 			primary,
 			gallery: [primary],
@@ -1397,7 +1397,7 @@ export const api = {
 	},
 
 	// =========================================================================
-	// 4. PRESETS & CATÁLOGO (MainApi + Redis Cache + PresetsCatalogApi)
+	// 4. PRESETS & CATÃLOGO (MainApi + Redis Cache + PresetsCatalogApi)
 	// =========================================================================
 	async getPlatformPresetsSummary(token: string) {
 		const res = await fetch(`${API_BASE}/api/v1/platform-presets/summary`, {
@@ -1433,7 +1433,7 @@ export const api = {
 	},
 
 	// =========================================================================
-	// 5. BIBLIOTECA DO USUÁRIO (MainApi — Free 30 dias / Pro Persistente)
+	// 5. BIBLIOTECA DO USUÃRIO (MainApi â€” Free 30 dias / Pro Persistente)
 	// =========================================================================
 	async getMyLibrary(token: string, category?: string) {
 		const qs = category ? `?category=${encodeURIComponent(category)}` : '';
@@ -1522,5 +1522,190 @@ export const api = {
 			throw new Error(CONNECTION_ERROR_SENTINEL);
 		}
 		return await res.blob();
+	},
+
+	// =========================================================================
+	// 6. SOCIAL MÃDIA STUDIO (ÃUDIO IA, TROCA DE VOZ, MÃšSICAS FREE, VÃDEO IA & MP4)
+	// =========================================================================
+	async getSocialFreeMusicCatalog(token: string): Promise<{
+		tracks: Array<{
+			id: string;
+			titlePt: string;
+			titleEn: string;
+			titleEs: string;
+			mood: string;
+			bpm: number;
+			defaultDurationSeconds: number;
+		}>;
+	}> {
+		const res = await fetch(`${API_BASE}/api/v1/gateway/ai/ai/social/free-music`, {
+			headers: authHeaders(token)
+		});
+		return parseJsonOrThrow(res);
+	},
+
+	async generateSocialFreeMusic(token: string, trackId: string, durationSeconds = 15) {
+		const res = await fetch(
+			`${API_BASE}/api/v1/gateway/ai/ai/social/free-music/${encodeURIComponent(trackId)}?durationSeconds=${durationSeconds}`,
+			{
+				method: 'POST',
+				headers: authHeaders(token)
+			}
+		);
+		const meta = await parseJsonOrThrow<{
+			storageKey: string;
+			fileName: string;
+			contentType: string;
+			durationSeconds: number;
+			providerUsed: string;
+		}>(res);
+		const fetched = await fetchAuthenticatedFile('ai', meta.storageKey, token, meta.fileName, meta.contentType);
+		const file = new File([fetched.blob], meta.fileName, { type: meta.contentType });
+		return { ...fetched, file, durationSeconds: meta.durationSeconds, providerUsed: meta.providerUsed };
+	},
+
+	async generateSocialTts(
+		token: string,
+		opts: { text: string; voiceProfile: string; locale: string; speed?: number }
+	) {
+		const res = await fetch(`${API_BASE}/api/v1/gateway/ai/ai/social/tts`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+			body: JSON.stringify({
+				text: opts.text,
+				voiceProfile: opts.voiceProfile,
+				locale: opts.locale,
+				speed: opts.speed ?? 1.0
+			})
+		});
+		const meta = await parseJsonOrThrow<{
+			storageKey: string;
+			fileName: string;
+			contentType: string;
+			durationSeconds: number;
+			providerUsed: string;
+		}>(res);
+		const fetched = await fetchAuthenticatedFile('ai', meta.storageKey, token, meta.fileName, meta.contentType);
+		const file = new File([fetched.blob], meta.fileName, { type: meta.contentType });
+		return { ...fetched, file, durationSeconds: meta.durationSeconds, providerUsed: meta.providerUsed };
+	},
+
+	async transformSocialVoice(token: string, file: File, targetVoice: string) {
+		const form = new FormData();
+		form.append('file', file);
+		form.append('targetVoice', targetVoice);
+		const res = await fetch(`${API_BASE}/api/v1/gateway/ai/ai/social/voice-change`, {
+			method: 'POST',
+			headers: authHeaders(token),
+			body: form
+		});
+		const meta = await parseJsonOrThrow<{
+			storageKey: string;
+			fileName: string;
+			contentType: string;
+			durationSeconds: number;
+			providerUsed: string;
+		}>(res);
+		const fetched = await fetchAuthenticatedFile('ai', meta.storageKey, token, meta.fileName, meta.contentType);
+		const outFile = new File([fetched.blob], meta.fileName, { type: meta.contentType });
+		return { ...fetched, file: outFile, durationSeconds: meta.durationSeconds, providerUsed: meta.providerUsed };
+	},
+
+	async generateSocialShortVideo(
+		token: string,
+		opts: { prompt: string; width: number; height: number; durationSeconds: number; qualityTier?: 'draft' | 'pro' }
+	) {
+		const res = await fetch(`${API_BASE}/api/v1/gateway/ai/ai/social/generate-video`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+			body: JSON.stringify({
+				prompt: opts.prompt,
+				width: opts.width,
+				height: opts.height,
+				durationSeconds: opts.durationSeconds,
+				qualityTier: opts.qualityTier ?? 'draft'
+			})
+		});
+		const meta = await parseJsonOrThrow<{
+			storageKey: string;
+			fileName: string;
+			contentType: string;
+			width: number;
+			height: number;
+			durationSeconds: number;
+			providerUsed: string;
+		}>(res);
+		const fetched = await fetchAuthenticatedFile('ai', meta.storageKey, token, meta.fileName, meta.contentType);
+		const outFile = new File([fetched.blob], meta.fileName, { type: meta.contentType });
+		return {
+			...fetched,
+			file: outFile,
+			width: meta.width,
+			height: meta.height,
+			durationSeconds: meta.durationSeconds,
+			providerUsed: meta.providerUsed
+		};
+	},
+
+	async composeSocialPostVideo(
+		token: string,
+		opts: {
+			canvasBlob: Blob;
+			videoFile?: File | null;
+			videoSpec?: Record<string, unknown> | null;
+			audioTracks: Array<{ file: File; spec: Record<string, unknown> }>;
+			width: number;
+			height: number;
+			totalDurationSeconds: number;
+		}
+	): Promise<ProcessedPreviewResult> {
+		const form = new FormData();
+		form.append('canvasImage', new File([opts.canvasBlob], 'canvas.png', { type: 'image/png' }));
+		if (opts.videoFile) {
+			form.append('videoFile', opts.videoFile);
+			if (opts.videoSpec) form.append('videoSpec', JSON.stringify(opts.videoSpec));
+		}
+		if (opts.audioTracks.length > 0) {
+			for (const tr of opts.audioTracks) {
+				form.append('audioFiles', tr.file);
+			}
+			form.append('audioSpecs', JSON.stringify(opts.audioTracks.map((t) => t.spec)));
+		}
+		form.append('width', String(opts.width));
+		form.append('height', String(opts.height));
+		form.append('totalDurationSeconds', String(opts.totalDurationSeconds));
+
+		const res = await fetch(`${API_BASE}/api/v1/gateway/ai/ai/social/compose`, {
+			method: 'POST',
+			headers: authHeaders(token),
+			body: form
+		});
+		const meta = await parseJsonOrThrow<{
+			storageKey: string;
+			fileName: string;
+			contentType: string;
+			width: number;
+			height: number;
+			durationSeconds: number;
+			sizeBytes: number;
+			elapsedMs: number;
+		}>(res);
+		const fetched = await fetchAuthenticatedFile('ai', meta.storageKey, token, meta.fileName, 'video/mp4');
+		const primary: ProcessedPreviewItem = {
+			...fetched,
+			width: meta.width,
+			height: meta.height,
+			sizeBytes: meta.sizeBytes,
+			format: 'MP4'
+		};
+		return {
+			title: 'Social Media MP4',
+			subtitle: `${meta.width} Ã— ${meta.height} px Â· ${meta.durationSeconds}s`,
+			elapsedMs: meta.elapsedMs,
+			primary,
+			gallery: [primary],
+			zipDownload: null,
+			rawMeta: {}
+		};
 	}
 };

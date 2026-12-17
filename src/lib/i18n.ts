@@ -9,6 +9,7 @@ export type SectionKey =
 	| 'ia-studio'
 	| 'thumbnails'
 	| 'flyers'
+	| 'social-midia'
 	| 'biblioteca'
 	| 'presets'
 	| 'planos'
@@ -23,6 +24,7 @@ const LOCALIZED_SECTION_SLUGS: Record<UrlLangSlug, Record<SectionKey, string>> =
 		'ia-studio': 'ia-studio',
 		thumbnails: 'thumbnails',
 		flyers: 'flyers',
+		'social-midia': 'social-midia',
 		biblioteca: 'biblioteca',
 		presets: 'presets',
 		planos: 'planos',
@@ -36,6 +38,7 @@ const LOCALIZED_SECTION_SLUGS: Record<UrlLangSlug, Record<SectionKey, string>> =
 		'ia-studio': 'ai-studio',
 		thumbnails: 'thumbnails',
 		flyers: 'flyers',
+		'social-midia': 'social-media',
 		biblioteca: 'library',
 		presets: 'presets',
 		planos: 'plans',
@@ -49,6 +52,7 @@ const LOCALIZED_SECTION_SLUGS: Record<UrlLangSlug, Record<SectionKey, string>> =
 		'ia-studio': 'ia-studio',
 		thumbnails: 'miniaturas',
 		flyers: 'flyers',
+		'social-midia': 'redes-sociales',
 		biblioteca: 'biblioteca',
 		presets: 'presets',
 		planos: 'planes',
@@ -65,6 +69,9 @@ const SLUG_TO_SECTION_MAP: Record<string, SectionKey> = {
 	'ia-studio': 'ia-studio',
 	thumbnails: 'thumbnails',
 	flyers: 'flyers',
+	'social-midia': 'social-midia',
+	'social-media': 'social-midia',
+	'redes-sociales': 'social-midia',
 	biblioteca: 'biblioteca',
 	presets: 'presets',
 	planos: 'planos',
@@ -266,6 +273,7 @@ export interface Dictionary {
 	railAi: string;
 	railThumbnails: string;
 	railFlyers: string;
+	railSocialMedia: string;
 	railPresets: string;
 	railQueue: string;
 	railBilling: string;
@@ -462,12 +470,13 @@ export const DICTIONARIES: Record<SupportedLocale, Dictionary> = {
 		upgradePaidCta: 'Assinar Paid (Prioridade 9)',
 		railCreate: 'Criar',
 		railHome: 'Início',
-		railFormat: 'Formatos',
+		railFormat: 'Troca de Formato',
 		railEcommerce: 'E-commerce',
 		railCrop: 'Recorte',
-		railAi: 'IA Studio',
+		railAi: 'Remover Fundo',
 		railThumbnails: 'Thumbnails',
 		railFlyers: 'Flyers',
+		railSocialMedia: 'Social Mídia',
 		railPresets: 'Presets',
 		railQueue: 'Fila',
 		railBilling: 'Planos',
@@ -659,12 +668,13 @@ export const DICTIONARIES: Record<SupportedLocale, Dictionary> = {
 		upgradePaidCta: 'Upgrade to Paid (Priority 9)',
 		railCreate: 'Create',
 		railHome: 'Home',
-		railFormat: 'Formats',
+		railFormat: 'Format Converter',
 		railEcommerce: 'E-Commerce',
 		railCrop: 'Crop',
-		railAi: 'AI Studio',
+		railAi: 'Remove Background',
 		railThumbnails: 'Thumbnails',
 		railFlyers: 'Flyers',
+		railSocialMedia: 'Social Media',
 		railPresets: 'Presets',
 		railQueue: 'Queue',
 		railBilling: 'Plans',
@@ -856,12 +866,13 @@ export const DICTIONARIES: Record<SupportedLocale, Dictionary> = {
 		upgradePaidCta: 'Activar Paid (Prioridad 9)',
 		railCreate: 'Crear',
 		railHome: 'Inicio',
-		railFormat: 'Formatos',
+		railFormat: 'Cambio de Formato',
 		railEcommerce: 'E-commerce',
 		railCrop: 'Recorte',
-		railAi: 'Estudio IA',
+		railAi: 'Quitar Fondo',
 		railThumbnails: 'Miniaturas',
 		railFlyers: 'Flyers',
+		railSocialMedia: 'Redes Sociales',
 		railPresets: 'Presets',
 		railQueue: 'Cola',
 		railBilling: 'Planes',
