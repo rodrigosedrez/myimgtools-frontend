@@ -144,9 +144,22 @@
 
 	// Ferramentas IA (Áudio TTS, Troca de Voz, Vídeo Curto, Fundo)
 	let ttsText = $state('');
-	let ttsVoice = $state<'pt_female' | 'pt_male'>('pt_female');
+	let ttsVoice = $state<string>('female_natural');
 	let ttsSpeed = $state(1.0);
 	let generatingTts = $state(false);
+
+	const AI_VOICE_OPTIONS = [
+		{ id: 'female_natural', icon: '👩', pt: 'Clara — Feminina Natural', en: 'Rachel — Natural Female', es: 'Clara — Femenina Natural', descPt: 'Conversa clara e equilibrada', descEn: 'Clear & balanced tone', descEs: 'Tono claro y equilibrado' },
+		{ id: 'female_warm', icon: '🌸', pt: 'Sofia — Feminina Acolhedora', en: 'Sarah — Warm & Soft', es: 'Sofía — Femenina Cálida', descPt: 'Storytelling e bem-estar', descEn: 'Storytelling & wellness', descEs: 'Storytelling y bienestar' },
+		{ id: 'female_energetic', icon: '⚡', pt: 'Bella — Feminina Reels/TikTok', en: 'Jessica — Energetic Reels', es: 'Bella — Energética Reels', descPt: 'Dinâmica para vídeos curtos', descEn: 'Upbeat for short videos', descEs: 'Dinámica para videos cortos' },
+		{ id: 'female_executive', icon: '💼', pt: 'Helena — Feminina Comercial', en: 'Charlotte — Commercial Pro', es: 'Elena — Comercial Pro', descPt: 'Anúncios e apresentações', descEn: 'Ads & presentations', descEs: 'Anuncios y presentaciones' },
+		{ id: 'female_young', icon: '🎧', pt: 'Lívia — Feminina Jovem', en: 'Lily — Young Creator', es: 'Lía — Creadora Joven', descPt: 'Estilo creator e lifestyle', descEn: 'Creator & lifestyle vibe', descEs: 'Estilo creador y lifestyle' },
+		{ id: 'male_announcer', icon: '🎙️', pt: 'Antônio — Masculina Locutor', en: 'Brian — Pro Announcer', es: 'Jorge — Locutor Pro', descPt: 'Voz grave de locução', descEn: 'Deep broadcast voice', descEs: 'Voz grave de locución' },
+		{ id: 'male_cinematic', icon: '🎬', pt: 'Fábio — Masculina Cinema/Trailer', en: 'Adam — Cinematic Trailer', es: 'Álvaro — Cine/Tráiler', descPt: 'Impactante e épica', descEn: 'Bold & epic narration', descEs: 'Impactante y épica' },
+		{ id: 'male_conversational', icon: '☕', pt: 'Bruno — Masculina Podcast', en: 'Chris — Conversational', es: 'Gonzalo — Podcast', descPt: 'Natural para bate-papo', descEn: 'Friendly podcast style', descEs: 'Natural para conversación' },
+		{ id: 'male_energetic', icon: '🚀', pt: 'Júlio — Masculina Dinâmica', en: 'Liam — Dynamic Youth', es: 'Tomás — Dinámico Joven', descPt: 'Ofertas e chamadas rápidas', descEn: 'Promos & fast hooks', descEs: 'Ofertas y ganchos rápidos' },
+		{ id: 'male_storyteller', icon: '📖', pt: 'Valério — Narrador Documentário', en: 'George — Documentary', es: 'Liberto — Documental', descPt: 'Calma e envolvente', descEn: 'Calm & engaging', descEs: 'Calmada y envolvente' }
+	] as const;
 
 	let videoPrompt = $state('');
 	let videoGenDuration = $state(5);
@@ -1549,13 +1562,17 @@
 	</div>
 {/if}
 
-<!-- POPUP COMPLETO DE ÁUDIO (MICROFONE, VOZ IA PRO, MÚSICAS FREE, UPLOAD) -->
+<!-- POPUP COMPLETO DE ÁUDIO (MESMO ESTILO DA GALERIA — MICROFONE, 10 VOZES IA PRO, MÚSICAS FREE, UPLOAD) -->
 {#if micModalOpen}
-	<div class="social-modal-backdrop" role="dialog" aria-modal="true" onclick={(e) => e.target === e.currentTarget && closeMicRecorder()}>
-		<div class="social-modal card" style="max-width: 540px;">
-			<div class="row-between">
-				<h3 style="margin: 0;">🎙️ {appState.L('Adicionar Áudio ao Projeto', 'Add Audio to Project', 'Añadir Audio al Proyecto')}</h3>
-				<button type="button" class="icon-btn" onclick={closeMicRecorder}>✕</button>
+	<div class="sg-backdrop" role="dialog" aria-modal="true" onclick={(e) => e.target === e.currentTarget && closeMicRecorder()}>
+		<div class="sg-modal card">
+			<div class="sg-head">
+				<div>
+					<h3>🎙️ {appState.L('Adicionar Áudio ao Projeto', 'Add Audio to Project', 'Añadir Audio al Proyecto')}</h3>
+				</div>
+				<button type="button" class="btn" onclick={closeMicRecorder} aria-label={appState.t.galleryClose}>
+					✕ {appState.t.galleryClose}
+				</button>
 			</div>
 
 			<div class="popup-tabs">
@@ -1573,125 +1590,142 @@
 				</button>
 			</div>
 
-			{#if audioMenuTab === 'mic'}
-				<div class="rec-stage">
-					<div class="rec-badge" class:recording={micRecording}>
-						<span class="rec-dot"></span>
-						<span>{micRecording ? 'REC' : appState.L('PRONTO', 'READY', 'LISTO')}</span>
-						<strong class="mono">{formatRecTime(micElapsedSec)}</strong>
-					</div>
-					<p class="muted" style="text-align: center; font-size: 0.84rem; margin: 0;">
-						{micRecording
-							? appState.L('Gravando sua voz... clique em Parar para adicionar às camadas.', 'Recording your voice... click Stop to add to layers.', 'Grabando tu voz... haz clic en Detener para añadir a las capas.')
-							: appState.L('Use o microfone do seu dispositivo para gravar uma narração (até 60s).', 'Use your device microphone to record a voiceover (up to 60s).', 'Usa el micrófono de tu dispositivo para grabar una locución (hasta 60s).')}
-					</p>
-				</div>
-				<div class="row-between" style="margin-top: 1rem;">
-					<button type="button" class="btn btn-secondary" onclick={closeMicRecorder}>
-						{appState.L('Fechar', 'Close', 'Cerrar')}
-					</button>
-					{#if !micRecording}
-						<button type="button" class="btn btn-primary" onclick={startMicRecording}>
-							⏺️ {appState.L('Iniciar Gravação', 'Start Recording', 'Iniciar Grabación')}
-						</button>
-					{:else}
-						<button type="button" class="btn btn-danger" onclick={stopMicRecording}>
-							⏹️ {appState.L('Parar e Adicionar', 'Stop & Add', 'Detener y Añadir')}
-						</button>
-					{/if}
-				</div>
-			{:else if audioMenuTab === 'ai'}
-				<div class="stack-sm" style="margin-top: 0.75rem;">
-					<div class="pro-cost-banner">
-						<span>⭐ {appState.L('Exclusivo Plano Pago (Qualidade Estúdio)', 'Paid Plan Exclusive (Studio Quality)', 'Exclusivo Plan Pago (Calidad de Estudio)')}</span>
-						<span class="badge mono">🪙 {PRO_AUDIO_CREDITS} {appState.t.credits}</span>
-					</div>
-					{#if !isPaidPlan}
-						<p class="muted" style="font-size: 0.84rem; margin: 0.25rem 0;">
-							{appState.L(
-								'Faça upgrade para o Plano Pago para gerar narrações com voz neural de estúdio. Você pode gravar pelo Microfone ou usar Músicas Free gratuitamente!',
-								'Upgrade to the Paid Plan to generate studio-grade AI voiceovers. You can still record with your Microphone or use Free Music!',
-								'Actualiza al Plan Pago para generar locuciones con voz neural de estudio. ¡Puedes grabar con tu Micrófono o usar Música Free gratis!'
-							)}
+			<div class="sg-body-wrap">
+				{#if audioMenuTab === 'mic'}
+					<div class="rec-stage">
+						<div class="rec-badge" class:recording={micRecording}>
+							<span class="rec-dot"></span>
+							<span>{micRecording ? 'REC' : appState.L('PRONTO', 'READY', 'LISTO')}</span>
+							<strong class="mono">{formatRecTime(micElapsedSec)}</strong>
+						</div>
+						<p class="muted" style="text-align: center; font-size: 0.88rem; margin: 0;">
+							{micRecording
+								? appState.L('Gravando sua voz... clique em Parar para adicionar às camadas.', 'Recording your voice... click Stop to add to layers.', 'Grabando tu voz... haz clic en Detener para añadir a las capas.')
+								: appState.L('Use o microfone do seu dispositivo para gravar uma narração (até 60s).', 'Use your device microphone to record a voiceover (up to 60s).', 'Usa el micrófono de tu dispositivo para grabar una locución (hasta 60s).')}
 						</p>
-					{:else}
-						<AutoGrowPromptBox
-							compact
-							minRows={3}
-							placeholder={appState.L('Digite o roteiro da narração para gerar áudio com IA...', 'Type the narration script to generate audio with AI...', 'Escribe el guion de narración para generar audio con IA...')}
-							bind:value={ttsText}
-						/>
-						<div class="f-grid-2">
-							<select bind:value={ttsVoice}>
-								<option value="pt_female">{appState.L('Voz Feminina Estúdio', 'Studio Female Voice', 'Voz Femenina Estudio')}</option>
-								<option value="pt_male">{appState.L('Voz Masculina Estúdio', 'Studio Male Voice', 'Voz Masculina Estudio')}</option>
-							</select>
-							<label class="tiny-range">
-								{appState.L('Velocidade', 'Speed', 'Velocidad')}: {ttsSpeed.toFixed(1)}x
-								<input type="range" min="0.8" max="1.2" step="0.1" bind:value={ttsSpeed} />
-							</label>
+						<div class="row-gap" style="margin-top: 0.5rem;">
+							{#if !micRecording}
+								<button type="button" class="btn btn-primary" onclick={startMicRecording}>
+									⏺️ {appState.L('Iniciar Gravação', 'Start Recording', 'Iniciar Grabación')}
+								</button>
+							{:else}
+								<button type="button" class="btn btn-danger" onclick={stopMicRecording}>
+									⏹️ {appState.L('Parar e Adicionar', 'Stop & Add', 'Detener y Añadir')}
+								</button>
+							{/if}
 						</div>
-						<button type="button" class="btn btn-primary full" disabled={generatingTts} onclick={handleGenerateTtsWithAi}>
-							{generatingTts
-								? appState.t.processing
-								: `✨ ${appState.L('Gerar Voz com IA', 'Generate Voice with AI', 'Generar Voz con IA')} (${PRO_AUDIO_CREDITS} cr)`}
-						</button>
-					{/if}
-				</div>
-			{:else if audioMenuTab === 'music'}
-				<div class="music-list" style="margin-top: 0.75rem; max-height: 280px; overflow-y: auto;">
-					{#each freeTracks as tr}
-						<div class="music-row">
-							<div>
-								<strong>{trackTitle(tr)}</strong>
-								<small class="muted"> · {tr.bpm} BPM</small>
+					</div>
+				{:else if audioMenuTab === 'ai'}
+					<div class="stack-sm">
+						<div class="pro-cost-banner">
+							<span>⭐ {appState.L('Exclusivo Plano Pago — 10 Vozes Neurais de Estúdio', 'Paid Plan Exclusive — 10 Studio Neural Voices', 'Exclusivo Plan Pago — 10 Voces Neurales de Estudio')}</span>
+							<span class="badge mono">🪙 {PRO_AUDIO_CREDITS} {appState.t.credits}</span>
+						</div>
+						{#if !isPaidPlan}
+							<p class="muted" style="font-size: 0.86rem; margin: 0.35rem 0;">
+								{appState.L(
+									'Faça upgrade para o Plano Pago para gerar narrações com nossas 10 vozes neurais de estúdio. Você pode gravar pelo Microfone ou usar Músicas Free gratuitamente!',
+									'Upgrade to the Paid Plan to generate voiceovers with our 10 studio neural voices. You can still record with your Microphone or use Free Music!',
+									'Actualiza al Plan Pago para generar locuciones con nuestras 10 voces neurales de estudio. ¡Puedes grabar con tu Micrófono o usar Música Free gratis!'
+								)}
+							</p>
+						{:else}
+							<AutoGrowPromptBox
+								compact
+								minRows={3}
+								placeholder={appState.L('Digite o roteiro da narração para gerar áudio com IA...', 'Type the narration script to generate audio with AI...', 'Escribe el guion de narración para generar audio con IA...')}
+								bind:value={ttsText}
+							/>
+
+							<div class="voice-grid">
+								{#each AI_VOICE_OPTIONS as v (v.id)}
+									<button
+										type="button"
+										class="voice-card"
+										class:selected={ttsVoice === v.id}
+										onclick={() => (ttsVoice = v.id)}
+									>
+										<span class="voice-ico" aria-hidden="true">{v.icon}</span>
+										<div class="voice-meta">
+											<strong>{appState.L(v.pt, v.en, v.es)}</strong>
+											<small>{appState.L(v.descPt, v.descEn, v.descEs)}</small>
+										</div>
+									</button>
+								{/each}
 							</div>
-							<button
-								type="button"
-								class="btn btn-secondary"
-								style="padding: 0.35rem 0.7rem; font-size: 0.78rem;"
-								disabled={loadingMusicId === tr.id}
-								onclick={async () => {
-									await handleAddFreeMusic(tr.id, trackTitle(tr));
-									closeMicRecorder();
+
+							<div class="row-between" style="flex-wrap: wrap; gap: 0.75rem; margin-top: 0.35rem;">
+								<label class="tiny-range" style="min-width: 200px;">
+									{appState.L('Velocidade da fala', 'Speech speed', 'Velocidad de habla')}: {ttsSpeed.toFixed(1)}x
+									<input type="range" min="0.8" max="1.2" step="0.1" bind:value={ttsSpeed} />
+								</label>
+								<button type="button" class="btn btn-primary" disabled={generatingTts} onclick={handleGenerateTtsWithAi}>
+									{generatingTts
+										? appState.t.processing
+										: `✨ ${appState.L('Gerar Voz com IA', 'Generate Voice with AI', 'Generar Voz con IA')} (${PRO_AUDIO_CREDITS} cr)`}
+								</button>
+							</div>
+						{/if}
+					</div>
+				{:else if audioMenuTab === 'music'}
+					<div class="music-list">
+						{#each freeTracks as tr}
+							<div class="music-row">
+								<div>
+									<strong>{trackTitle(tr)}</strong>
+									<small class="muted"> · {tr.bpm} BPM</small>
+								</div>
+								<button
+									type="button"
+									class="btn btn-secondary"
+									style="padding: 0.4rem 0.8rem; font-size: 0.82rem;"
+									disabled={loadingMusicId === tr.id}
+									onclick={async () => {
+										await handleAddFreeMusic(tr.id, trackTitle(tr));
+										closeMicRecorder();
+									}}
+								>
+									{loadingMusicId === tr.id ? '...' : '+ ' + appState.L('Usar', 'Use', 'Usar')}
+								</button>
+							</div>
+						{/each}
+					</div>
+				{:else}
+					<div class="rec-stage">
+						<label class="btn btn-primary" style="cursor: pointer;">
+							🎧 {appState.L('Selecionar Arquivo de Áudio (.mp3, .wav, .m4a)', 'Select Audio File (.mp3, .wav, .m4a)', 'Seleccionar Archivo de Audio (.mp3, .wav, .m4a)')}
+							<input
+								type="file"
+								accept="audio/*"
+								class="hidden-file"
+								onchange={(e) => {
+									const f = (e.currentTarget as HTMLInputElement).files?.[0] ?? null;
+									if (f) {
+										handleUploadAudio(f);
+										closeMicRecorder();
+									}
+									(e.currentTarget as HTMLInputElement).value = '';
 								}}
-							>
-								{loadingMusicId === tr.id ? '...' : '+ ' + appState.L('Usar', 'Use', 'Usar')}
-							</button>
-						</div>
-					{/each}
-				</div>
-			{:else}
-				<div class="rec-stage" style="margin-top: 0.75rem;">
-					<label class="btn btn-primary" style="cursor: pointer;">
-						🎧 {appState.L('Selecionar Arquivo de Áudio (.mp3, .wav, .m4a)', 'Select Audio File (.mp3, .wav, .m4a)', 'Seleccionar Archivo de Audio (.mp3, .wav, .m4a)')}
-						<input
-							type="file"
-							accept="audio/*"
-							class="hidden-file"
-							onchange={(e) => {
-								const f = (e.currentTarget as HTMLInputElement).files?.[0] ?? null;
-								if (f) {
-									handleUploadAudio(f);
-									closeMicRecorder();
-								}
-								(e.currentTarget as HTMLInputElement).value = '';
-							}}
-						/>
-					</label>
-				</div>
-			{/if}
+							/>
+						</label>
+					</div>
+				{/if}
+			</div>
 		</div>
 	</div>
 {/if}
 
-<!-- POPUP COMPLETO DE VÍDEO (CÂMERA, VÍDEO IA PRO, UPLOAD) -->
+<!-- POPUP COMPLETO DE VÍDEO (MESMO ESTILO DA GALERIA — CÂMERA, VÍDEO IA PRO, UPLOAD) -->
 {#if camModalOpen}
-	<div class="social-modal-backdrop" role="dialog" aria-modal="true" onclick={(e) => e.target === e.currentTarget && closeCameraRecorder()}>
-		<div class="social-modal card" style="max-width: 580px;">
-			<div class="row-between">
-				<h3 style="margin: 0;">🎬 {appState.L('Adicionar Vídeo ao Projeto', 'Add Video to Project', 'Añadir Video al Proyecto')}</h3>
-				<button type="button" class="icon-btn" onclick={closeCameraRecorder}>✕</button>
+	<div class="sg-backdrop" role="dialog" aria-modal="true" onclick={(e) => e.target === e.currentTarget && closeCameraRecorder()}>
+		<div class="sg-modal card">
+			<div class="sg-head">
+				<div>
+					<h3>🎬 {appState.L('Adicionar Vídeo ao Projeto', 'Add Video to Project', 'Añadir Video al Proyecto')}</h3>
+				</div>
+				<button type="button" class="btn" onclick={closeCameraRecorder} aria-label={appState.t.galleryClose}>
+					✕ {appState.t.galleryClose}
+				</button>
 			</div>
 
 			<div class="popup-tabs">
@@ -1706,95 +1740,96 @@
 				</button>
 			</div>
 
-			{#if videoMenuTab === 'cam'}
-				<div class="cam-preview-wrap">
-					<video bind:this={camPreviewEl} autoplay muted playsinline class="cam-preview-video"></video>
-					{#if camRecording}
-						<div class="cam-rec-pill">
-							<span class="rec-dot"></span> REC {formatRecTime(camElapsedSec)}
-						</div>
-					{/if}
-				</div>
-				<div class="row-between" style="flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem;">
-					<label style="display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.82rem; cursor: pointer;">
-						<input
-							type="checkbox"
-							bind:checked={camIncludeAudio}
-							disabled={camRecording}
-							onchange={() => void startCameraPreview(camFacingMode)}
-						/>
-						🎤 {appState.L('Gravar com áudio', 'Record with audio', 'Grabar con audio')}
-					</label>
-					<button type="button" class="btn btn-secondary" disabled={camRecording} onclick={flipCameraFacing}>
-						🔄 {appState.L('Alternar Câmera', 'Switch Camera', 'Cambiar Cámara')}
-					</button>
-				</div>
-				<div class="row-between" style="margin-top: 0.9rem;">
-					<button type="button" class="btn btn-secondary" onclick={closeCameraRecorder}>
-						{appState.L('Cancelar', 'Cancel', 'Cancelar')}
-					</button>
-					{#if !camRecording}
-						<button type="button" class="btn btn-primary" onclick={startCameraRecording}>
-							⏺️ {appState.L('Iniciar Gravação', 'Start Recording', 'Iniciar Grabación')}
-						</button>
-					{:else}
-						<button type="button" class="btn btn-danger" onclick={stopCameraRecording}>
-							⏹️ {appState.L('Parar e Usar Vídeo', 'Stop & Use Video', 'Detener y Usar Video')}
-						</button>
-					{/if}
-				</div>
-			{:else if videoMenuTab === 'ai'}
-				<div class="stack-sm" style="margin-top: 0.75rem;">
-					<div class="pro-cost-banner">
-						<span>⭐ {appState.L('Exclusivo Plano Pago (Qualidade Cinema)', 'Paid Plan Exclusive (Cinema Quality)', 'Exclusivo Plan Pago (Calidad Cine)')}</span>
-						<span class="badge mono">🪙 {PRO_VIDEO_CREDITS} {appState.t.credits}</span>
+			<div class="sg-body-wrap">
+				{#if videoMenuTab === 'cam'}
+					<div class="cam-preview-wrap" style="max-width: 680px; margin: 0 auto;">
+						<video bind:this={camPreviewEl} autoplay muted playsinline class="cam-preview-video"></video>
+						{#if camRecording}
+							<div class="cam-rec-pill">
+								<span class="rec-dot"></span> REC {formatRecTime(camElapsedSec)}
+							</div>
+						{/if}
 					</div>
-					{#if !isPaidPlan}
-						<p class="muted" style="font-size: 0.84rem; margin: 0.25rem 0;">
-							{appState.L(
-								'Faça upgrade para o Plano Pago para gerar vídeos cinematográficos com IA. Você pode gravar pela Câmera ou enviar seus próprios vídeos gratuitamente!',
-								'Upgrade to the Paid Plan to generate cinematic AI videos. You can still record with your Camera or upload your own videos!',
-								'Actualiza al Plan Pago para generar videos cinematográficos con IA. ¡Puedes grabar con tu Cámara o subir tus propios videos gratis!'
-							)}
-						</p>
-					{:else}
-						<AutoGrowPromptBox
-							compact
-							minRows={3}
-							placeholder={appState.L('Descreva o vídeo cinematográfico desejado (cena, movimento de câmera, iluminação)...', 'Describe the cinematic video (scene, camera motion, lighting)...', 'Describe el video cinematográfico (escena, movimiento de cámara, luz)...')}
-							bind:value={videoPrompt}
-						/>
-						<label class="tiny-range">
-							{appState.L('Duração do clipe', 'Clip duration', 'Duración del clip')}: {videoGenDuration}s
-							<input type="range" min="5" max="10" step="5" bind:value={videoGenDuration} />
+					<div class="row-between" style="flex-wrap: wrap; gap: 0.6rem; margin-top: 0.85rem; max-width: 680px; margin-left: auto; margin-right: auto;">
+						<label style="display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.85rem; cursor: pointer;">
+							<input
+								type="checkbox"
+								bind:checked={camIncludeAudio}
+								disabled={camRecording}
+								onchange={() => void startCameraPreview(camFacingMode)}
+							/>
+							🎤 {appState.L('Gravar com áudio', 'Record with audio', 'Grabar con audio')}
 						</label>
-						<button type="button" class="btn btn-primary full" disabled={generatingVideo} onclick={handleGenerateShortVideoWithAi}>
-							{generatingVideo
-								? appState.t.processing
-								: `✨ ${appState.L('Gerar Vídeo Cinema com IA', 'Generate Cinema Video with AI', 'Generar Video Cine con IA')} (${PRO_VIDEO_CREDITS} cr)`}
-						</button>
-					{/if}
-				</div>
-			{:else}
-				<div class="rec-stage" style="margin-top: 0.75rem;">
-					<label class="btn btn-primary" style="cursor: pointer;">
-						🎬 {appState.L('Selecionar Vídeo (.mp4, .webm, .mov)', 'Select Video (.mp4, .webm, .mov)', 'Seleccionar Video (.mp4, .webm, .mov)')}
-						<input
-							type="file"
-							accept="video/mp4,video/webm,video/quicktime"
-							class="hidden-file"
-							onchange={(e) => {
-								const f = (e.currentTarget as HTMLInputElement).files?.[0] ?? null;
-								if (f) {
-									handleUploadVideo(f);
-									closeCameraRecorder();
-								}
-								(e.currentTarget as HTMLInputElement).value = '';
-							}}
-						/>
-					</label>
-				</div>
-			{/if}
+						<div class="row-gap">
+							<button type="button" class="btn btn-secondary" disabled={camRecording} onclick={flipCameraFacing}>
+								🔄 {appState.L('Alternar Câmera', 'Switch Camera', 'Cambiar Cámara')}
+							</button>
+							{#if !camRecording}
+								<button type="button" class="btn btn-primary" onclick={startCameraRecording}>
+									⏺️ {appState.L('Iniciar Gravação', 'Start Recording', 'Iniciar Grabación')}
+								</button>
+							{:else}
+								<button type="button" class="btn btn-danger" onclick={stopCameraRecording}>
+									⏹️ {appState.L('Parar e Usar Vídeo', 'Stop & Use Video', 'Detener y Usar Video')}
+								</button>
+							{/if}
+						</div>
+					</div>
+				{:else if videoMenuTab === 'ai'}
+					<div class="stack-sm">
+						<div class="pro-cost-banner">
+							<span>⭐ {appState.L('Exclusivo Plano Pago (Qualidade Cinema)', 'Paid Plan Exclusive (Cinema Quality)', 'Exclusivo Plan Pago (Calidad Cine)')}</span>
+							<span class="badge mono">🪙 {PRO_VIDEO_CREDITS} {appState.t.credits}</span>
+						</div>
+						{#if !isPaidPlan}
+							<p class="muted" style="font-size: 0.86rem; margin: 0.35rem 0;">
+								{appState.L(
+									'Faça upgrade para o Plano Pago para gerar vídeos cinematográficos com IA. Você pode gravar pela Câmera ou enviar seus próprios vídeos gratuitamente!',
+									'Upgrade to the Paid Plan to generate cinematic AI videos. You can still record with your Camera or upload your own videos!',
+									'Actualiza al Plan Pago para generar videos cinematográficos con IA. ¡Puedes grabar con tu Cámara o subir tus propios videos gratis!'
+								)}
+							</p>
+						{:else}
+							<AutoGrowPromptBox
+								compact
+								minRows={3}
+								placeholder={appState.L('Descreva o vídeo cinematográfico desejado (cena, movimento de câmera, iluminação)...', 'Describe the cinematic video (scene, camera motion, lighting)...', 'Describe el video cinematográfico (escena, movimiento de cámara, luz)...')}
+								bind:value={videoPrompt}
+							/>
+							<div class="row-between" style="flex-wrap: wrap; gap: 0.75rem; margin-top: 0.35rem;">
+								<label class="tiny-range" style="min-width: 200px;">
+									{appState.L('Duração do clipe', 'Clip duration', 'Duración del clip')}: {videoGenDuration}s
+									<input type="range" min="5" max="10" step="5" bind:value={videoGenDuration} />
+								</label>
+								<button type="button" class="btn btn-primary" disabled={generatingVideo} onclick={handleGenerateShortVideoWithAi}>
+									{generatingVideo
+										? appState.t.processing
+										: `✨ ${appState.L('Gerar Vídeo Cinema com IA', 'Generate Cinema Video with AI', 'Generar Video Cine con IA')} (${PRO_VIDEO_CREDITS} cr)`}
+								</button>
+							</div>
+						{/if}
+					</div>
+				{:else}
+					<div class="rec-stage">
+						<label class="btn btn-primary" style="cursor: pointer;">
+							🎬 {appState.L('Selecionar Vídeo (.mp4, .webm, .mov)', 'Select Video (.mp4, .webm, .mov)', 'Seleccionar Video (.mp4, .webm, .mov)')}
+							<input
+								type="file"
+								accept="video/mp4,video/webm,video/quicktime"
+								class="hidden-file"
+								onchange={(e) => {
+									const f = (e.currentTarget as HTMLInputElement).files?.[0] ?? null;
+									if (f) {
+										handleUploadVideo(f);
+										closeCameraRecorder();
+									}
+									(e.currentTarget as HTMLInputElement).value = '';
+								}}
+							/>
+						</label>
+					</div>
+				{/if}
+			</div>
 		</div>
 	</div>
 {/if}
@@ -2270,5 +2305,89 @@
 		border: 1px solid color-mix(in srgb, var(--brand-primary) 35%, var(--border));
 		font-size: 0.8rem;
 		font-weight: 700;
+	}
+	/* ===== MESMO SISTEMA DE POPUP DA GALERIA (StockGalleryModal) ===== */
+	.sg-backdrop {
+		position: fixed;
+		inset: 0;
+		z-index: 120;
+		background: rgba(2, 6, 23, 0.72);
+		backdrop-filter: blur(6px);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 1rem;
+	}
+	.sg-modal {
+		width: min(960px, 96vw);
+		max-height: 88vh;
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+		padding: 1.1rem;
+	}
+	.sg-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+	}
+	.sg-head h3 {
+		margin: 0;
+		font-size: 1.05rem;
+	}
+	.sg-body-wrap {
+		flex: 1;
+		overflow-y: auto;
+		min-height: 220px;
+		padding-right: 0.2rem;
+	}
+	.voice-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+		gap: 0.55rem;
+		margin-top: 0.35rem;
+	}
+	.voice-card {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		text-align: left;
+		padding: 0.6rem 0.72rem;
+		border-radius: 12px;
+		border: 1.5px solid var(--border);
+		background: var(--surface-2);
+		color: var(--text);
+		cursor: pointer;
+		transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+	}
+	.voice-card:hover {
+		border-color: var(--brand-primary);
+		transform: translateY(-1px);
+	}
+	.voice-card.selected {
+		border-color: var(--brand-primary);
+		background: color-mix(in srgb, var(--brand-primary) 16%, var(--surface-2));
+		box-shadow: 0 0 0 1px var(--brand-primary);
+	}
+	.voice-ico {
+		font-size: 1.4rem;
+		line-height: 1;
+		flex-shrink: 0;
+	}
+	.voice-meta {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+	.voice-meta strong {
+		font-size: 0.8rem;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.voice-meta small {
+		font-size: 0.72rem;
+		color: var(--text-muted);
 	}
 </style>
