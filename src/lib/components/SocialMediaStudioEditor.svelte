@@ -160,43 +160,6 @@
 	let narratorGenderFilter = $state<'all' | 'female' | 'male' | 'neutral'>('all');
 	let previewingVoiceId = $state<string | null>(null);
 	let voicePreviewAudio: HTMLAudioElement | null = null;
-	let playingLocalizedDemo = $state(false);
-	let loadingLocalizedDemo = $state(false);
-	let localizedDemoUrls = $state<Record<string, string>>({});
-
-	async function toggleLocalizedLanguageDemo() {
-		if (!token) return;
-		if (voicePreviewAudio) {
-			voicePreviewAudio.pause();
-			voicePreviewAudio = null;
-		}
-		previewingVoiceId = null;
-		if (playingLocalizedDemo) {
-			playingLocalizedDemo = false;
-			return;
-		}
-		const locKey = appState.locale || locale || 'pt-BR';
-		loadingLocalizedDemo = true;
-		studioError = null;
-		try {
-			let url = localizedDemoUrls[locKey];
-			if (!url) {
-				url = await api.fetchSocialSampleDemoBlobUrl(token, locKey);
-				localizedDemoUrls = { ...localizedDemoUrls, [locKey]: url };
-			}
-			const audio = new Audio(url);
-			voicePreviewAudio = audio;
-			playingLocalizedDemo = true;
-			audio.onended = () => (playingLocalizedDemo = false);
-			audio.onerror = () => (playingLocalizedDemo = false);
-			await audio.play();
-		} catch (err) {
-			playingLocalizedDemo = false;
-			studioError = toUserSafeError(err, appState.locale);
-		} finally {
-			loadingLocalizedDemo = false;
-		}
-	}
 
 	let ttsText = $state('');
 	let ttsVoice = $state<string>('');
@@ -560,8 +523,8 @@
 		}
 	}
 
-	async function handleAddFreeMusic(trackId: string, title: string) {
-		if (!token) return;
+	async function handleAddFreeMusic(trackId: string, title: string): Promise<boolean> {
+		if (!token) return false;
 		studioError = null;
 		loadingMusicId = trackId;
 		try {
@@ -587,8 +550,10 @@
 			audioLayers = [...audioLayers, track];
 			selectedId = track.id;
 			studioInfo = appState.L('Música adicionada às camadas!', 'Music added to layers!', '¡Música añadida a las capas!');
+			return true;
 		} catch (err) {
 			studioError = toUserSafeError(err, appState.locale);
+			return false;
 		} finally {
 			loadingMusicId = null;
 		}
@@ -1953,7 +1918,19 @@
 				<button type="button" class="btn {audioMenuTab === 'ai' ? 'btn-secondary active-fmt' : ''}" disabled={micRecording} onclick={() => (audioMenuTab = 'ai')}>
 					✨ {appState.L('Voz com IA (Pro)', 'AI Voice (Pro)', 'Voz con IA (Pro)')}
 				</button>
-				<button type="button" class="btn {audioMenuTab === 'music' ? 'btn-secondary active-fmt' : ''}" disabled={micRecording} onclick={() => (audioMenuTab = 'music')}>
+				<button
+					type="button"
+					class="btn {audioMenuTab === 'music' ? 'btn-secondary active-fmt' : ''}"
+					disabled={micRecording}
+					onclick={async () => {
+						audioMenuTab = 'music';
+						studioError = null;
+						if (freeTracks.length === 0 && token) {
+							const res = await api.getSocialFreeMusicCatalog(token).catch(() => ({ tracks: [] }));
+							freeTracks = res.tracks ?? [];
+						}
+					}}
+				>
 					🎵 {appState.L('Músicas Free', 'Free Music', 'Música Free')}
 				</button>
 				<button type="button" class="btn {audioMenuTab === 'upload' ? 'btn-secondary active-fmt' : ''}" disabled={micRecording} onclick={() => (audioMenuTab = 'upload')}>
@@ -1962,6 +1939,9 @@
 			</div>
 
 			<div class="sg-body-wrap">
+				{#if studioError}
+					<div class="banner-err" style="margin-bottom: 0.65rem;">⚠️ {studioError}</div>
+				{/if}
 				{#if audioMenuTab === 'mic'}
 					<div class="rec-stage">
 						<div class="rec-badge" class:recording={micRecording}>
@@ -2002,23 +1982,6 @@
 							<span class="badge mono">🪙 {ttsEstimatedCredits} {appState.t.credits} · {ttsText.trim().length} {appState.L('chars', 'chars', 'chars')}</span>
 						</div>
 
-						<!-- TESTE DE ÁUDIO NO IDIOMA DA PÁGINA (DISPONÍVEL ATÉ NO PLANO FREE!) -->
-						<div class="demo-sample-bar">
-							<div>
-								<strong>🎧 {appState.L('Ouça um exemplo real em Português (BR)', 'Listen to a real sample in English', 'Escucha una muestra real en Español')}</strong>
-								<small class="muted" style="display: block;">
-									{appState.L('Demonstração gratuita da qualidade de estúdio (não consome créditos).', 'Free studio quality preview (does not consume credits).', 'Demostración gratuita de calidad de estudio (no consume créditos).')}
-								</small>
-							</div>
-							<button type="button" class="btn btn-secondary" disabled={loadingLocalizedDemo} onclick={toggleLocalizedLanguageDemo}>
-								{loadingLocalizedDemo
-									? '...'
-									: playingLocalizedDemo
-										? '⏹️ ' + appState.L('Parar Exemplo', 'Stop Sample', 'Detener Muestra')
-										: '▶️ ' + appState.L('Ouvir Exemplo', 'Play Sample', 'Escuchar Muestra')}
-							</button>
-						</div>
-
 						{#if isPaidPlan}
 							<AutoGrowPromptBox
 								compact
@@ -2033,9 +1996,9 @@
 						{#if !isPaidPlan}
 							<div class="pro-lock-notice">
 								🔒 {appState.L(
-									'Você pode ouvir o exemplo no seu idioma e testar as amostras dos narradores acima! Para gerar suas próprias narrações personalizadas com IA, faça upgrade para o Plano Pago.',
-									'You can play the sample in your language and preview all narrators above! To generate custom AI narrations, upgrade to the Paid Plan.',
-									'¡Puedes escuchar el ejemplo en tu idioma y probar las muestras de los narradores arriba! Para generar tus propias narraciones con IA, actualiza al Plan Pago.'
+									'Você pode testar as amostras dos narradores acima! Para gerar suas próprias narrações personalizadas com IA, faça upgrade para o Plano Pago.',
+									'You can preview all narrator samples above! To generate custom AI narrations, upgrade to the Paid Plan.',
+									'¡Puedes probar las muestras de los narradores arriba! Para generar tus propias narraciones con IA, actualiza al Plan Pago.'
 								)}
 							</div>
 						{:else}
@@ -2067,8 +2030,8 @@
 									style="padding: 0.4rem 0.8rem; font-size: 0.82rem;"
 									disabled={loadingMusicId === tr.id}
 									onclick={async () => {
-										await handleAddFreeMusic(tr.id, trackTitle(tr));
-										closeMicRecorder();
+										const added = await handleAddFreeMusic(tr.id, trackTitle(tr));
+										if (added) closeMicRecorder();
 									}}
 								>
 									{loadingMusicId === tr.id ? '...' : '+ ' + appState.L('Usar', 'Use', 'Usar')}
@@ -2805,18 +2768,6 @@
 	.voice-preview-btn:hover {
 		border-color: var(--brand-primary);
 		background: color-mix(in srgb, var(--brand-primary) 18%, var(--surface));
-	}
-	.demo-sample-bar {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.75rem;
-		flex-wrap: wrap;
-		padding: 0.65rem 0.8rem;
-		border-radius: 12px;
-		background: color-mix(in srgb, var(--brand-accent) 10%, var(--surface-2));
-		border: 1px solid color-mix(in srgb, var(--brand-accent) 35%, var(--border));
-		font-size: 0.84rem;
 	}
 	.pro-lock-notice {
 		padding: 0.7rem 0.85rem;
