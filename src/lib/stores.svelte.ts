@@ -396,6 +396,28 @@ class AppState {
 		};
 	}
 
+	/**
+	 * Cobrança direta de créditos para recursos Premium exclusivos do Plano Pago
+	 * (ex.: Voz IA Estúdio = 5 cr, Vídeo Curto IA Cinema = 15 cr).
+	 */
+	async chargePremiumCredits(amount: number, reason: string, refTag: string): Promise<void> {
+		if (!this.token || amount <= 0) return;
+		const extRef = `premium:${this.projectId}:${refTag}:${Date.now()}`;
+		const tx = await api.consumeMyCredits(this.token, amount, `${reason} (${amount} cr)`, extRef);
+		if (this.user) {
+			this.user = { ...this.user, creditBalance: tx.balanceAfter };
+		}
+		if (this.creditsSummary) {
+			this.creditsSummary = {
+				...this.creditsSummary,
+				creditBalance: tx.balanceAfter,
+				recentTransactions: [tx, ...this.creditsSummary.recentTransactions].slice(0, 50)
+			};
+		}
+		this.projectCreditsSpent += amount;
+		this.persistOpenProjectState();
+	}
+
 	logout() {
 		this.token = null;
 		this.user = null;

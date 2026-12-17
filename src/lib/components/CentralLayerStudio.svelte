@@ -928,25 +928,28 @@
 	<div class="studio-grid">
 		<!-- PEQUENO MENU LATERAL CONTEXTUAL (CAMADAS + FERRAMENTAS DA CAMADA SELECIONADA) -->
 		<aside class="studio-sidebar card">
-			<!-- Botões rápidos de criação (até 3 imagens + até 2 textos) -->
-			<div class="quick-add-row">
-				<label class="btn btn-secondary add-btn" class:disabled={imageCount >= 3}>
-					🖼️ + {appState.L('Imagem', 'Image', 'Imagen')} ({imageCount}/3)
-					<input
-						type="file"
-						accept={UNIVERSAL_IMAGE_ACCEPT}
-						class="hidden-file"
-						disabled={imageCount >= 3}
-						onchange={(e) => {
-							const f = (e.currentTarget as HTMLInputElement).files?.[0];
-							if (f) addImageLayer(f);
-							(e.currentTarget as HTMLInputElement).value = '';
-						}}
-					/>
-				</label>
-				<button type="button" class="btn btn-secondary add-btn" disabled={textCount >= 2} onclick={addTextLayer}>
-					🔤 + {appState.L('Texto', 'Text', 'Texto')} ({textCount}/2)
-				</button>
+			<!-- Box "Criar novo" com contorno para elementos que vão para as camadas -->
+			<div class="create-new-box">
+				<div class="create-new-label">{appState.L('Criar novo', 'Create new', 'Crear nuevo')}</div>
+				<div class="quick-add-row">
+					<label class="btn btn-secondary add-btn" class:disabled={imageCount >= 3}>
+						🖼️ + {appState.L('Imagem', 'Image', 'Imagen')} ({imageCount}/3)
+						<input
+							type="file"
+							accept={UNIVERSAL_IMAGE_ACCEPT}
+							class="hidden-file"
+							disabled={imageCount >= 3}
+							onchange={(e) => {
+								const f = (e.currentTarget as HTMLInputElement).files?.[0];
+								if (f) addImageLayer(f);
+								(e.currentTarget as HTMLInputElement).value = '';
+							}}
+						/>
+					</label>
+					<button type="button" class="btn btn-secondary add-btn" disabled={textCount >= 2} onclick={addTextLayer}>
+						🔤 + {appState.L('Texto', 'Text', 'Texto')} ({textCount}/2)
+					</button>
+				</div>
 			</div>
 
 			<!-- LISTA DE CAMADAS COM ORDENAÇÃO Z (↑ / ↓) -->
@@ -2101,5 +2104,21 @@
 			width: 22px;
 			height: 22px;
 		}
+	}
+	.create-new-box {
+		border: 1.5px solid color-mix(in srgb, var(--brand-primary) 42%, var(--border));
+		border-radius: 14px;
+		padding: 0.65rem;
+		background: color-mix(in srgb, var(--brand-primary) 5%, var(--surface-2));
+		display: flex;
+		flex-direction: column;
+		gap: 0.45rem;
+	}
+	.create-new-label {
+		font-size: 0.72rem;
+		font-weight: 800;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		color: var(--text-muted);
 	}
 </style>

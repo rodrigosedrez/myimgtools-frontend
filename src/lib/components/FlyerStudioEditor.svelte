@@ -1066,17 +1066,20 @@
 	<!-- 2. EDITOR COMPLETO: MENU LATERAL DE CAMADAS & PROPRIEDADES + PALCO INTERATIVO -->
 	<div class="flyer-workspace">
 		<aside class="card flyer-sidebar">
-			<!-- ADICIONAR CAMADAS (ATÉ 6 IMAGENS, 6 TEXTOS, 4 FORMAS) -->
-			<div class="flyer-add-grid">
-				<button type="button" class="btn btn-secondary" disabled={imageCount >= 6} onclick={() => addImageLayer()}>
-					🖼️ + Img ({imageCount}/6)
-				</button>
-				<button type="button" class="btn btn-secondary" disabled={textCount >= 6} onclick={addTextLayer}>
-					🔤 + {appState.L('Texto', 'Text', 'Texto')} ({textCount}/6)
-				</button>
-				<button type="button" class="btn btn-secondary" disabled={shapeCount >= 4} onclick={addShapeLayer}>
-					🔷 + {appState.L('Forma', 'Shape', 'Forma')} ({shapeCount}/4)
-				</button>
+			<!-- BOX "CRIAR NOVO" COM CONTORNO PARA ELEMENTOS QUE VÃO PARA AS CAMADAS -->
+			<div class="create-new-box">
+				<div class="create-new-label">{appState.L('Criar novo', 'Create new', 'Crear nuevo')}</div>
+				<div class="flyer-add-grid">
+					<button type="button" class="btn btn-secondary" disabled={imageCount >= 6} onclick={() => addImageLayer()}>
+						🖼️ + Img ({imageCount}/6)
+					</button>
+					<button type="button" class="btn btn-secondary" disabled={textCount >= 6} onclick={addTextLayer}>
+						🔤 + {appState.L('Texto', 'Text', 'Texto')} ({textCount}/6)
+					</button>
+					<button type="button" class="btn btn-secondary" disabled={shapeCount >= 4} onclick={addShapeLayer}>
+						🔷 + {appState.L('Forma', 'Shape', 'Forma')} ({shapeCount}/4)
+					</button>
+				</div>
 			</div>
 
 			<!-- LISTA DE CAMADAS COM ORDENAÇÃO Z -->
@@ -1649,20 +1652,23 @@
 			<!-- BARRA RÁPIDA DE AÇÕES LOGO ABAIXO DO PALCO (PARA EDIÇÃO ÁGIL NO MOBILE / TELA ESTREITA) -->
 			<div class="flyer-stage-footer">
 				<span class="badge mono">{canvasW} × {canvasH} px</span>
-				<div class="flyer-stage-quick-actions">
-					<button type="button" class="btn btn-secondary" disabled={imageCount >= 6} onclick={() => addImageLayer()}>
-						🖼️ + Img
-					</button>
-					<button type="button" class="btn btn-secondary" disabled={textCount >= 6} onclick={addTextLayer}>
-						🔤 + {appState.L('Texto', 'Text', 'Texto')}
-					</button>
-					<button type="button" class="btn btn-secondary" disabled={shapeCount >= 4} onclick={addShapeLayer}>
-						🔷 + {appState.L('Forma', 'Shape', 'Forma')}
-					</button>
-					<button type="button" class="btn btn-primary" onclick={renderAndExportFlyer}>
-						✨ {appState.L('Finalizar & Pré-visualizar', 'Finish & Preview', 'Finalizar y Previsualizar')}
-					</button>
+				<div class="create-new-box create-new-inline">
+					<span class="create-new-label">{appState.L('Criar novo', 'Create new', 'Crear nuevo')}</span>
+					<div class="flyer-stage-quick-actions">
+						<button type="button" class="btn btn-secondary" disabled={imageCount >= 6} onclick={() => addImageLayer()}>
+							🖼️ + Img
+						</button>
+						<button type="button" class="btn btn-secondary" disabled={textCount >= 6} onclick={addTextLayer}>
+							🔤 + {appState.L('Texto', 'Text', 'Texto')}
+						</button>
+						<button type="button" class="btn btn-secondary" disabled={shapeCount >= 4} onclick={addShapeLayer}>
+							🔷 + {appState.L('Forma', 'Shape', 'Forma')}
+						</button>
+					</div>
 				</div>
+				<button type="button" class="btn btn-primary" onclick={renderAndExportFlyer}>
+					✨ {appState.L('Finalizar & Pré-visualizar', 'Finish & Preview', 'Finalizar y Previsualizar')}
+				</button>
 			</div>
 		</section>
 	</div>
@@ -2235,5 +2241,28 @@
 		.f-handle.ne { top: -11px; right: -11px; }
 		.f-handle.sw { bottom: -11px; left: -11px; }
 		.f-handle.se { bottom: -11px; right: -11px; }
+	}
+	.create-new-box {
+		border: 1.5px solid color-mix(in srgb, var(--brand-primary) 42%, var(--border));
+		border-radius: 14px;
+		padding: 0.65rem;
+		background: color-mix(in srgb, var(--brand-primary) 5%, var(--surface-2));
+		display: flex;
+		flex-direction: column;
+		gap: 0.45rem;
+	}
+	.create-new-box.create-new-inline {
+		flex-direction: row;
+		align-items: center;
+		flex-wrap: wrap;
+		padding: 0.4rem 0.6rem;
+		gap: 0.5rem;
+	}
+	.create-new-label {
+		font-size: 0.72rem;
+		font-weight: 800;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		color: var(--text-muted);
 	}
 </style>
