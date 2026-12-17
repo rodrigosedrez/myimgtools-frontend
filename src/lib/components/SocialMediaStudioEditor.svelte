@@ -142,24 +142,67 @@
 	let audioLayers = $state<SocialAudioLayer[]>([]);
 	let selectedId = $state<string>('stxt_1');
 
-	// Ferramentas IA (Áudio TTS, Troca de Voz, Vídeo Curto, Fundo)
+	// Ferramentas IA (Narradores oficiais carregados da base da IA, Vídeo Curto, Fundo)
+	interface OfficialNarratorVoice {
+		voiceId: string;
+		name: string;
+		gender: string;
+		useCase: string;
+		accent: string;
+		description: string;
+		previewUrl: string;
+	}
+
+	let narratorVoices = $state<OfficialNarratorVoice[]>([]);
+	let loadingNarrators = $state(false);
+	let narratorGenderFilter = $state<'all' | 'female' | 'male' | 'neutral'>('all');
+	let previewingVoiceId = $state<string | null>(null);
+	let voicePreviewAudio: HTMLAudioElement | null = null;
+
 	let ttsText = $state('');
-	let ttsVoice = $state<string>('female_natural');
+	let ttsVoice = $state<string>('');
 	let ttsSpeed = $state(1.0);
 	let generatingTts = $state(false);
 
-	const AI_VOICE_OPTIONS = [
-		{ id: 'female_natural', icon: '👩', pt: 'Clara — Feminina Natural', en: 'Rachel — Natural Female', es: 'Clara — Femenina Natural', descPt: 'Conversa clara e equilibrada', descEn: 'Clear & balanced tone', descEs: 'Tono claro y equilibrado' },
-		{ id: 'female_warm', icon: '🌸', pt: 'Sofia — Feminina Acolhedora', en: 'Sarah — Warm & Soft', es: 'Sofía — Femenina Cálida', descPt: 'Storytelling e bem-estar', descEn: 'Storytelling & wellness', descEs: 'Storytelling y bienestar' },
-		{ id: 'female_energetic', icon: '⚡', pt: 'Bella — Feminina Reels/TikTok', en: 'Jessica — Energetic Reels', es: 'Bella — Energética Reels', descPt: 'Dinâmica para vídeos curtos', descEn: 'Upbeat for short videos', descEs: 'Dinámica para videos cortos' },
-		{ id: 'female_executive', icon: '💼', pt: 'Helena — Feminina Comercial', en: 'Charlotte — Commercial Pro', es: 'Elena — Comercial Pro', descPt: 'Anúncios e apresentações', descEn: 'Ads & presentations', descEs: 'Anuncios y presentaciones' },
-		{ id: 'female_young', icon: '🎧', pt: 'Lívia — Feminina Jovem', en: 'Lily — Young Creator', es: 'Lía — Creadora Joven', descPt: 'Estilo creator e lifestyle', descEn: 'Creator & lifestyle vibe', descEs: 'Estilo creador y lifestyle' },
-		{ id: 'male_announcer', icon: '🎙️', pt: 'Antônio — Masculina Locutor', en: 'Brian — Pro Announcer', es: 'Jorge — Locutor Pro', descPt: 'Voz grave de locução', descEn: 'Deep broadcast voice', descEs: 'Voz grave de locución' },
-		{ id: 'male_cinematic', icon: '🎬', pt: 'Fábio — Masculina Cinema/Trailer', en: 'Adam — Cinematic Trailer', es: 'Álvaro — Cine/Tráiler', descPt: 'Impactante e épica', descEn: 'Bold & epic narration', descEs: 'Impactante y épica' },
-		{ id: 'male_conversational', icon: '☕', pt: 'Bruno — Masculina Podcast', en: 'Chris — Conversational', es: 'Gonzalo — Podcast', descPt: 'Natural para bate-papo', descEn: 'Friendly podcast style', descEs: 'Natural para conversación' },
-		{ id: 'male_energetic', icon: '🚀', pt: 'Júlio — Masculina Dinâmica', en: 'Liam — Dynamic Youth', es: 'Tomás — Dinámico Joven', descPt: 'Ofertas e chamadas rápidas', descEn: 'Promos & fast hooks', descEs: 'Ofertas y ganchos rápidos' },
-		{ id: 'male_storyteller', icon: '📖', pt: 'Valério — Narrador Documentário', en: 'George — Documentary', es: 'Liberto — Documental', descPt: 'Calma e envolvente', descEn: 'Calm & engaging', descEs: 'Calmada y envolvente' }
-	] as const;
+	let filteredNarrators = $derived.by(() => {
+		if (narratorGenderFilter === 'all') return narratorVoices;
+		return narratorVoices.filter((v) => v.gender === narratorGenderFilter);
+	});
+
+	function toggleNarratorPreview(voice: OfficialNarratorVoice, e: MouseEvent) {
+		e.stopPropagation();
+		if (!voice.previewUrl) return;
+		if (voicePreviewAudio) {
+			voicePreviewAudio.pause();
+			voicePreviewAudio = null;
+		}
+		if (previewingVoiceId === voice.voiceId) {
+			previewingVoiceId = null;
+			return;
+		}
+		const audio = new Audio(voice.previewUrl);
+		voicePreviewAudio = audio;
+		previewingVoiceId = voice.voiceId;
+		audio.onended = () => {
+			if (previewingVoiceId === voice.voiceId) previewingVoiceId = null;
+		};
+		audio.onerror = () => {
+			if (previewingVoiceId === voice.voiceId) previewingVoiceId = null;
+		};
+		void audio.play().catch(() => {
+			previewingVoiceId = null;
+		});
+	}
+
+	function narratorGenderIcon(gender: string) {
+		if (gender === 'female') return '👩';
+		if (gender === 'male') return '🎙️';
+		return '✨';
+	}
+
+	function formatUseCase(uc: string) {
+		return (uc || '').replace(/_/g, ' ').trim();
+	}
 
 	let videoPrompt = $state('');
 	let videoGenDuration = $state(5);
@@ -177,7 +220,7 @@
 	// Popups de Edição de Áudio e Vídeo
 	let editingAudioId = $state<string | null>(null);
 	let editingVideoOpen = $state(false);
-	let voiceChangeTarget = $state<string>('female_natural');
+	let voiceChangeTarget = $state<string>('');
 	let transformingVoice = $state(false);
 
 	// Gravação direta pelo Microfone e Câmera do dispositivo + Menus Popup de Áudio e Vídeo
@@ -232,11 +275,20 @@
 
 	onMount(async () => {
 		if (!token) return;
+		loadingNarrators = true;
 		try {
-			const res = await api.getSocialFreeMusicCatalog(token);
-			freeTracks = res.tracks ?? [];
-		} catch {
-			// silencioso
+			const [musicRes, voicesRes] = await Promise.all([
+				api.getSocialFreeMusicCatalog(token).catch(() => ({ tracks: [] })),
+				api.getSocialVoices(token).catch(() => ({ elevenLabsConfigured: false, voices: [] }))
+			]);
+			freeTracks = musicRes.tracks ?? [];
+			narratorVoices = voicesRes.voices ?? [];
+			if (narratorVoices.length > 0) {
+				if (!ttsVoice) ttsVoice = narratorVoices[0].voiceId;
+				if (!voiceChangeTarget) voiceChangeTarget = narratorVoices[0].voiceId;
+			}
+		} finally {
+			loadingNarrators = false;
 		}
 	});
 
@@ -1429,7 +1481,60 @@
 	{/if}
 </div>
 
-<!-- POPUP DE EDIÇÃO DE ÁUDIO (MESMO ESTILO DA GALERIA + MESMO SELETOR DE 10 VOZES DO CRIADOR) -->
+<!-- SELETOR UNIFICADO DE NARRADORES OFICIAIS (USADO TANTO NO CRIADOR POR TEXTO QUANTO NO EDITOR DE VOZ) -->
+{#snippet narratorPicker(selectedVoiceId: string, onSelect: (id: string) => void)}
+	<div class="narrator-filter-row">
+		<button type="button" class="btn {narratorGenderFilter === 'all' ? 'btn-secondary active-fmt' : ''}" onclick={() => (narratorGenderFilter = 'all')}>
+			{appState.L('Todos', 'All', 'Todos')} ({narratorVoices.length})
+		</button>
+		<button type="button" class="btn {narratorGenderFilter === 'female' ? 'btn-secondary active-fmt' : ''}" onclick={() => (narratorGenderFilter = 'female')}>
+			👩 {appState.L('Femininas', 'Female', 'Femeninas')}
+		</button>
+		<button type="button" class="btn {narratorGenderFilter === 'male' ? 'btn-secondary active-fmt' : ''}" onclick={() => (narratorGenderFilter = 'male')}>
+			🎙️ {appState.L('Masculinas', 'Male', 'Masculinas')}
+		</button>
+		<button type="button" class="btn {narratorGenderFilter === 'neutral' ? 'btn-secondary active-fmt' : ''}" onclick={() => (narratorGenderFilter = 'neutral')}>
+			✨ {appState.L('Neutras', 'Neutral', 'Neutras')}
+		</button>
+	</div>
+
+	{#if loadingNarrators}
+		<p class="muted" style="font-size: 0.84rem;">⏳ {appState.L('Carregando narradores oficiais...', 'Loading official narrators...', 'Cargando narradores oficiales...')}</p>
+	{:else if filteredNarrators.length === 0}
+		<p class="muted" style="font-size: 0.84rem;">{appState.L('Nenhum narrador disponível neste filtro.', 'No narrators available in this filter.', 'No hay narradores disponibles en este filtro.')}</p>
+	{:else}
+		<div class="voice-grid">
+			{#each filteredNarrators as v (v.voiceId)}
+				<div
+					class="voice-card"
+					class:selected={selectedVoiceId === v.voiceId}
+					role="button"
+					tabindex="0"
+					onclick={() => onSelect(v.voiceId)}
+					onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && onSelect(v.voiceId)}
+				>
+					<span class="voice-ico" aria-hidden="true">{narratorGenderIcon(v.gender)}</span>
+					<div class="voice-meta">
+						<strong title={v.name}>{v.name}</strong>
+						<small>{formatUseCase(v.useCase) || v.accent || v.gender}</small>
+					</div>
+					{#if v.previewUrl}
+						<button
+							type="button"
+							class="voice-preview-btn"
+							title={appState.L('Ouvir amostra real do narrador', 'Listen to narrator sample', 'Escuchar muestra del narrador')}
+							onclick={(e) => toggleNarratorPreview(v, e)}
+						>
+							{previewingVoiceId === v.voiceId ? '⏹️' : '🔊'}
+						</button>
+					{/if}
+				</div>
+			{/each}
+		</div>
+	{/if}
+{/snippet}
+
+<!-- POPUP DE EDIÇÃO DE ÁUDIO (MESMO ESTILO DA GALERIA + MESMO SELETOR DE NARRADORES DO CRIADOR) -->
 {#if editingAudio}
 	<div class="sg-backdrop" role="dialog" aria-modal="true" tabindex="-1" onclick={() => (editingAudioId = null)}>
 		<div class="sg-modal card" onclick={(e) => e.stopPropagation()}>
@@ -1477,49 +1582,34 @@
 					{appState.L('Silenciar esta faixa', 'Mute this track', 'Silenciar esta pista')}
 				</label>
 
-				<!-- TROCA DE VOZ COM IA (EXATAMENTE O MESMO SELETOR DE 10 VOZES DO CRIADOR POR TEXTO) -->
+				<!-- TROCA DE NARRADOR COM IA (EXATAMENTE O MESMO SISTEMA DO CRIADOR DE NARRAÇÃO POR IA) -->
 				<div class="voice-change-box">
 					<div class="pro-cost-banner" style="margin-bottom: 0.5rem;">
-						<span>🗣️ {appState.L('Alterar Tipo de Voz com IA — 10 Narradores (Pro)', 'Change Voice Style with AI — 10 Narrators (Pro)', 'Cambiar Tipo de Voz con IA — 10 Narradores (Pro)')}</span>
+						<span>🗣️ {appState.L('Alterar Narrador com IA (Pro)', 'Change Narrator with AI (Pro)', 'Cambiar Narrador con IA (Pro)')}</span>
 						<span class="badge mono">🪙 {PRO_AUDIO_CREDITS} {appState.t.credits}</span>
 					</div>
 
 					{#if !isPaidPlan}
 						<p class="muted" style="font-size: 0.84rem; margin: 0.25rem 0;">
 							{appState.L(
-								'A troca de voz neural com IA é exclusiva do Plano Pago (Pro).',
-								'AI neural voice transformation is exclusive to the Paid (Pro) plan.',
-								'El cambio de voz neural con IA es exclusivo del Plan Pago (Pro).'
+								'A troca de narrador com IA é exclusiva do Plano Pago (Pro).',
+								'AI narrator transformation is exclusive to the Paid (Pro) plan.',
+								'El cambio de narrador con IA es exclusivo del Plan Pago (Pro).'
 							)}
 						</p>
 					{:else}
-						<div class="voice-grid">
-							{#each AI_VOICE_OPTIONS as v (v.id)}
-								<button
-									type="button"
-									class="voice-card"
-									class:selected={voiceChangeTarget === v.id}
-									onclick={() => (voiceChangeTarget = v.id)}
-								>
-									<span class="voice-ico" aria-hidden="true">{v.icon}</span>
-									<div class="voice-meta">
-										<strong>{appState.L(v.pt, v.en, v.es)}</strong>
-										<small>{appState.L(v.descPt, v.descEn, v.descEs)}</small>
-									</div>
-								</button>
-							{/each}
-						</div>
+						{@render narratorPicker(voiceChangeTarget, (id) => (voiceChangeTarget = id))}
 
 						<div style="display: flex; justify-content: flex-end; margin-top: 0.65rem;">
 							<button
 								type="button"
 								class="btn btn-primary"
-								disabled={transformingVoice}
+								disabled={transformingVoice || !voiceChangeTarget}
 								onclick={() => editingAudio && handleTransformVoiceInPopup(editingAudio)}
 							>
 								{transformingVoice
 									? appState.t.processing
-									: `✨ ${appState.L('Aplicar Voz com IA', 'Apply Voice with AI', 'Aplicar Voz con IA')} (${PRO_AUDIO_CREDITS} cr)`}
+									: `✨ ${appState.L('Aplicar Narrador com IA', 'Apply Narrator with AI', 'Aplicar Narrador con IA')} (${PRO_AUDIO_CREDITS} cr)`}
 							</button>
 						</div>
 					{/if}
@@ -1691,32 +1781,17 @@
 								bind:value={ttsText}
 							/>
 
-							<div class="voice-grid">
-								{#each AI_VOICE_OPTIONS as v (v.id)}
-									<button
-										type="button"
-										class="voice-card"
-										class:selected={ttsVoice === v.id}
-										onclick={() => (ttsVoice = v.id)}
-									>
-										<span class="voice-ico" aria-hidden="true">{v.icon}</span>
-										<div class="voice-meta">
-											<strong>{appState.L(v.pt, v.en, v.es)}</strong>
-											<small>{appState.L(v.descPt, v.descEn, v.descEs)}</small>
-										</div>
-									</button>
-								{/each}
-							</div>
+							{@render narratorPicker(ttsVoice, (id) => (ttsVoice = id))}
 
 							<div class="row-between" style="flex-wrap: wrap; gap: 0.75rem; margin-top: 0.35rem;">
 								<label class="tiny-range" style="min-width: 200px;">
 									{appState.L('Velocidade da fala', 'Speech speed', 'Velocidad de habla')}: {ttsSpeed.toFixed(1)}x
 									<input type="range" min="0.8" max="1.2" step="0.1" bind:value={ttsSpeed} />
 								</label>
-								<button type="button" class="btn btn-primary" disabled={generatingTts} onclick={handleGenerateTtsWithAi}>
+								<button type="button" class="btn btn-primary" disabled={generatingTts || !ttsVoice} onclick={handleGenerateTtsWithAi}>
 									{generatingTts
 										? appState.t.processing
-										: `✨ ${appState.L('Gerar Voz com IA', 'Generate Voice with AI', 'Generar Voz con IA')} (${PRO_AUDIO_CREDITS} cr)`}
+										: `✨ ${appState.L('Gerar Narração com IA', 'Generate Narration with AI', 'Generar Narración con IA')} (${PRO_AUDIO_CREDITS} cr)`}
 								</button>
 							</div>
 						{/if}
@@ -2443,5 +2518,34 @@
 	.voice-meta small {
 		font-size: 0.72rem;
 		color: var(--text-muted);
+	}
+	.narrator-filter-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+		margin: 0.35rem 0;
+	}
+	.narrator-filter-row .btn {
+		padding: 0.3rem 0.65rem;
+		font-size: 0.76rem;
+	}
+	.voice-preview-btn {
+		margin-left: auto;
+		flex-shrink: 0;
+		width: 30px;
+		height: 30px;
+		border-radius: 999px;
+		border: 1px solid var(--border);
+		background: var(--surface);
+		color: var(--text);
+		cursor: pointer;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		font-size: 0.85rem;
+	}
+	.voice-preview-btn:hover {
+		border-color: var(--brand-primary);
+		background: color-mix(in srgb, var(--brand-primary) 18%, var(--surface));
 	}
 </style>

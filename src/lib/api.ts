@@ -1629,8 +1629,26 @@ export const api = {
 	},
 
 	// =========================================================================
-	// 6. SOCIAL MÃDIA STUDIO (ÃUDIO IA, TROCA DE VOZ, MÃšSICAS FREE, VÃDEO IA & MP4)
+	// 6. SOCIAL MÃDIA STUDIO (NARRADORES OFICIAIS, ÃUDIO IA, TROCA DE VOZ, MÃšSICAS FREE, VÃDEO IA & MP4)
 	// =========================================================================
+	async getSocialVoices(token: string): Promise<{
+		elevenLabsConfigured: boolean;
+		voices: Array<{
+			voiceId: string;
+			name: string;
+			gender: string;
+			useCase: string;
+			accent: string;
+			description: string;
+			previewUrl: string;
+		}>;
+	}> {
+		const res = await fetch(`${API_BASE}/api/v1/gateway/ai/ai/social/voices`, {
+			headers: authHeaders(token)
+		});
+		return parseJsonOrThrow(res);
+	},
+
 	async getSocialFreeMusicCatalog(token: string): Promise<{
 		tracks: Array<{
 			id: string;
