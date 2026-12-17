@@ -2553,6 +2553,7 @@
 									>
 										{busy ? appState.t.processing : '🪄 ' + appState.L('Remover Fundo com IA', 'Remove Background with AI', 'Quitar Fondo con IA')}
 									</button>
+									<p class="ai-library-note">{appState.t.aiAutoSaveLibraryNote}</p>
 								</div>
 							{:else}
 								<div class="sub-panel">
@@ -2610,6 +2611,7 @@
 									>
 										{busy ? appState.t.processing : '🎨 ' + appState.t.generateContextualBg}
 									</button>
+									<p class="ai-library-note">{appState.t.aiAutoSaveLibraryNote}</p>
 								</div>
 							{/if}
 						{/if}
@@ -3070,56 +3072,6 @@
 				{/if}
 			</main>
 		</div>
-
-		<!-- BARRA INFERIOR FIXA NO MOBILE (ACESSO EM 1 TOQUE COM ALVO >= 44px + MENU COMPLETO) -->
-		<nav class="mobile-bottom-nav" aria-label="Acesso rápido mobile">
-			<a
-				class="mb-item"
-				class:active={section === 'inicio'}
-				aria-current={section === 'inicio' ? 'page' : undefined}
-				href={buildLocalizedUrl(langSlug, 'inicio')}
-			>
-				<span aria-hidden="true">🏠</span>
-				<span>{appState.t.railHome}</span>
-			</a>
-			<a
-				class="mb-item"
-				class:active={section === 'ia-studio'}
-				aria-current={section === 'ia-studio' ? 'page' : undefined}
-				href={buildLocalizedUrl(langSlug, 'ia-studio')}
-			>
-				<span aria-hidden="true">✨</span>
-				<span>{appState.t.railAi}</span>
-			</a>
-			<a
-				class="mb-item"
-				class:active={section === 'flyers'}
-				aria-current={section === 'flyers' ? 'page' : undefined}
-				href={buildLocalizedUrl(langSlug, 'flyers')}
-			>
-				<span aria-hidden="true">📰</span>
-				<span>{appState.t.railFlyers}</span>
-			</a>
-			<a
-				class="mb-item"
-				class:active={section === 'biblioteca'}
-				aria-current={section === 'biblioteca' ? 'page' : undefined}
-				href={buildLocalizedUrl(langSlug, 'biblioteca')}
-			>
-				<span aria-hidden="true">📚</span>
-				<span>{appState.t.railLibrary}</span>
-			</a>
-			<button
-				type="button"
-				class="mb-item mb-btn"
-				class:active={mobileMenuOpen}
-				aria-expanded={mobileMenuOpen}
-				onclick={() => (mobileMenuOpen = !mobileMenuOpen)}
-			>
-				<span aria-hidden="true">☰</span>
-				<span>{appState.t.mobileMenuLabel}</span>
-			</button>
-		</nav>
 
 		<!-- MODAL "+ CRIAR" COM ÍCONES GRANDES (THUMBNAILS, FLYER, SOCIAL MÍDIA, E-COMMERCE) -->
 		{#if createLauncherOpen}
@@ -4846,10 +4798,6 @@
 		display: none;
 	}
 
-	.mobile-bottom-nav {
-		display: none;
-	}
-
 	.mobile-only {
 		display: none;
 	}
@@ -4997,7 +4945,7 @@
 			border: none;
 			min-width: 0;
 			overflow-x: clip;
-			padding-bottom: calc(82px + env(safe-area-inset-bottom));
+			padding-bottom: calc(1rem + env(safe-area-inset-bottom));
 		}
 		.canva-hero {
 			padding: 0.65rem 0.75rem;
@@ -5083,48 +5031,6 @@
 		}
 		.hide-sm {
 			display: none;
-		}
-		.mobile-bottom-nav {
-			display: grid;
-			grid-template-columns: repeat(5, minmax(0, 1fr));
-			position: fixed;
-			left: 0;
-			right: 0;
-			bottom: 0;
-			z-index: 50;
-			background: color-mix(in srgb, var(--surface) 96%, transparent);
-			backdrop-filter: blur(14px);
-			border-top: 1px solid var(--border);
-			padding: 0.3rem 0.25rem calc(0.35rem + env(safe-area-inset-bottom));
-			gap: 0.15rem;
-		}
-		.mb-item {
-			display: flex;
-			flex-direction: column;
-			align-items: center;
-			justify-content: center;
-			min-height: 50px;
-			padding: 0.2rem 0.15rem;
-			gap: 0.16rem;
-			font-size: 0.68rem;
-			font-weight: 700;
-			color: var(--text-muted);
-			border-radius: 10px;
-			text-decoration: none;
-			border: none;
-			background: transparent;
-			cursor: pointer;
-			min-width: 0;
-		}
-		.mb-item span:last-child {
-			max-width: 100%;
-			white-space: nowrap;
-			overflow: hidden;
-			text-overflow: ellipsis;
-		}
-		.mb-item.active {
-			color: var(--brand-accent);
-			background: color-mix(in srgb, var(--brand-primary) 16%, transparent);
 		}
 	}
 

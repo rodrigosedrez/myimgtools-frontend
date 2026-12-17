@@ -1054,6 +1054,7 @@
 				onSubmit={handlePlanFlyerWithAi}
 			/>
 		</div>
+		<p class="ai-library-note">{appState.t.aiAutoSaveLibraryNote}</p>
 	</section>
 
 	{#if studioError}
@@ -1249,6 +1250,7 @@
 							? appState.L('Gerando camada com IA...', 'Generating layer with AI...', 'Generando capa con IA...')
 							: appState.L('✨ Gerar esta Camada com IA', '✨ Generate this Layer with AI', '✨ Generar esta Capa con IA')}
 					</button>
+					<p class="ai-library-note">{appState.t.aiAutoSaveLibraryNote}</p>
 
 					<div class="f-grid-3">
 						<label class="btn full" style="text-align: center; cursor: pointer;">
@@ -1405,6 +1407,7 @@
 							? appState.L('Gerando fundo com IA...', 'Generating background with AI...', 'Generando fondo con IA...')
 							: appState.L('✨ Gerar Fundo com IA', '✨ Generate Background with AI', '✨ Generar Fondo con IA')}
 					</button>
+					<p class="ai-library-note">{appState.t.aiAutoSaveLibraryNote}</p>
 
 					<div class="f-grid-3">
 						<label class="btn full" style="text-align: center; cursor: pointer;">

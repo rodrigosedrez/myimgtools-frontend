@@ -284,8 +284,20 @@
 	let camChunks: Blob[] = [];
 	let camTimer: ReturnType<typeof setInterval> | null = null;
 
-	const PRO_AUDIO_CREDITS = 5;
+	const PRO_AUDIO_SHORT_CREDITS = 5;
+	const PRO_AUDIO_SHORT_MAX_CHARS = 125;
+	const PRO_AUDIO_BLOCK_CHARS = 250;
+	const PRO_AUDIO_BLOCK_CREDITS = 10;
 	const PRO_VIDEO_CREDITS = 15;
+
+	function calculateAudioAiCredits(text: string | undefined | null): number {
+		const len = (text ?? '').trim().length;
+		if (len <= PRO_AUDIO_SHORT_MAX_CHARS) return PRO_AUDIO_SHORT_CREDITS;
+		return Math.ceil(len / PRO_AUDIO_BLOCK_CHARS) * PRO_AUDIO_BLOCK_CREDITS;
+	}
+
+	let ttsEstimatedCredits = $derived(calculateAudioAiCredits(ttsText));
+	let editingAudioEstimatedCredits = $derived(calculateAudioAiCredits(editingAudio?.scriptText));
 
 	// Reprodução sincronizada no preview
 	let isPlaying = $state(false);
@@ -490,16 +502,17 @@
 			);
 			return;
 		}
-		if ((appState.user?.creditBalance ?? 0) < PRO_AUDIO_CREDITS) {
-			studioError = appState.L(
-				`Saldo insuficiente: este recurso consome ${PRO_AUDIO_CREDITS} créditos.`,
-				`Insufficient balance: this feature costs ${PRO_AUDIO_CREDITS} credits.`,
-				`Saldo insuficiente: esta función consume ${PRO_AUDIO_CREDITS} créditos.`
-			);
-			return;
-		}
 		if (!ttsText.trim()) {
 			studioError = appState.L('Digite o texto para gerar o áudio com IA.', 'Type text to generate audio with AI.', 'Escribe el texto para generar el audio con IA.');
+			return;
+		}
+		const audioCost = calculateAudioAiCredits(ttsText);
+		if ((appState.user?.creditBalance ?? 0) < audioCost) {
+			studioError = appState.L(
+				`Saldo insuficiente: este áudio (${ttsText.trim().length} caracteres) consome ${audioCost} créditos.`,
+				`Insufficient balance: this audio (${ttsText.trim().length} chars) costs ${audioCost} credits.`,
+				`Saldo insuficiente: este audio (${ttsText.trim().length} caracteres) consume ${audioCost} créditos.`
+			);
 			return;
 		}
 		studioError = null;
@@ -533,12 +546,12 @@
 			};
 			audioLayers = [...audioLayers, track];
 			selectedId = track.id;
-			await appState.chargePremiumCredits(PRO_AUDIO_CREDITS, 'Áudio IA Estúdio Pro (Social Mídia)', 'social_tts_pro');
+			await appState.chargePremiumCredits(audioCost, `Áudio IA Estúdio Pro (${ttsText.trim().length} chars)`, 'social_tts_pro');
 			closeMicRecorder();
 			studioInfo = appState.L(
-				`Áudio de alta qualidade gerado com IA (-${PRO_AUDIO_CREDITS} créditos)!`,
-				`High-quality AI audio generated (-${PRO_AUDIO_CREDITS} credits)!`,
-				`¡Audio de alta calidad generado con IA (-${PRO_AUDIO_CREDITS} créditos)!`
+				`Áudio de alta qualidade gerado com IA (-${audioCost} créditos)!`,
+				`High-quality AI audio generated (-${audioCost} credits)!`,
+				`¡Audio de alta calidad generado con IA (-${audioCost} créditos)!`
 			);
 		} catch (err) {
 			studioError = toUserSafeError(err, appState.locale);
@@ -621,18 +634,19 @@
 			);
 			return;
 		}
-		if ((appState.user?.creditBalance ?? 0) < PRO_AUDIO_CREDITS) {
+		const savedScript = (layer.scriptText ?? '').trim();
+		const audioCost = calculateAudioAiCredits(savedScript);
+		if ((appState.user?.creditBalance ?? 0) < audioCost) {
 			studioError = appState.L(
-				`Saldo insuficiente: alterar voz com IA consome ${PRO_AUDIO_CREDITS} créditos.`,
-				`Insufficient balance: AI voice change costs ${PRO_AUDIO_CREDITS} credits.`,
-				`Saldo insuficiente: cambiar voz con IA consume ${PRO_AUDIO_CREDITS} créditos.`
+				`Saldo insuficiente: alterar voz com IA consome ${audioCost} créditos.`,
+				`Insufficient balance: AI voice change costs ${audioCost} credits.`,
+				`Saldo insuficiente: cambiar voz con IA consume ${audioCost} créditos.`
 			);
 			return;
 		}
 		studioError = null;
 		transformingVoice = true;
 		try {
-			const savedScript = (layer.scriptText ?? '').trim();
 			const res = savedScript
 				? await api.generateSocialTts(token, {
 						text: savedScript,
@@ -652,11 +666,11 @@
 			layer.trimStartSec = 0;
 			layer.trimEndSec = Math.min(layer.durationSec, totalDurationSec);
 			audioLayers = [...audioLayers];
-			await appState.chargePremiumCredits(PRO_AUDIO_CREDITS, 'Troca de Narrador IA Pro (Social Mídia)', 'social_voice_pro');
+			await appState.chargePremiumCredits(audioCost, `Troca de Narrador IA Pro (${savedScript.length || 0} chars)`, 'social_voice_pro');
 			studioInfo = appState.L(
-				`Narrador atualizado com sucesso (-${PRO_AUDIO_CREDITS} créditos)!`,
-				`Narrator updated successfully (-${PRO_AUDIO_CREDITS} credits)!`,
-				`¡Narrador actualizado con éxito (-${PRO_AUDIO_CREDITS} créditos)!`
+				`Narrador atualizado com sucesso (-${audioCost} créditos)!`,
+				`Narrator updated successfully (-${audioCost} credits)!`,
+				`¡Narrador actualizado con éxito (-${audioCost} créditos)!`
 			);
 		} catch (err) {
 			studioError = toUserSafeError(err, appState.locale);
@@ -1472,6 +1486,7 @@
 						<button type="button" class="btn btn-secondary full" style="margin-top: 0.45rem;" disabled={generatingBg} onclick={handleGenerateBgWithAi}>
 							{generatingBg ? appState.t.processing : '✨ ' + appState.L('Gerar Fundo com IA', 'Generate Background with AI', 'Generar Fondo con IA')}
 						</button>
+						<p class="ai-library-note">{appState.t.aiAutoSaveLibraryNote}</p>
 					{/if}
 				</div>
 
@@ -1775,8 +1790,17 @@
 				<!-- TROCA DE NARRADOR COM IA (TEXTO SALVO EDITÁVEL + MESMO SISTEMA DO CRIADOR) -->
 				<div class="voice-change-box">
 					<div class="pro-cost-banner" style="margin-bottom: 0.5rem;">
-						<span>🗣️ {appState.L('Trocar Narrador / Ajustar Texto com IA (Pro)', 'Change Narrator / Fine-Tune Script with AI (Pro)', 'Cambiar Narrador / Ajustar Guion con IA (Pro)')}</span>
-						<span class="badge mono">🪙 {PRO_AUDIO_CREDITS} {appState.t.credits}</span>
+						<div>
+							<div>🗣️ {appState.L('Trocar Narrador / Ajustar Texto com IA (Pro)', 'Change Narrator / Fine-Tune Script with AI (Pro)', 'Cambiar Narrador / Ajustar Guion con IA (Pro)')}</div>
+							<small class="muted" style="font-size: 0.74rem; display: block; margin-top: 0.15rem;">
+								{appState.L(
+									'Texto curto (até 125 caracteres): 5 créditos · A cada 250 caracteres: 10 créditos',
+									'Short text (up to 125 chars): 5 credits · Every 250 characters: 10 credits',
+									'Texto corto (hasta 125 caracteres): 5 créditos · Cada 250 caracteres: 10 créditos'
+								)}
+							</small>
+						</div>
+						<span class="badge mono">🪙 {editingAudioEstimatedCredits} {appState.t.credits}</span>
 					</div>
 
 					<div style="margin-bottom: 0.55rem;">
@@ -1811,10 +1835,11 @@
 							>
 								{transformingVoice
 									? appState.t.processing
-									: `✨ ${appState.L('Aplicar Narrador com IA', 'Apply Narrator with AI', 'Aplicar Narrador con IA')} (${PRO_AUDIO_CREDITS} cr)`}
+									: `✨ ${appState.L('Aplicar Narrador com IA', 'Apply Narrator with AI', 'Aplicar Narrador con IA')} (${editingAudioEstimatedCredits} cr)`}
 							</button>
 						</div>
 					{/if}
+					<p class="ai-library-note">{appState.t.aiAutoSaveLibraryNote}</p>
 				</div>
 			</div>
 
@@ -1964,8 +1989,17 @@
 				{:else if audioMenuTab === 'ai'}
 					<div class="stack-sm">
 						<div class="pro-cost-banner">
-							<span>⭐ {appState.L('Exclusivo Plano Pago — Narradores Humanos de Estúdio', 'Paid Plan Exclusive — Studio Human Narrators', 'Exclusivo Plan Pago — Narradores Humanos de Estudio')}</span>
-							<span class="badge mono">🪙 {PRO_AUDIO_CREDITS} {appState.t.credits}</span>
+							<div>
+								<div>⭐ {appState.L('Exclusivo Plano Pago — Narradores Humanos de Estúdio', 'Paid Plan Exclusive — Studio Human Narrators', 'Exclusivo Plan Pago — Narradores Humanos de Estudio')}</div>
+								<small class="muted" style="font-size: 0.74rem; display: block; margin-top: 0.15rem;">
+									{appState.L(
+										'Texto curto (até 125 caracteres): 5 créditos · A cada 250 caracteres: 10 créditos',
+										'Short text (up to 125 chars): 5 credits · Every 250 characters: 10 credits',
+										'Texto corto (hasta 125 caracteres): 5 créditos · Cada 250 caracteres: 10 créditos'
+									)}
+								</small>
+							</div>
+							<span class="badge mono">🪙 {ttsEstimatedCredits} {appState.t.credits} · {ttsText.trim().length} {appState.L('chars', 'chars', 'chars')}</span>
 						</div>
 
 						<!-- TESTE DE ÁUDIO NO IDIOMA DA PÁGINA (DISPONÍVEL ATÉ NO PLANO FREE!) -->
@@ -2013,10 +2047,11 @@
 								<button type="button" class="btn btn-primary" disabled={generatingTts || !ttsVoice} onclick={handleGenerateTtsWithAi}>
 									{generatingTts
 										? appState.t.processing
-										: `✨ ${appState.L('Gerar Narração com IA', 'Generate Narration with AI', 'Generar Narración con IA')} (${PRO_AUDIO_CREDITS} cr)`}
+										: `✨ ${appState.L('Gerar Narração com IA', 'Generate Narration with AI', 'Generar Narración con IA')} (${ttsEstimatedCredits} cr)`}
 								</button>
 							</div>
 						{/if}
+						<p class="ai-library-note">{appState.t.aiAutoSaveLibraryNote}</p>
 					</div>
 				{:else if audioMenuTab === 'music'}
 					<div class="music-list">
@@ -2159,6 +2194,7 @@
 								</button>
 							</div>
 						{/if}
+						<p class="ai-library-note">{appState.t.aiAutoSaveLibraryNote}</p>
 					</div>
 				{:else}
 					<div class="rec-stage">

@@ -915,6 +915,7 @@
 				onSubmit={handleGenerateAiLayers}
 			/>
 		</div>
+		<p class="ai-library-note">{appState.t.aiAutoSaveLibraryNote}</p>
 	</section>
 
 	{#if studioError}
@@ -1031,6 +1032,7 @@
 								? appState.L('Gerando imagem IA...', 'Generating AI image...', 'Generando imagen IA...')
 								: appState.L('✨ Gerar / Pesquisar com IA', '✨ Generate / Search with AI', '✨ Generar / Buscar con IA')}
 						</button>
+						<p class="ai-library-note">{appState.t.aiAutoSaveLibraryNote}</p>
 					</div>
 
 					<div class="row-gap" style="margin-bottom: 0.5rem;">
@@ -1224,6 +1226,7 @@
 								? appState.L('Gerando cena com IA...', 'Generating scene with AI...', 'Generando escena con IA...')
 								: appState.L('✨ Gerar Cena de Fundo com IA', '✨ Generate Background Scene with AI', '✨ Generar Escena de Fondo con IA')}
 						</button>
+						<p class="ai-library-note">{appState.t.aiAutoSaveLibraryNote}</p>
 
 						<div class="reels-presets" style="margin-top: 0.5rem; margin-bottom: 0;">
 							{#each [

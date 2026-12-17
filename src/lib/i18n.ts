@@ -379,6 +379,7 @@ export interface Dictionary {
 	mobileCloseMenu: string;
 	mobileQuickTools: string;
 	mobileAppearance: string;
+	aiAutoSaveLibraryNote: string;
 }
 
 export const DICTIONARIES: Record<SupportedLocale, Dictionary> = {
@@ -578,7 +579,8 @@ export const DICTIONARIES: Record<SupportedLocale, Dictionary> = {
 		mobileMenuLabel: 'Menu',
 		mobileCloseMenu: 'Fechar menu',
 		mobileQuickTools: 'Ferramentas',
-		mobileAppearance: 'Aparência e Idioma'
+		mobileAppearance: 'Aparência e Idioma',
+		aiAutoSaveLibraryNote: 'ℹ️ Todo conteúdo gerado por IA — dando certo ou errado — é salvo automaticamente na Biblioteca do app (pasta Criações IA) para você acessar quando quiser.'
 	},
 	'en-US': {
 		brandTagline: 'AI & E-Commerce Image Studio',
@@ -776,7 +778,8 @@ export const DICTIONARIES: Record<SupportedLocale, Dictionary> = {
 		mobileMenuLabel: 'Menu',
 		mobileCloseMenu: 'Close menu',
 		mobileQuickTools: 'Tools',
-		mobileAppearance: 'Appearance & Language'
+		mobileAppearance: 'Appearance & Language',
+		aiAutoSaveLibraryNote: 'ℹ️ All AI-generated content — whether it turns out right or wrong — is automatically saved to the app Library (AI Creations folder) for you to access anytime.'
 	},
 	'es-419': {
 		brandTagline: 'Estudio de Imágenes, E-commerce e IA',
@@ -974,6 +977,7 @@ export const DICTIONARIES: Record<SupportedLocale, Dictionary> = {
 		mobileMenuLabel: 'Menú',
 		mobileCloseMenu: 'Cerrar menú',
 		mobileQuickTools: 'Herramientas',
-		mobileAppearance: 'Apariencia e Idioma'
+		mobileAppearance: 'Apariencia e Idioma',
+		aiAutoSaveLibraryNote: 'ℹ️ Todo el contenido generado por IA — salga bien o mal — se guarda automáticamente en la Biblioteca de la app (carpeta Creaciones IA) para que puedas acceder cuando quieras.'
 	}
 };
