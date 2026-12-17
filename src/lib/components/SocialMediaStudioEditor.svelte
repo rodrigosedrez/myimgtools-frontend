@@ -2119,7 +2119,7 @@
 								<button type="button" class="btn btn-primary" disabled={generatingTts || !ttsVoice} onclick={handleGenerateTtsWithAi}>
 									{generatingTts
 										? appState.t.processing
-										: `✨ ${appState.L('Gerar Narração com IA', 'Generate Narration with AI', 'Generar Narración con IA')} (${ttsEstimatedCredits} cr)`}
+										: `✨ ${appState.L('Gerar Narração com IA', 'Generate Narration with AI', 'Generar Narración con IA')}`}
 								</button>
 							</div>
 						{/if}
@@ -2142,32 +2142,6 @@
 								<option value="freesound">🎼 Freesound (CC0 — Domínio Público){musicProvidersStatus.freesoundConfigured ? ' ✓' : ''}</option>
 								<option value="jamendo">🎸 Jamendo (Indie CC){musicProvidersStatus.jamendoConfigured ? ' ✓' : ''}</option>
 							</select>
-						</div>
-
-						<!-- Pequena caixa de diálogo para buscar por tipo de som -->
-						<div style="display: flex; flex-direction: column; gap: 0.3rem;">
-							<span class="muted" style="font-size: 0.76rem; font-weight: 600;">
-								🔎 {appState.L(
-									'Busque por tipo de som, clima, gênero ou efeito (ex: lo-fi, piano suave, batida trap, pop animado, chuva, whoosh):',
-									'Search by sound type, mood, genre or effect (e.g. lo-fi, soft piano, trap beat, upbeat pop, rain, whoosh):',
-									'Busca por tipo de sonido, clima, género o efecto (ej: lo-fi, piano suave, beat trap, pop animado, lluvia, whoosh):'
-								)}
-							</span>
-							<AutoGrowPromptBox
-								compact
-								minRows={2}
-								bind:value={musicSearchQuery}
-								placeholder={appState.L(
-									'Digite o tipo de som ou música que deseja encontrar...',
-									'Type the kind of sound or music you want to find...',
-									'Escribe el tipo de sonido o música que deseas encontrar...'
-								)}
-								disabled={searchingMusic}
-								loading={searchingMusic}
-								submitLabel={'🔍 ' + appState.L('Buscar', 'Search', 'Buscar')}
-								loadingLabel={appState.L('Buscando...', 'Searching...', 'Buscando...')}
-								onSubmit={() => void runExternalMusicSearch()}
-							/>
 						</div>
 
 						{#if searchingMusic}
