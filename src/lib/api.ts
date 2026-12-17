@@ -1,4 +1,4 @@
-﻿import type { BillingRegion, SupportedLocale } from './i18n';
+import type { BillingRegion, SupportedLocale } from './i18n';
 
 export interface UserProfile {
 	id: string;

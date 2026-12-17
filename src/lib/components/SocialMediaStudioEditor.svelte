@@ -173,9 +173,8 @@
 		downloadUrl: string;
 		mood: string;
 	}
-	let musicProvider = $state<'auto' | 'freesound' | 'jamendo' | 'local'>('auto');
+	let musicProvider = $state<'auto' | 'freesound' | 'jamendo'>('auto');
 	let musicSearchQuery = $state('');
-	let musicCategory = $state('lofi background music');
 	let externalMusicTracks = $state<ExternalMusicItem[]>([]);
 	let searchingMusic = $state(false);
 	let musicProvidersStatus = $state<{ freesoundConfigured: boolean; jamendoConfigured: boolean }>({
@@ -184,16 +183,6 @@
 	});
 	let previewingMusicId = $state<string | null>(null);
 	let musicPreviewAudio: HTMLAudioElement | null = null;
-
-	const MUSIC_CATEGORIES = [
-		{ q: 'lofi background music', pt: 'Lo-Fi Chill', en: 'Lo-Fi Chill', es: 'Lo-Fi Chill' },
-		{ q: 'upbeat pop music', pt: 'Pop Animado', en: 'Upbeat Pop', es: 'Pop Animado' },
-		{ q: 'cinematic epic music', pt: 'Cinematográfico', en: 'Cinematic', es: 'Cinematográfico' },
-		{ q: 'corporate background music', pt: 'Corporativo', en: 'Corporate', es: 'Corporativo' },
-		{ q: 'acoustic guitar music', pt: 'Acústico', en: 'Acoustic', es: 'Acústico' },
-		{ q: 'electronic trap beat', pt: 'Eletrônica / Beat', en: 'Electronic / Beat', es: 'Electrónica / Beat' },
-		{ q: 'whoosh transition sound effect', pt: 'Efeitos Sonoros', en: 'Sound Effects', es: 'Efectos Sonoros' }
-	];
 
 	function stopMusicPreview() {
 		if (musicPreviewAudio) {
@@ -218,20 +207,14 @@
 		void audio.play().catch(() => (previewingMusicId = null));
 	}
 
-	async function runExternalMusicSearch(overrideCategory?: string) {
+	async function runExternalMusicSearch() {
 		if (!token) return;
-		if (overrideCategory !== undefined) musicCategory = overrideCategory;
-		if (musicProvider === 'local') {
-			externalMusicTracks = [];
-			return;
-		}
 		searchingMusic = true;
 		studioError = null;
 		try {
 			const res = await api.searchSocialFreeMusic(token, {
 				provider: musicProvider,
-				query: musicSearchQuery.trim(),
-				category: musicCategory
+				query: musicSearchQuery.trim()
 			});
 			musicProvidersStatus = {
 				freesoundConfigured: res.freesoundConfigured,
@@ -2052,11 +2035,7 @@
 					onclick={async () => {
 						audioMenuTab = 'music';
 						studioError = null;
-						if (freeTracks.length === 0 && token) {
-							const res = await api.getSocialFreeMusicCatalog(token).catch(() => ({ tracks: [] }));
-							freeTracks = res.tracks ?? [];
-						}
-						if (externalMusicTracks.length === 0 && musicProvider !== 'local') {
+						if (externalMusicTracks.length === 0) {
 							void runExternalMusicSearch();
 						}
 					}}
@@ -2148,67 +2127,54 @@
 					</div>
 				{:else if audioMenuTab === 'music'}
 					<div class="stack-sm">
-						<!-- Seletor de provedor (Freesound CC0 / Jamendo / Local) + Busca -->
+						<!-- Seletor de provedor de API (somente APIs reais: Freesound CC0 e Jamendo) -->
 						<div class="row-gap" style="flex-wrap: wrap;">
+							<label style="font-size: 0.78rem; font-weight: 700; color: var(--text-muted);">
+								{appState.L('Plataforma de áudio:', 'Audio platform:', 'Plataforma de audio:')}
+							</label>
 							<select
 								aria-label={appState.L('Fonte de músicas', 'Music source', 'Fuente de música')}
 								bind:value={musicProvider}
 								onchange={() => void runExternalMusicSearch()}
-								style="max-width: 240px;"
+								style="max-width: 300px;"
 							>
-								<option value="auto">🌐 {appState.L('Automático (Freesound CC0 + Jamendo)', 'Auto (Freesound CC0 + Jamendo)', 'Automático (Freesound CC0 + Jamendo)')}</option>
+								<option value="auto">🌐 {appState.L('Todas as APIs (Freesound CC0 + Jamendo)', 'All APIs (Freesound CC0 + Jamendo)', 'Todas las APIs (Freesound CC0 + Jamendo)')}</option>
 								<option value="freesound">🎼 Freesound (CC0 — Domínio Público){musicProvidersStatus.freesoundConfigured ? ' ✓' : ''}</option>
 								<option value="jamendo">🎸 Jamendo (Indie CC){musicProvidersStatus.jamendoConfigured ? ' ✓' : ''}</option>
-								<option value="local">🎹 {appState.L('Trilhas Locais (Instantâneo)', 'Local Tracks (Instant)', 'Pistas Locales (Instantáneo)')}</option>
 							</select>
-							{#if musicProvider !== 'local'}
-								<input
-									type="text"
-									bind:value={musicSearchQuery}
-									placeholder={appState.L('Buscar estilo, clima ou instrumento (ex: lofi, trap, piano)...', 'Search mood, genre or instrument (e.g. lofi, trap, piano)...', 'Buscar estilo, clima o instrumento (ej: lofi, trap, piano)...')}
-									onkeydown={(e) => e.key === 'Enter' && void runExternalMusicSearch()}
-									style="flex: 1; min-width: 180px;"
-								/>
-								<button type="button" class="btn btn-secondary" disabled={searchingMusic} onclick={() => void runExternalMusicSearch()}>
-									{searchingMusic ? '...' : '🔍 ' + appState.L('Buscar', 'Search', 'Buscar')}
-								</button>
-							{/if}
 						</div>
 
-						{#if musicProvider !== 'local'}
-							<div class="row-gap" style="flex-wrap: wrap;">
-								{#each MUSIC_CATEGORIES as cat}
-									<button
-										type="button"
-										class="btn {musicCategory === cat.q && !musicSearchQuery.trim() ? 'btn-secondary active-fmt' : ''}"
-										style="padding: 0.28rem 0.65rem; font-size: 0.76rem;"
-										disabled={searchingMusic}
-										onclick={() => {
-											musicSearchQuery = '';
-											void runExternalMusicSearch(cat.q);
-										}}
-									>
-										{appState.L(cat.pt, cat.en, cat.es)}
-									</button>
-								{/each}
-							</div>
-						{/if}
-
-						{#if musicProvider !== 'local' && !musicProvidersStatus.freesoundConfigured && !musicProvidersStatus.jamendoConfigured && !searchingMusic}
-							<p class="muted" style="font-size: 0.78rem; margin: 0;">
-								ℹ️ {appState.L(
-									'Exibindo trilhas locais enquanto as chaves Freesound / Jamendo não estão configuradas.',
-									'Showing local tracks while Freesound / Jamendo keys are not configured.',
-									'Mostrando pistas locales mientras las claves de Freesound / Jamendo no están configuradas.'
+						<!-- Pequena caixa de diálogo para buscar por tipo de som -->
+						<div style="display: flex; flex-direction: column; gap: 0.3rem;">
+							<span class="muted" style="font-size: 0.76rem; font-weight: 600;">
+								🔎 {appState.L(
+									'Busque por tipo de som, clima, gênero ou efeito (ex: lo-fi, piano suave, batida trap, pop animado, chuva, whoosh):',
+									'Search by sound type, mood, genre or effect (e.g. lo-fi, soft piano, trap beat, upbeat pop, rain, whoosh):',
+									'Busca por tipo de sonido, clima, género o efecto (ej: lo-fi, piano suave, beat trap, pop animado, lluvia, whoosh):'
 								)}
-							</p>
-						{/if}
+							</span>
+							<AutoGrowPromptBox
+								compact
+								minRows={2}
+								bind:value={musicSearchQuery}
+								placeholder={appState.L(
+									'Digite o tipo de som ou música que deseja encontrar...',
+									'Type the kind of sound or music you want to find...',
+									'Escribe el tipo de sonido o música que deseas encontrar...'
+								)}
+								disabled={searchingMusic}
+								loading={searchingMusic}
+								submitLabel={'🔍 ' + appState.L('Buscar', 'Search', 'Buscar')}
+								loadingLabel={appState.L('Buscando...', 'Searching...', 'Buscando...')}
+								onSubmit={() => void runExternalMusicSearch()}
+							/>
+						</div>
 
 						{#if searchingMusic}
 							<p class="muted" style="font-size: 0.84rem; text-align: center; padding: 1rem 0;">
-								🔍 {appState.L('Buscando músicas livres de direitos autorais...', 'Searching royalty-free music...', 'Buscando música libre de derechos...')}
+								🔍 {appState.L('Consultando opções de música na API...', 'Fetching music options from API...', 'Consultando opciones de música en la API...')}
 							</p>
-						{:else if musicProvider !== 'local' && externalMusicTracks.length > 0}
+						{:else if externalMusicTracks.length > 0}
 							<div class="music-list">
 								{#each externalMusicTracks as tr}
 									<div class="music-row">
@@ -2224,7 +2190,7 @@
 											<div style="min-width: 0;">
 												<strong style="display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{tr.title}</strong>
 												<small class="muted">
-													{tr.artist} · {Math.round(tr.durationSeconds)}s · {tr.license}
+													{tr.provider === 'freesound' ? 'Freesound' : 'Jamendo'} · {tr.artist} · {Math.round(tr.durationSeconds)}s · {tr.license}
 												</small>
 											</div>
 										</div>
@@ -2243,29 +2209,22 @@
 									</div>
 								{/each}
 							</div>
-						{:else}
-							<div class="music-list">
-								{#each freeTracks as tr}
-									<div class="music-row">
-										<div>
-											<strong>{trackTitle(tr)}</strong>
-											<small class="muted"> · {tr.bpm} BPM · CC0</small>
-										</div>
-										<button
-											type="button"
-											class="btn btn-secondary"
-											style="padding: 0.4rem 0.8rem; font-size: 0.82rem;"
-											disabled={loadingMusicId === tr.id}
-											onclick={async () => {
-												const added = await handleAddFreeMusic(tr.id, trackTitle(tr));
-												if (added) closeMicRecorder();
-											}}
-										>
-											{loadingMusicId === tr.id ? '...' : '+ ' + appState.L('Usar', 'Use', 'Usar')}
-										</button>
-									</div>
-								{/each}
+						{:else if (!musicProvidersStatus.freesoundConfigured && (musicProvider === 'freesound' || (musicProvider === 'auto' && !musicProvidersStatus.jamendoConfigured))) || (!musicProvidersStatus.jamendoConfigured && musicProvider === 'jamendo')}
+							<div class="pro-lock-notice" style="text-align: center;">
+								🔑 {appState.L(
+									'A chave desta API de música ainda não foi configurada no servidor. Assim que configurada, as faixas reais da plataforma aparecerão aqui.',
+									'This music API key is not configured on the server yet. Once configured, real tracks from this platform will appear here.',
+									'La clave de esta API de música aún no está configurada en el servidor. Una vez configurada, las pistas reales aparecerán aquí.'
+								)}
 							</div>
+						{:else}
+							<p class="muted" style="font-size: 0.84rem; text-align: center; padding: 1rem 0;">
+								{appState.L(
+									'Nenhuma música encontrada para essa busca. Tente outro tipo de som ou gênero na caixa acima.',
+									'No music found for this search. Try another sound type or genre in the box above.',
+									'No se encontró música para esta búsqueda. Prueba otro tipo de sonido o género arriba.'
+								)}
+							</p>
 						{/if}
 					</div>
 				{:else}
