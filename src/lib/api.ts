@@ -1,4 +1,4 @@
-import type { BillingRegion, SupportedLocale } from './i18n';
+﻿import type { BillingRegion, SupportedLocale } from './i18n';
 
 export interface UserProfile {
 	id: string;
@@ -272,7 +272,7 @@ export interface ProcessedPreviewResult {
 	rawMeta: unknown;
 }
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/,'');
+const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
 
 /**
  * Salva automaticamente TODA criaÃ§Ã£o gerada por IA (imagens, fundos, recortes, Ã¡udios, vÃ­deos)
@@ -1632,6 +1632,20 @@ export const api = {
 			...data,
 			streamUrl: data.streamUrl.startsWith('http') ? data.streamUrl : `${API_BASE}${data.streamUrl}`
 		};
+	},
+
+	async getLibraryDirectDownloadUrl(
+		token: string,
+		itemId: string
+	): Promise<{ downloadUrl: string | null; isDirectCloudflare: boolean; fileName: string }> {
+		const res = await fetch(`${API_BASE}/api/v1/library/${encodeURIComponent(itemId)}/download-url`, {
+			headers: authHeaders(token)
+		});
+		return await parseJsonOrThrow<{
+			downloadUrl: string | null;
+			isDirectCloudflare: boolean;
+			fileName: string;
+		}>(res);
 	},
 
 	async fetchLibraryAssetBlob(token: string, sourceService: string, storageKey: string): Promise<Blob> {

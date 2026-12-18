@@ -25,13 +25,23 @@
 	let expandedCategories = $state<Record<string, boolean>>({});
 	let expandedSubFolders = $state<Record<string, boolean>>({});
 
-	// Item selecionado + prévia carregada em memória (Blob protegido)
+	// Item selecionado + prévia carregada em memória (Blob protegido) ou streaming interno
 	let selectedItem = $state<UserLibraryItemDto | null>(null);
 	let previewBlob = $state<Blob | null>(null);
 	let previewMediaUrl = $state<string | null>(null);
+	let previewMediaError = $state(false);
 	let loadingPreview = $state(false);
 	let downloadingAsset = $state(false);
 	let reuseMenuOpen = $state(false);
+
+	// Estado do player interno de áudio/vídeo da Biblioteca
+	let mediaEl = $state<HTMLMediaElement | null>(null);
+	let playerPlaying = $state(false);
+	let playerCurrentTime = $state(0);
+	let playerDuration = $state(0);
+	let playerVolume = $state(1);
+	let playerMuted = $state(false);
+	let playerBuffering = $state(false);
 
 	let uploadInput: HTMLInputElement | null = null;
 
@@ -180,19 +190,20 @@
 		}
 	});
 
-	// Carrega a miniatura protegida no visualizador lateral sempre que o item selecionado muda
+	// Carrega a miniatura protegida ou ticket de streaming sempre que o item selecionado muda
+	// IMPORTANTE: não ler previewMediaUrl dentro do $effect para evitar loop reativo no Svelte 5
 	$effect(() => {
 		const item = selectedItem;
 		const activeToken = token;
 		let cancelled = false;
 
 		previewBlob = null;
-		if (previewMediaUrl) {
-			if (previewMediaUrl.startsWith('blob:')) {
-				URL.revokeObjectURL(previewMediaUrl);
-			}
-			previewMediaUrl = null;
-		}
+		previewMediaUrl = null;
+		previewMediaError = false;
+		playerPlaying = false;
+		playerCurrentTime = 0;
+		playerDuration = 0;
+		playerBuffering = false;
 		reuseMenuOpen = false;
 
 		if (!item || !activeToken) {
@@ -225,6 +236,7 @@
 				if (!cancelled) {
 					previewBlob = null;
 					previewMediaUrl = null;
+					previewMediaError = true;
 				}
 			} finally {
 				if (!cancelled) {
@@ -237,6 +249,53 @@
 			cancelled = true;
 		};
 	});
+
+	function formatMediaTime(sec: number): string {
+		if (!Number.isFinite(sec) || sec < 0) return '00:00';
+		const m = Math.floor(sec / 60);
+		const s = Math.floor(sec % 60);
+		return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+	}
+
+	async function togglePlayerPlay() {
+		if (!mediaEl) return;
+		try {
+			if (mediaEl.paused) {
+				await mediaEl.play();
+			} else {
+				mediaEl.pause();
+			}
+		} catch {
+			previewMediaError = true;
+		}
+	}
+
+	function seekPlayer(e: Event) {
+		if (!mediaEl) return;
+		const val = Number((e.currentTarget as HTMLInputElement).value);
+		if (Number.isFinite(val)) {
+			mediaEl.currentTime = val;
+			playerCurrentTime = val;
+		}
+	}
+
+	function changePlayerVolume(e: Event) {
+		const val = Number((e.currentTarget as HTMLInputElement).value);
+		if (!Number.isFinite(val)) return;
+		playerVolume = val;
+		playerMuted = val === 0;
+		if (mediaEl) {
+			mediaEl.volume = val;
+			mediaEl.muted = val === 0;
+		}
+	}
+
+	function togglePlayerMute() {
+		playerMuted = !playerMuted;
+		if (mediaEl) {
+			mediaEl.muted = playerMuted;
+		}
+	}
 
 	function toggleCategory(catKey: string) {
 		expandedCategories = { ...expandedCategories, [catKey]: !expandedCategories[catKey] };
@@ -275,6 +334,21 @@
 		downloadingAsset = true;
 		errorMsg = null;
 		try {
+			// Prioriza download direto do Cloudflare R2 via URL assinada (sem trafegar bytes pelo backend)
+			const direct = await api.getLibraryDirectDownloadUrl(token, item.id);
+			if (direct.isDirectCloudflare && direct.downloadUrl) {
+				const a = document.createElement('a');
+				a.href = direct.downloadUrl;
+				a.download = direct.fileName || item.assetFileName || 'arquivo';
+				a.rel = 'noopener noreferrer';
+				a.style.display = 'none';
+				document.body.appendChild(a);
+				a.click();
+				document.body.removeChild(a);
+				return;
+			}
+
+			// Fallback local quando R2 não está configurado no ambiente de desenvolvimento
 			const svc = item.assetStorageKey.startsWith('library/')
 				? 'library'
 				: item.sourceService;
@@ -614,42 +688,204 @@
 					{#if loadingPreview}
 						<div class="muted">{appState.t.processing}</div>
 					{:else if itemMediaKind(selectedItem) === 'audio' && previewMediaUrl}
-						<div class="stream-preview-card">
-							<div style="font-size: 2.5rem; margin-bottom: 0.4rem;">🎙️</div>
-							<span class="stream-quality-pill">
-								⚡ {appState.L('Streaming em baixa qualidade (prévia)', 'Low-quality streaming preview', 'Streaming en baja calidad (vista previa)')}
-							</span>
+						<div class="internal-media-player">
+							<div class="player-top-meta">
+								<div class="player-cover-icon" class:is-playing={playerPlaying}>🎙️</div>
+								<div class="player-track-info">
+									<strong class="player-track-title">{selectedItem.title}</strong>
+									<span class="stream-quality-pill">
+										⚡ {appState.L('Streaming em baixa qualidade (prévia)', 'Low-quality streaming preview', 'Streaming en baja calidad (vista previa)')}
+									</span>
+								</div>
+							</div>
+
 							<audio
+								bind:this={mediaEl}
 								src={previewMediaUrl}
-								controls
 								preload="metadata"
-								controlslist="nodownload noplaybackrate"
-								style="width: 100%; margin-top: 0.65rem;"
-								oncontextmenu={(e) => e.preventDefault()}
+								onplay={() => { playerPlaying = true; previewMediaError = false; }}
+								onpause={() => { playerPlaying = false; }}
+								onended={() => { playerPlaying = false; }}
+								onwaiting={() => { playerBuffering = true; }}
+								oncanplay={() => { playerBuffering = false; }}
+								onloadedmetadata={(e) => {
+									const el = e.currentTarget as HTMLAudioElement;
+									playerDuration = Number.isFinite(el.duration) ? el.duration : 0;
+								}}
+								ontimeupdate={(e) => {
+									const el = e.currentTarget as HTMLAudioElement;
+									playerCurrentTime = el.currentTime || 0;
+									if (!playerDuration && Number.isFinite(el.duration)) playerDuration = el.duration;
+								}}
+								onerror={() => { previewMediaError = true; playerPlaying = false; playerBuffering = false; }}
 							></audio>
+
+							{#if previewMediaError}
+								<div class="player-error-box">
+									⚠️ {appState.L('Não foi possível carregar a prévia deste áudio.', 'Could not load audio preview.', 'No se pudo cargar la vista previa de este audio.')}
+								</div>
+							{:else}
+								<div class="player-controls-bar">
+									<button
+										type="button"
+										class="player-play-btn"
+										onclick={togglePlayerPlay}
+										aria-label={playerPlaying ? appState.L('Pausar', 'Pause', 'Pausar') : appState.L('Reproduzir', 'Play', 'Reproducir')}
+									>
+										{#if playerBuffering}
+											⏳
+										{:else if playerPlaying}
+											⏸️
+										{:else}
+											▶️
+										{/if}
+									</button>
+
+									<div class="player-timeline-wrap">
+										<input
+											type="range"
+											class="player-seek-range"
+											min="0"
+											max={playerDuration || 100}
+											step="0.1"
+											value={playerCurrentTime}
+											oninput={seekPlayer}
+											aria-label={appState.L('Progresso do áudio', 'Audio progress', 'Progreso del audio')}
+										/>
+										<div class="player-time-row mono">
+											<span>{formatMediaTime(playerCurrentTime)}</span>
+											<span>{formatMediaTime(playerDuration)}</span>
+										</div>
+									</div>
+
+									<div class="player-volume-wrap">
+										<button
+											type="button"
+											class="player-icon-btn"
+											onclick={togglePlayerMute}
+											aria-label={playerMuted ? appState.L('Ativar som', 'Unmute', 'Activar sonido') : appState.L('Silenciar', 'Mute', 'Silenciar')}
+										>
+											{playerMuted || playerVolume === 0 ? '🔇' : '🔊'}
+										</button>
+										<input
+											type="range"
+											class="player-vol-range"
+											min="0"
+											max="1"
+											step="0.05"
+											value={playerMuted ? 0 : playerVolume}
+											oninput={changePlayerVolume}
+											aria-label={appState.L('Volume', 'Volume', 'Volumen')}
+										/>
+									</div>
+								</div>
+							{/if}
+
 							<small class="muted" style="display: block; margin-top: 0.45rem; font-size: 0.72rem;">
-								{appState.L('Clique em Baixar para obter o áudio original em alta qualidade.', 'Click Download to get the original high-quality audio.', 'Haz clic en Descargar para obtener el audio original en alta calidad.')}
+								{appState.L('Clique em Baixar Arquivo para obter o áudio original em alta qualidade.', 'Click Download File to get the original high-quality audio.', 'Haz clic en Descargar Archivo para obtener el audio original en alta calidad.')}
 							</small>
 						</div>
 					{:else if itemMediaKind(selectedItem) === 'video' && previewMediaUrl}
-						<div class="stream-preview-card stream-video-card">
+						<div class="internal-media-player internal-video-player">
 							<span class="stream-quality-pill" style="margin-bottom: 0.45rem;">
 								⚡ {appState.L('Streaming em baixa qualidade (prévia)', 'Low-quality streaming preview', 'Streaming en baja calidad (vista previa)')}
 							</span>
-							<video
-								src={previewMediaUrl}
-								controls
-								playsinline
-								preload="metadata"
-								controlslist="nodownload noplaybackrate"
-								disablepictureinpicture
-								style="width: 100%; max-width: 100%; max-height: 360px; border-radius: 10px; background: #000;"
-								oncontextmenu={(e) => e.preventDefault()}
-							>
-								<track kind="captions" />
-							</video>
+
+							<div class="player-video-frame" onclick={togglePlayerPlay} role="presentation">
+								<video
+									bind:this={mediaEl}
+									src={previewMediaUrl}
+									playsinline
+									preload="metadata"
+									disablepictureinpicture
+									class="player-video-el"
+									oncontextmenu={(e) => e.preventDefault()}
+									onplay={() => { playerPlaying = true; previewMediaError = false; }}
+									onpause={() => { playerPlaying = false; }}
+									onended={() => { playerPlaying = false; }}
+									onwaiting={() => { playerBuffering = true; }}
+									oncanplay={() => { playerBuffering = false; }}
+									onloadedmetadata={(e) => {
+										const el = e.currentTarget as HTMLVideoElement;
+										playerDuration = Number.isFinite(el.duration) ? el.duration : 0;
+									}}
+									ontimeupdate={(e) => {
+										const el = e.currentTarget as HTMLVideoElement;
+										playerCurrentTime = el.currentTime || 0;
+										if (!playerDuration && Number.isFinite(el.duration)) playerDuration = el.duration;
+									}}
+									onerror={() => { previewMediaError = true; playerPlaying = false; playerBuffering = false; }}
+								>
+									<track kind="captions" />
+								</video>
+								{#if !playerPlaying && !previewMediaError}
+									<div class="player-video-overlay-play">▶️</div>
+								{/if}
+							</div>
+
+							{#if previewMediaError}
+								<div class="player-error-box">
+									⚠️ {appState.L('Não foi possível carregar a prévia deste vídeo.', 'Could not load video preview.', 'No se pudo cargar la vista previa de este video.')}
+								</div>
+							{:else}
+								<div class="player-controls-bar" style="margin-top: 0.55rem;">
+									<button
+										type="button"
+										class="player-play-btn"
+										onclick={togglePlayerPlay}
+										aria-label={playerPlaying ? appState.L('Pausar', 'Pause', 'Pausar') : appState.L('Reproduzir', 'Play', 'Reproducir')}
+									>
+										{#if playerBuffering}
+											⏳
+										{:else if playerPlaying}
+											⏸️
+										{:else}
+											▶️
+										{/if}
+									</button>
+
+									<div class="player-timeline-wrap">
+										<input
+											type="range"
+											class="player-seek-range"
+											min="0"
+											max={playerDuration || 100}
+											step="0.1"
+											value={playerCurrentTime}
+											oninput={seekPlayer}
+											aria-label={appState.L('Progresso do vídeo', 'Video progress', 'Progreso del video')}
+										/>
+										<div class="player-time-row mono">
+											<span>{formatMediaTime(playerCurrentTime)}</span>
+											<span>{formatMediaTime(playerDuration)}</span>
+										</div>
+									</div>
+
+									<div class="player-volume-wrap">
+										<button
+											type="button"
+											class="player-icon-btn"
+											onclick={togglePlayerMute}
+											aria-label={playerMuted ? appState.L('Ativar som', 'Unmute', 'Activar sonido') : appState.L('Silenciar', 'Mute', 'Silenciar')}
+										>
+											{playerMuted || playerVolume === 0 ? '🔇' : '🔊'}
+										</button>
+										<input
+											type="range"
+											class="player-vol-range"
+											min="0"
+											max="1"
+											step="0.05"
+											value={playerMuted ? 0 : playerVolume}
+											oninput={changePlayerVolume}
+											aria-label={appState.L('Volume', 'Volume', 'Volumen')}
+										/>
+									</div>
+								</div>
+							{/if}
+
 							<small class="muted" style="display: block; margin-top: 0.4rem; font-size: 0.72rem;">
-								{appState.L('Clique em Baixar para obter o vídeo original em alta qualidade.', 'Click Download to get the original high-quality video.', 'Haz clic en Descargar para obtener el video original en alta calidad.')}
+								{appState.L('Clique em Baixar Arquivo para obter o vídeo original em alta qualidade.', 'Click Download File to get the original high-quality video.', 'Haz clic en Descargar Archivo para obtener el video original en alta calidad.')}
 							</small>
 						</div>
 					{:else if previewBlob}
@@ -658,6 +894,12 @@
 							alt={selectedItem.title}
 							maxHeight={380}
 						/>
+					{:else if previewMediaError && (itemMediaKind(selectedItem) === 'audio' || itemMediaKind(selectedItem) === 'video')}
+						<div class="internal-media-player">
+							<div class="player-error-box">
+								⚠️ {appState.L('Não foi possível carregar a prévia desta mídia no momento. Use o botão Baixar Arquivo para obter o original.', 'Could not load media preview right now. Use Download File to get the original.', 'No se pudo cargar la vista previa de este medio en este momento. Usa Descargar Archivo para obtener el original.')}
+							</div>
+						</div>
 					{:else}
 						<div class="muted">📦 {selectedItem.assetFileName}</div>
 					{/if}
@@ -1131,18 +1373,163 @@
 		color: #ef4444;
 	}
 
-	.stream-preview-card {
+	.internal-media-player {
 		width: 100%;
-		max-width: 480px;
-		padding: 1rem 1.25rem;
-		text-align: center;
+		max-width: 520px;
+		padding: 1.1rem 1.25rem;
+		border-radius: 14px;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
 		display: flex;
 		flex-direction: column;
 		align-items: center;
+		gap: 0.65rem;
+		text-align: center;
 	}
-	.stream-video-card {
+	.internal-video-player {
 		max-width: 640px;
-		padding: 0.65rem 0.75rem;
+		padding: 0.85rem 1rem;
+	}
+	.player-top-meta {
+		width: 100%;
+		display: flex;
+		align-items: center;
+		gap: 0.85rem;
+		text-align: left;
+	}
+	.player-cover-icon {
+		width: 52px;
+		height: 52px;
+		border-radius: 14px;
+		background: color-mix(in srgb, var(--brand-primary) 16%, var(--surface-2));
+		border: 1px solid color-mix(in srgb, var(--brand-primary) 35%, var(--border));
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		font-size: 1.6rem;
+		flex-shrink: 0;
+		transition: transform 0.25s ease;
+	}
+	.player-cover-icon.is-playing {
+		transform: scale(1.06);
+		box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand-primary) 22%, transparent);
+	}
+	.player-track-info {
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.3rem;
+	}
+	.player-track-title {
+		font-size: 0.92rem;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		max-width: 100%;
+	}
+	.player-controls-bar {
+		width: 100%;
+		display: flex;
+		align-items: center;
+		gap: 0.65rem;
+		padding: 0.55rem 0.75rem;
+		border-radius: 12px;
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+	}
+	.player-play-btn {
+		width: 40px;
+		height: 40px;
+		border-radius: 999px;
+		border: 1px solid color-mix(in srgb, var(--brand-primary) 45%, var(--border));
+		background: color-mix(in srgb, var(--brand-primary) 18%, var(--surface));
+		color: var(--text);
+		cursor: pointer;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		font-size: 1rem;
+		flex-shrink: 0;
+		transition: transform 0.12s ease, background 0.15s ease;
+	}
+	.player-play-btn:hover {
+		background: color-mix(in srgb, var(--brand-primary) 28%, var(--surface));
+		transform: scale(1.04);
+	}
+	.player-timeline-wrap {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.2rem;
+	}
+	.player-seek-range,
+	.player-vol-range {
+		width: 100%;
+		accent-color: var(--brand-primary);
+		cursor: pointer;
+	}
+	.player-time-row {
+		display: flex;
+		justify-content: space-between;
+		font-size: 0.7rem;
+		color: var(--muted);
+	}
+	.player-volume-wrap {
+		display: flex;
+		align-items: center;
+		gap: 0.3rem;
+		width: 96px;
+		flex-shrink: 0;
+	}
+	.player-icon-btn {
+		border: none;
+		background: transparent;
+		cursor: pointer;
+		font-size: 0.95rem;
+		padding: 0.15rem;
+		color: var(--text);
+	}
+	.player-video-frame {
+		position: relative;
+		width: 100%;
+		border-radius: 10px;
+		overflow: hidden;
+		background: #000;
+		cursor: pointer;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+	.player-video-el {
+		width: 100%;
+		max-width: 100%;
+		max-height: 360px;
+		display: block;
+	}
+	.player-video-overlay-play {
+		position: absolute;
+		width: 58px;
+		height: 58px;
+		border-radius: 999px;
+		background: rgba(15, 23, 42, 0.72);
+		border: 2px solid rgba(255, 255, 255, 0.75);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		font-size: 1.5rem;
+		pointer-events: none;
+	}
+	.player-error-box {
+		width: 100%;
+		padding: 0.65rem 0.85rem;
+		border-radius: 10px;
+		background: color-mix(in srgb, #ef4444 12%, var(--surface-2));
+		border: 1px solid color-mix(in srgb, #ef4444 35%, var(--border));
+		font-size: 0.8rem;
+		color: #ef4444;
 	}
 	.stream-quality-pill {
 		display: inline-flex;
