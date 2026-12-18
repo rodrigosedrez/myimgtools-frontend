@@ -679,6 +679,37 @@
 		} catch {
 			// ignora se offline
 		}
+
+		// Retorno automático do Checkout de pagamento (?checkout=success&session_id=cs_...)
+		try {
+			const params = new URLSearchParams(window.location.search);
+			const checkoutStatus = params.get('checkout');
+			const sessionId = params.get('session_id');
+			if (checkoutStatus === 'success' && sessionId) {
+				const activeToken = appState.token || localStorage.getItem('myimgtools:access_token');
+				if (activeToken) {
+					const conf = await api.confirmStripeCheckoutSession(activeToken, sessionId);
+					await appState.refreshUserSession();
+					if (conf.confirmed) {
+						statusMessage = appState.L(
+							`Pagamento confirmado com sucesso! Seu saldo atual é de ${conf.creditBalance} créditos (Plano ${conf.planTier}).`,
+							`Payment confirmed successfully! Your current balance is ${conf.creditBalance} credits (${conf.planTier} Plan).`,
+							`¡Pago confirmado con éxito! Tu saldo actual es de ${conf.creditBalance} créditos (Plan ${conf.planTier}).`
+						);
+					}
+				}
+				window.history.replaceState({}, '', window.location.pathname);
+			} else if (checkoutStatus === 'cancel') {
+				errorMessage = appState.L(
+					'Checkout cancelado. Nenhuma cobrança foi realizada.',
+					'Checkout cancelled. No charge was made.',
+					'Pago cancelado. No se realizó ningún cargo.'
+				);
+				window.history.replaceState({}, '', window.location.pathname);
+			}
+		} catch {
+			// ignora falha silenciosa ao ler retorno
+		}
 	});
 
 	function navigateTo(nextSection: SectionSlug) {
@@ -2936,10 +2967,12 @@
 							<div>
 								<h2>💳 {appState.t.regionalOffersTitle}</h2>
 								<p class="muted">
-									Região: {appState.region} · Moeda: {appState.catalog?.currency ?? '...'} · Pagamento seguro
+									{appState.L('Região', 'Region', 'Región')}: {appState.region} · {appState.L('Moeda', 'Currency', 'Moneda')}: {appState.catalog?.currency ?? '...'} · {appState.L('Pagamento seguro', 'Secure payment', 'Pago seguro')}
 								</p>
 							</div>
-							<button class="btn" onclick={() => appState.loadCatalog()}>🔄 Atualizar Catálogo</button>
+							<button class="btn" onclick={() => appState.loadCatalog()}>
+								🔄 {appState.L('Atualizar Catálogo', 'Refresh Catalog', 'Actualizar Catálogo')}
+							</button>
 						</div>
 
 						{#if appState.catalog}
@@ -2947,13 +2980,15 @@
 								{#each appState.catalog.offers as offer}
 									<div class="offer-card {offer.offerType === 'Subscription' ? 'offer-featured' : ''}">
 										<div class="badge {offer.offerType === 'Subscription' ? 'badge-paid' : ''}">
-											{offer.offerType === 'Subscription' ? '⭐ Paid Priority 9' : '🪙 Credit Pack'}
+											{offer.offerType === 'Subscription'
+												? appState.L('⭐ Assinatura Prioritária', '⭐ Priority Subscription', '⭐ Suscripción Prioritaria')
+												: appState.L('🪙 Pacote de Créditos', '🪙 Credit Pack', '🪙 Paquete de Créditos')}
 										</div>
 										<h3 style="margin-top: 0.6rem;">{offer.name}</h3>
 										<div class="offer-price">{offer.formattedPrice}</div>
 										<p class="muted" style="font-size: 0.84rem;">{offer.description}</p>
 										<div class="muted" style="font-size: 0.78rem; margin-bottom: 0.85rem;">
-											Métodos: {offer.supportedPaymentMethods.join(', ').toUpperCase()}
+											{appState.L('Métodos', 'Methods', 'Métodos')}: {offer.supportedPaymentMethods.join(', ').toUpperCase()}
 										</div>
 										<button
 											class="btn btn-primary full"
@@ -2961,9 +2996,19 @@
 											onclick={() =>
 												runAction(async () => {
 													const token = requireToken();
-													const checkout = await api.createStripeCheckout(token, offer.code, appState.region);
-													setResult(checkout, 'Sessão de pagamento criada!');
-													if (checkout.checkoutUrl) window.open(checkout.checkoutUrl, '_blank', 'noopener');
+													const basePlanUrl = `${window.location.origin}${buildLocalizedUrl(langSlug, 'planos')}`;
+													const successUrl = `${basePlanUrl}?checkout=success&session_id={CHECKOUT_SESSION_ID}`;
+													const cancelUrl = `${basePlanUrl}?checkout=cancel`;
+													const checkout = await api.createStripeCheckout(
+														token,
+														offer.code,
+														appState.region,
+														successUrl,
+														cancelUrl
+													);
+													if (checkout.checkoutUrl) {
+														window.location.href = checkout.checkoutUrl;
+													}
 												})}
 										>
 											{appState.t.checkoutStripeBtn}

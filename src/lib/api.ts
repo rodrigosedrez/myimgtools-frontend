@@ -632,13 +632,35 @@ export const api = {
 		return parseJsonOrThrow<RegionalBillingCatalog>(res);
 	},
 
-	async createStripeCheckout(token: string, offerCode: string, region: BillingRegion) {
+	async createStripeCheckout(
+		token: string,
+		offerCode: string,
+		region: BillingRegion,
+		successUrl?: string,
+		cancelUrl?: string
+	) {
 		const res = await fetch(`${API_BASE}/api/v1/billing/checkout`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
-			body: JSON.stringify({ offerCode, region })
+			body: JSON.stringify({ offerCode, region, successUrl, cancelUrl })
 		});
 		return parseJsonOrThrow<{ sessionId: string; checkoutUrl: string; formattedPrice: string }>(res);
+	},
+
+	async confirmStripeCheckoutSession(token: string, sessionId: string) {
+		const res = await fetch(
+			`${API_BASE}/api/v1/billing/confirm-session?sessionId=${encodeURIComponent(sessionId)}`,
+			{
+				method: 'POST',
+				headers: authHeaders(token)
+			}
+		);
+		return parseJsonOrThrow<{
+			confirmed: boolean;
+			paymentStatus: string;
+			creditBalance: number;
+			planTier: string;
+		}>(res);
 	},
 
 	// =========================================================================
