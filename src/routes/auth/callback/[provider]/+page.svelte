@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import { api } from '$lib/api';
+	import { api, toUserSafeError } from '$lib/api';
 	import { buildLocalizedUrl, localeToUrlSlug } from '$lib/i18n';
 	import { appState } from '$lib/stores.svelte';
 
@@ -34,11 +34,25 @@
 
 		try {
 			const redirectUri = `${window.location.origin}/auth/callback/${providerParam}`;
-			const isLinkMode = sessionStorage.getItem('myimgtools:social_link_mode') === '1';
+			const stateParam = (params.get('state') ?? '').toLowerCase();
+			const isLinkMode =
+				stateParam === 'link' ||
+				sessionStorage.getItem('myimgtools:social_link_mode') === '1' ||
+				localStorage.getItem('myimgtools:social_link_mode') === '1';
 			const activeToken = appState.token || localStorage.getItem('myimgtools:access_token');
 
-			if (isLinkMode && activeToken) {
+			if (isLinkMode) {
 				sessionStorage.removeItem('myimgtools:social_link_mode');
+				localStorage.removeItem('myimgtools:social_link_mode');
+				if (!activeToken) {
+					status = 'error';
+					errorText = appState.L(
+						'Sessão não encontrada neste domínio para vincular a conta. Acesse https://myimgtools.net (sem www), faça login e clique em Conectar novamente.',
+						'Session not found on this domain to link your account. Open https://myimgtools.net (without www), sign in, and click Connect again.',
+						'Sesión no encontrada en este dominio para vincular la cuenta. Abre https://myimgtools.net (sin www), inicia sesión y vuelve a conectar.'
+					);
+					return;
+				}
 				await api.linkSocialAccount(activeToken, providerParam, code, redirectUri);
 				await appState.refreshUserSession();
 				const langSlug = localeToUrlSlug(appState.locale);
@@ -52,7 +66,7 @@
 			await goto(buildLocalizedUrl(langSlug, 'inicio'), { replaceState: true });
 		} catch (err) {
 			status = 'error';
-			errorText = err instanceof Error ? err.message : String(err);
+			errorText = toUserSafeError(err, appState.locale);
 		}
 	});
 </script>
