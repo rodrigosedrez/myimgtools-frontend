@@ -23,6 +23,10 @@
 	import SocialMediaStudioEditor from '$lib/components/SocialMediaStudioEditor.svelte';
 	import AutoGrowPromptBox from '$lib/components/AutoGrowPromptBox.svelte';
 	import PrivacyPolicyView from '$lib/components/PrivacyPolicyView.svelte';
+	import {
+		searchInternalServices,
+		type SearchableInternalService
+	} from '$lib/internalServiceSearch';
 	import { resolveBrowserSafePreview } from '$lib/localThumbnailCache';
 	import {
 		filterPortalsByRegion,
@@ -419,15 +423,8 @@
 	let presetsCache = $state<string>('');
 	let presetsList = $state<unknown[]>([]);
 
-	interface ToolTile {
-		id: string;
-		category: 'converter' | 'ecommerce' | 'crop' | 'ai' | 'video';
-		title: string;
-		subtitle: string;
-		icon: string;
-		accent: string;
-		credits: number;
-		action: () => void;
+	interface ToolTile extends SearchableInternalService {
+		category: 'converter' | 'ecommerce' | 'crop' | 'ai' | 'video' | 'social' | 'account';
 	}
 
 	let quickTools = $derived<ToolTile[]>([
@@ -435,11 +432,17 @@
 			id: 'conv-webp',
 			category: 'converter',
 			title: appState.t.primaryActionConverter,
-			subtitle: 'WebP · AVIF · PNG · JPG',
+			subtitle: 'WebP · AVIF · PNG · JPG · GIF · TIFF',
 			icon: '🔄',
 			accent: 'tile-indigo',
 			credits: 1,
+			keywords: [
+				'converter', 'conversor', 'formato', 'formatos', 'trocar formato', 'mudar extensao', 'extensao',
+				'webp', 'avif', 'png', 'jpg', 'jpeg', 'gif', 'bmp', 'tiff', 'tga', 'transformar imagem', 'comprimir', 'leve',
+				'convert', 'format', 'change format', 'cambiar formato', 'convertir'
+			],
 			action: () => {
+				formatosMode = 'single';
 				convFormat = 'webp';
 				navigateTo('formatos');
 			}
@@ -452,7 +455,11 @@
 			icon: '🪟',
 			accent: 'tile-cyan',
 			credits: 1,
+			keywords: [
+				'ico', 'icone', 'favicon', 'windows', 'icone site', 'icone app', 'icon', 'icono'
+			],
 			action: () => {
+				formatosMode = 'single';
 				convFormat = 'ico';
 				navigateTo('formatos');
 			}
@@ -460,21 +467,31 @@
 		{
 			id: 'conv-zip',
 			category: 'converter',
-			title: appState.L('Conversão em Lote ZIP', 'Batch ZIP Conversion', 'Conversión en Lote ZIP'),
+			title: appState.L('Pacote Multi-Formato (ZIP)', 'Multi-Format Bundle (ZIP)', 'Paquete Multiformato (ZIP)'),
 			subtitle: appState.L('Múltiplos formatos em 1 ZIP', 'Multiple formats in 1 ZIP', 'Múltiples formatos en 1 ZIP'),
 			icon: '📦',
 			accent: 'tile-blue',
 			credits: 1,
-			action: () => navigateTo('formatos')
+			keywords: [
+				'zip', 'lote', 'pacote', 'varios formatos', 'multi formato', 'multiformato', 'batch', 'bundle', 'compactado'
+			],
+			action: () => {
+				formatosMode = 'batch';
+				navigateTo('formatos');
+			}
 		},
 		{
 			id: 'ecom-ml',
 			category: 'ecommerce',
-			title: appState.L('Mercado Livre 1200²', 'Mercado Libre 1200²', 'Mercado Libre 1200²'),
-			subtitle: appState.L('Miniatura WebP + pacote ZIP', 'WebP thumbnail + ZIP bundle', 'Miniatura WebP + paquete ZIP'),
+			title: appState.L('E-commerce · Mercado Livre', 'E-commerce · Mercado Libre', 'E-commerce · Mercado Libre'),
+			subtitle: appState.L('Miniatura WebP + pacote ZIP para anúncios', 'WebP thumbnail + ZIP bundle for listings', 'Miniatura WebP + paquete ZIP para anuncios'),
 			icon: '🛒',
 			accent: 'tile-amber',
 			credits: 1,
+			keywords: [
+				'ecommerce', 'e-commerce', 'mercado livre', 'mercadolivre', 'mercadolibre', 'ml', 'anuncio',
+				'produto', 'loja', 'marketplace', 'catalogo', 'vender', 'vendas', 'foto produto', 'store', 'shop', 'tienda'
+			],
 			action: () => {
 				applyEcommercePreset('MercadoLivre', 1200, 1200);
 				navigateTo('ecommerce');
@@ -483,26 +500,17 @@
 		{
 			id: 'ecom-shopee',
 			category: 'ecommerce',
-			title: 'Shopee 1024²',
-			subtitle: appState.L('Otimizado p/ catálogo', 'Optimized for catalog', 'Optimizado para catálogo'),
+			title: appState.L('E-commerce · Shopee & Amazon', 'E-commerce · Shopee & Amazon', 'E-commerce · Shopee y Amazon'),
+			subtitle: appState.L('Formatos oficiais de marketplaces atualizados semanalmente', 'Official marketplace formats updated weekly', 'Formatos oficiales de marketplaces actualizados semanalmente'),
 			icon: '🛍️',
 			accent: 'tile-coral',
 			credits: 1,
+			keywords: [
+				'shopee', 'amazon', 'magalu', 'shein', 'aliexpress', 'olx', 'ifood', 'marketplace',
+				'ecommerce', 'catalogo', 'produto', 'anuncio', 'foto produto', 'zoom hd', 'loja virtual'
+			],
 			action: () => {
 				applyEcommercePreset('Shopee', 1024, 1024);
-				navigateTo('ecommerce');
-			}
-		},
-		{
-			id: 'ecom-amazon',
-			category: 'ecommerce',
-			title: 'Amazon 1600²',
-			subtitle: appState.L('Zoom HD + pacote ZIP', 'HD Zoom + ZIP bundle', 'Zoom HD + paquete ZIP'),
-			icon: '📦',
-			accent: 'tile-emerald',
-			credits: 1,
-			action: () => {
-				applyEcommercePreset('Amazon', 1600, 1600);
 				navigateTo('ecommerce');
 			}
 		},
@@ -514,59 +522,132 @@
 			icon: '✂️',
 			accent: 'tile-violet',
 			credits: 1,
+			keywords: [
+				'recorte', 'cortar', 'recortar', 'redimensionar', 'tamanho', 'largura', 'altura', 'quadrado',
+				'ajustar', 'girar', 'editor', 'crop', 'resize', 'trim', 'rotate', 'cortar imagen'
+			],
 			action: () => navigateTo('recorte')
 		},
 		{
 			id: 'ai-bg',
 			category: 'ai',
 			title: appState.t.removeBgLocal,
-			subtitle: appState.L('Recorte automático com IA', 'Automatic AI background cutout', 'Recorte automático con IA'),
+			subtitle: appState.L('Recorte automático de fundo transparente com IA', 'Automatic transparent background cutout with AI', 'Recorte automático de fondo transparente con IA'),
 			icon: '✨',
 			accent: 'tile-pink',
 			credits: 2,
-			action: () => navigateTo('ia-studio')
+			keywords: [
+				'remover fundo', 'tirar fundo', 'apagar fundo', 'sem fundo', 'transparente', 'recortar pessoa',
+				'recortar produto', 'png transparente', 'fundo branco', 'ia', 'remove background', 'cutout',
+				'erase background', 'quitar fondo', 'borrar fondo', 'sin fondo'
+			],
+			action: () => {
+				iaStudioMode = 'remove';
+				navigateTo('ia-studio');
+			}
 		},
 		{
 			id: 'ai-context',
 			category: 'ai',
-			title: appState.L('Fundo Contextual IA', 'AI Contextual Background', 'Fondo Contextual IA'),
-			subtitle: appState.L('Recorte + cenário sob medida', 'Cutout + custom studio scene', 'Recorte + escenario a medida'),
+			title: appState.L('Criar Cenário com IA', 'Create Scene with AI', 'Crear Escenario con IA'),
+			subtitle: appState.L('Recorte + cenário de estúdio sob medida com IA', 'Cutout + custom studio scene with AI', 'Recorte + escenario de estudio a medida con IA'),
 			icon: '🎨',
 			accent: 'tile-indigo',
 			credits: 2,
-			action: () => navigateTo('ia-studio')
+			keywords: [
+				'cenario', 'criar cenario', 'fundo contextual', 'mudar fundo', 'trocar fundo', 'estudio',
+				'ambientar', 'gerar fundo', 'scene', 'background scene', 'studio background', 'escenario', 'cambiar fondo'
+			],
+			action: () => {
+				iaStudioMode = 'scene';
+				navigateTo('ia-studio');
+			}
 		},
 		{
 			id: 'vid-thumb',
 			category: 'video',
 			title: appState.L('Thumbnails & Vídeo', 'Thumbnails & Video', 'Miniaturas y Video'),
-			subtitle: appState.L('Camadas IA + capa de vídeo', 'AI layers + video frame cover', 'Capas IA + portada de video'),
+			subtitle: appState.L('Camadas com IA + capa de vídeo para YouTube', 'AI layers + YouTube video cover', 'Capas con IA + portada de video para YouTube'),
 			icon: '🎬',
 			accent: 'tile-cyan',
 			credits: 2,
+			keywords: [
+				'thumbnail', 'thumbnails', 'thumb', 'tumb', 'miniatura', 'capa', 'capa video', 'youtube',
+				'video', 'frame', 'portada', 'cover', 'camadas'
+			],
 			action: () => navigateTo('thumbnails')
 		},
 		{
 			id: 'flyers-studio',
 			category: 'ai',
-			title: appState.L('Flyers & Cartazes IA', 'AI Flyers & Posters', 'Flyers y Carteles IA'),
-			subtitle: appState.L('Camadas editáveis + 12 fontes', 'Editable layers + 12 fonts', 'Capas editables + 12 fuentes'),
+			title: appState.L('Flyers & Cartazes com IA', 'AI Flyers & Posters', 'Flyers y Carteles con IA'),
+			subtitle: appState.L('Camadas editáveis + galeria + textos personalizados', 'Editable layers + gallery + custom typography', 'Capas editables + galería + textos personalizados'),
 			icon: '📰',
 			accent: 'tile-coral',
 			credits: 2,
+			keywords: [
+				'flyer', 'flyers', 'flier', 'panfleto', 'cartaz', 'poster', 'banner', 'arte', 'promocao',
+				'divulgacao', 'folheto', 'anuncio', 'convite', 'cardapio', 'cartel', 'volante', 'camadas'
+			],
 			action: () => navigateTo('flyers')
+		},
+		{
+			id: 'social-media-studio',
+			category: 'social',
+			title: appState.L('Social Mídia Studio', 'Social Media Studio', 'Estudio Social Media'),
+			subtitle: appState.L('Posts, narração por voz IA, músicas livres e vídeo curto', 'Posts, AI voice narration, free music & short video', 'Posts, narración por voz IA, música libre y video corto'),
+			icon: '📱',
+			accent: 'tile-violet',
+			credits: 2,
+			keywords: [
+				'social midia', 'social media', 'redes sociais', 'instagram', 'tiktok', 'reels', 'shorts',
+				'story', 'stories', 'post', 'narracao', 'narrador', 'voz', 'audio', 'locucao', 'tts', 'fala',
+				'musica', 'trilha', 'gravar', 'microfone', 'camera', 'video curto', 'voice', 'music', 'narracion'
+			],
+			action: () => navigateTo('social-midia')
+		},
+		{
+			id: 'user-library',
+			category: 'account',
+			title: appState.t.railLibrary,
+			subtitle: appState.L('Seus arquivos salvos, criações IA e player de mídia', 'Your saved files, AI creations & media player', 'Tus archivos guardados, creaciones IA y reproductor'),
+			icon: '📚',
+			accent: 'tile-emerald',
+			keywords: [
+				'biblioteca', 'meus arquivos', 'salvos', 'historico', 'criacoes ia', 'downloads', 'baixar',
+				'player', 'ouvir audio', 'library', 'saved files', 'archivos', 'guardados'
+			],
+			action: () => navigateTo('biblioteca')
+		},
+		{
+			id: 'plans-billing',
+			category: 'account',
+			title: appState.t.railPlans,
+			subtitle: appState.L('Assinatura Pro, pacotes de créditos e tabela de custos', 'Pro subscription, credit packs & cost table', 'Suscripción Pro, paquetes de créditos y tabla de costos'),
+			icon: '👑',
+			accent: 'tile-amber',
+			keywords: [
+				'planos', 'plano', 'pro', 'pago', 'assinatura', 'creditos', 'comprar', 'preco', 'valor',
+				'tabela', 'custos', 'pagar', 'upgrade', 'stripe', 'plans', 'pricing', 'credits', 'precios', 'suscripcion'
+			],
+			action: () => navigateTo('planos')
+		},
+		{
+			id: 'user-account',
+			category: 'account',
+			title: appState.t.railAccount,
+			subtitle: appState.L('Perfil, senha, conexões Google/Facebook e extrato', 'Profile, password, Google/Facebook links & statement', 'Perfil, contraseña, conexiones Google/Facebook y extracto'),
+			icon: '👤',
+			accent: 'tile-blue',
+			keywords: [
+				'conta', 'minha conta', 'perfil', 'senha', 'alterar senha', 'google', 'facebook', 'conectar',
+				'mesclar', 'extrato', 'saldo', 'account', 'profile', 'password', 'cuenta', 'contrasena'
+			],
+			action: () => navigateTo('conta')
 		}
 	]);
 
-	let filteredTools = $derived(
-		quickTools.filter((tool) => {
-			const matchCat = categoryFilter === 'all' || tool.category === categoryFilter;
-			const q = searchQuery.trim().toLowerCase();
-			const matchQ =
-				!q || tool.title.toLowerCase().includes(q) || tool.subtitle.toLowerCase().includes(q) || tool.category.includes(q);
-			return matchCat && matchQ;
-		})
-	);
+	let homeSearchHits = $derived(searchInternalServices(searchQuery, quickTools));
 
 	let passwordScore = $derived.by(() => {
 		const p = regPassword;
@@ -1671,55 +1752,113 @@
 				</div>
 
 				{#if section === 'inicio'}
-					<div class="hero-center">
+					<div class="hero-center hero-home-centered">
 						<h1 class="canva-title">{appState.t.canvaHeadline}</h1>
+						<p class="hero-home-subtitle">
+							{appState.L(
+								'Digite o que você precisa fazer na plataforma (mesmo com erros de digitação ou por associação).',
+								'Type what you want to do on the platform (even with typos or by association).',
+								'Escribe lo que necesitas hacer en la plataforma (incluso con errores de escritura o por asociación).'
+							)}
+						</p>
 
-						<div class="hero-mode-pills">
-							<a class="mode-pill active" href={buildLocalizedUrl(langSlug, 'formatos')}>🔄 {appState.t.tabConverter}</a>
-							<a class="mode-pill" href={buildLocalizedUrl(langSlug, 'ia-studio')}>✨ {appState.t.railAi}</a>
-							<a class="mode-pill" href={buildLocalizedUrl(langSlug, 'thumbnails')}>🎬 {appState.t.railThumbnails}</a>
-						</div>
+						<div class="home-search-wrapper">
+							<div class="canva-search">
+								<span class="search-ico">🔍</span>
+								<input
+									type="search"
+									placeholder={appState.L(
+										'Ex.: tirar fundo, panfleto, narração, mercado livre, webp...',
+										'E.g.: remove background, poster, voiceover, amazon, webp...',
+										'Ej.: quitar fondo, cartel, narración, mercado libre, webp...'
+									)}
+									bind:value={searchQuery}
+									onkeydown={(e) => {
+										if (e.key === 'Enter' && homeSearchHits.length > 0) {
+											e.preventDefault();
+											const top = homeSearchHits[0].item;
+											searchQuery = '';
+											top.action();
+										}
+									}}
+								/>
+								{#if searchQuery.trim()}
+									<button
+										type="button"
+										class="search-clear-btn"
+										aria-label={appState.L('Limpar busca', 'Clear search', 'Limpiar búsqueda')}
+										onclick={() => (searchQuery = '')}
+									>
+										✕
+									</button>
+								{/if}
+							</div>
 
-						<div class="canva-search">
-							<span class="search-ico">🔍</span>
-							<input type="search" placeholder={appState.t.searchPlaceholder} bind:value={searchQuery} />
-						</div>
-
-						<div class="category-pills">
-							<button class="cat-pill" class:active={categoryFilter === 'all'} onclick={() => (categoryFilter = 'all')}>
-								✨ {appState.L('Todos', 'All', 'Todos')}
-							</button>
-							<button
-								class="cat-pill"
-								class:active={categoryFilter === 'converter'}
-								onclick={() => (categoryFilter = 'converter')}
-							>
-								🔄 {appState.t.railFormat}
-							</button>
-							<button
-								class="cat-pill"
-								class:active={categoryFilter === 'ecommerce'}
-								onclick={() => (categoryFilter = 'ecommerce')}
-							>
-								🛒 {appState.t.railEcommerce}
-							</button>
-							<button
-								class="cat-pill"
-								class:active={categoryFilter === 'crop'}
-								onclick={() => (categoryFilter = 'crop')}
-							>
-								✂️ {appState.t.railCrop}
-							</button>
-							<button class="cat-pill" class:active={categoryFilter === 'ai'} onclick={() => (categoryFilter = 'ai')}>
-								✨ {appState.t.railAi}
-							</button>
-							<button
-								class="cat-pill"
-								class:active={categoryFilter === 'video'}
-								onclick={() => (categoryFilter = 'video')}
-							>
-								🎬 {appState.L('Vídeo', 'Video', 'Video')}
-							</button>
+							{#if searchQuery.trim().length > 0}
+								<div class="home-smart-results" role="listbox">
+									{#if homeSearchHits.length > 0}
+										<div class="home-smart-header">
+											<span>
+												✨ {appState.L(
+													'Serviços internos encontrados',
+													'Internal platform services found',
+													'Servicios internos encontrados'
+												)}
+											</span>
+											<small class="muted">
+												{appState.L('Enter para abrir o primeiro', 'Press Enter to open top match', 'Enter para abrir el primero')}
+											</small>
+										</div>
+										{#each homeSearchHits as hit (hit.item.id)}
+											<button
+												type="button"
+												class="home-smart-item"
+												onclick={() => {
+													searchQuery = '';
+													hit.item.action();
+												}}
+											>
+												<span class="home-smart-ico">{hit.item.icon}</span>
+												<div class="home-smart-text">
+													<strong>{hit.item.title}</strong>
+													<span>{hit.item.subtitle}</span>
+												</div>
+												<div class="home-smart-meta">
+													{#if hit.matchType === 'fuzzy'}
+														<span class="smart-tag smart-tag-fuzzy">
+															{appState.L('Correção automática', 'Typo match', 'Corrección automática')}
+														</span>
+													{:else if hit.matchType === 'association'}
+														<span class="smart-tag smart-tag-assoc">
+															{appState.L('Por associação', 'By association', 'Por asociación')}
+														</span>
+													{/if}
+													{#if hit.item.credits}
+														<span class="smart-credits">🪙 {hit.item.credits} {appState.t.credits}</span>
+													{/if}
+												</div>
+											</button>
+										{/each}
+									{:else}
+										<div class="home-smart-empty">
+											<strong>
+												{appState.L(
+													'Nenhum serviço interno encontrado para essa busca.',
+													'No internal service found for that search.',
+													'No se encontró ningún servicio interno para esa búsqueda.'
+												)}
+											</strong>
+											<p>
+												{appState.L(
+													'Esta busca funciona exclusivamente para serviços internos do portal (como remover fundo, flyers, social mídia, thumbnails, e-commerce, troca de formato, recorte, biblioteca e conta).',
+													'This search works exclusively for internal platform services (such as background removal, flyers, social media, thumbnails, e-commerce, format converter, crop, library, and account).',
+													'Esta búsqueda funciona exclusivamente para servicios internos del portal (como quitar fondo, flyers, social media, miniaturas, e-commerce, cambio de formato, recorte, biblioteca y cuenta).'
+												)}
+											</p>
+										</div>
+									{/if}
+								</div>
+							{/if}
 						</div>
 					</div>
 				{/if}
@@ -1886,24 +2025,7 @@
 						{/if}
 					</section>
 				{:else}
-					<!-- 0. INÍCIO (/{lang}/inicio) -->
-					{#if section === 'inicio'}
-					<section>
-						<h2 class="section-heading">{appState.t.exploreToolsTitle}</h2>
-						<div class="canva-tiles-grid">
-							{#each filteredTools as tool}
-								<button class="canva-tile {tool.accent}" onclick={tool.action}>
-									<div class="canva-tile-text">
-										<strong>{tool.title}</strong>
-										<span>{tool.subtitle}</span>
-										<em class="credit-tag">🪙 {tool.credits} {appState.t.credits}</em>
-									</div>
-									<div class="canva-tile-badge">{tool.icon}</div>
-								</button>
-							{/each}
-						</div>
-					</section>
-				{/if}
+					<!-- 0. INÍCIO (/{lang}/inicio) — Busca centralizada exclusiva para serviços internos (sem ícones de atalho) -->
 
 				<!-- 1. FORMATOS (/{lang}/formatos) — SELETOR INICIAL + BOTÃO DE RETORNO -->
 				{#if section === 'formatos'}
@@ -4142,6 +4264,156 @@
 		flex-direction: column;
 		align-items: center;
 		gap: 0.9rem;
+	}
+	.hero-home-centered {
+		min-height: calc(100vh - 180px);
+		justify-content: center;
+		margin: 0 auto;
+		padding: 1.5rem 0.75rem 3rem;
+	}
+	.hero-home-subtitle {
+		margin: 0;
+		max-width: 560px;
+		font-size: 0.92rem;
+		color: var(--text-muted);
+		line-height: 1.5;
+	}
+	.home-search-wrapper {
+		width: 100%;
+		max-width: 640px;
+		display: flex;
+		flex-direction: column;
+		align-items: stretch;
+		gap: 0.65rem;
+	}
+	.search-clear-btn {
+		border: none;
+		background: transparent;
+		color: var(--text-muted);
+		cursor: pointer;
+		font-size: 0.9rem;
+		padding: 0.25rem 0.4rem;
+		border-radius: 6px;
+	}
+	.search-clear-btn:hover {
+		color: var(--text);
+		background: var(--surface-2);
+	}
+	.home-smart-results {
+		width: 100%;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: 16px;
+		box-shadow: 0 16px 40px rgba(15, 23, 42, 0.18);
+		overflow: hidden;
+		text-align: left;
+		display: flex;
+		flex-direction: column;
+	}
+	.home-smart-header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		padding: 0.6rem 0.95rem;
+		font-size: 0.76rem;
+		font-weight: 700;
+		color: var(--text-muted);
+		background: var(--surface-2);
+		border-bottom: 1px solid var(--border);
+	}
+	.home-smart-item {
+		width: 100%;
+		border: none;
+		border-bottom: 1px solid var(--border);
+		background: transparent;
+		color: var(--text);
+		padding: 0.78rem 0.95rem;
+		display: flex;
+		align-items: center;
+		gap: 0.8rem;
+		cursor: pointer;
+		text-align: left;
+		transition: background 0.14s ease;
+	}
+	.home-smart-item:last-child {
+		border-bottom: none;
+	}
+	.home-smart-item:hover {
+		background: color-mix(in srgb, var(--brand-primary) 12%, var(--surface));
+	}
+	.home-smart-ico {
+		width: 38px;
+		height: 38px;
+		border-radius: 10px;
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		font-size: 1.2rem;
+		flex-shrink: 0;
+	}
+	.home-smart-text {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.14rem;
+	}
+	.home-smart-text strong {
+		font-size: 0.9rem;
+		color: var(--text);
+	}
+	.home-smart-text span {
+		font-size: 0.78rem;
+		color: var(--text-muted);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.home-smart-meta {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 0.25rem;
+		flex-shrink: 0;
+	}
+	.smart-tag {
+		font-size: 0.68rem;
+		font-weight: 700;
+		padding: 0.14rem 0.48rem;
+		border-radius: 999px;
+	}
+	.smart-tag-fuzzy {
+		background: rgba(245, 158, 11, 0.16);
+		color: #f59e0b;
+	}
+	.smart-tag-assoc {
+		background: rgba(99, 102, 241, 0.16);
+		color: var(--brand-primary);
+	}
+	.smart-credits {
+		font-size: 0.72rem;
+		color: var(--text-muted);
+		font-weight: 600;
+	}
+	.home-smart-empty {
+		padding: 1.15rem 1rem;
+		text-align: center;
+		display: flex;
+		flex-direction: column;
+		gap: 0.4rem;
+	}
+	.home-smart-empty strong {
+		font-size: 0.9rem;
+		color: var(--text);
+	}
+	.home-smart-empty p {
+		margin: 0;
+		font-size: 0.8rem;
+		color: var(--text-muted);
+		line-height: 1.45;
 	}
 
 	.canva-title {
