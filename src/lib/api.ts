@@ -1615,6 +1615,25 @@ export const api = {
 		}
 	},
 
+	async getLibraryStreamTicket(
+		token: string,
+		itemId: string
+	): Promise<{ streamUrl: string; mediaKind: 'audio' | 'video'; quality: string; expiresAtUnix: number }> {
+		const res = await fetch(`${API_BASE}/api/v1/library/${encodeURIComponent(itemId)}/stream-ticket`, {
+			headers: authHeaders(token)
+		});
+		const data = await parseJsonOrThrow<{
+			streamUrl: string;
+			mediaKind: 'audio' | 'video';
+			quality: string;
+			expiresAtUnix: number;
+		}>(res);
+		return {
+			...data,
+			streamUrl: data.streamUrl.startsWith('http') ? data.streamUrl : `${API_BASE}${data.streamUrl}`
+		};
+	},
+
 	async fetchLibraryAssetBlob(token: string, sourceService: string, storageKey: string): Promise<Blob> {
 		const svc = (sourceService || 'media').toLowerCase();
 		const encodedKey = encodeURI(storageKey.replace(/^\/+/, ''));

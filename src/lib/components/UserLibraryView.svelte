@@ -188,7 +188,9 @@
 
 		previewBlob = null;
 		if (previewMediaUrl) {
-			URL.revokeObjectURL(previewMediaUrl);
+			if (previewMediaUrl.startsWith('blob:')) {
+				URL.revokeObjectURL(previewMediaUrl);
+			}
 			previewMediaUrl = null;
 		}
 		reuseMenuOpen = false;
@@ -201,22 +203,28 @@
 		loadingPreview = true;
 		(async () => {
 			try {
-				// Para kits E-commerce, a miniatura pode estar em 'library' (miniatura enviada pelo usuário)
-				// ou em 'media' (thumbnail gerada). Tenta o serviço indicado primeiro.
+				const kind = itemMediaKind(item);
+				if (kind === 'audio' || kind === 'video') {
+					// Streaming progressivo (HTTP 206 Range) em baixa qualidade sem baixar o arquivo original
+					const ticket = await api.getLibraryStreamTicket(activeToken, item.id);
+					if (!cancelled) {
+						previewMediaUrl = ticket.streamUrl;
+					}
+					return;
+				}
+
+				// Para imagens / kits E-commerce, carrega a miniatura protegida no canvas
 				const thumbService = item.thumbnailStorageKey.startsWith('library/')
 					? 'library'
 					: item.sourceService;
 				const blob = await api.fetchLibraryAssetBlob(activeToken, thumbService, item.thumbnailStorageKey);
 				if (!cancelled) {
 					previewBlob = blob;
-					const kind = itemMediaKind(item);
-					if (kind === 'audio' || kind === 'video') {
-						previewMediaUrl = URL.createObjectURL(blob);
-					}
 				}
 			} catch {
 				if (!cancelled) {
 					previewBlob = null;
+					previewMediaUrl = null;
 				}
 			} finally {
 				if (!cancelled) {
@@ -605,28 +613,45 @@
 				>
 					{#if loadingPreview}
 						<div class="muted">{appState.t.processing}</div>
-					{:else if previewBlob && itemMediaKind(selectedItem) === 'audio' && previewMediaUrl}
-						<div style="width: 100%; max-width: 460px; padding: 1.5rem; text-align: center;">
-							<div style="font-size: 2.6rem; margin-bottom: 0.75rem;">🎙️</div>
+					{:else if itemMediaKind(selectedItem) === 'audio' && previewMediaUrl}
+						<div class="stream-preview-card">
+							<div style="font-size: 2.5rem; margin-bottom: 0.4rem;">🎙️</div>
+							<span class="stream-quality-pill">
+								⚡ {appState.L('Streaming em baixa qualidade (prévia)', 'Low-quality streaming preview', 'Streaming en baja calidad (vista previa)')}
+							</span>
 							<audio
 								src={previewMediaUrl}
 								controls
-								controlslist="nodownload"
-								style="width: 100%;"
+								preload="metadata"
+								controlslist="nodownload noplaybackrate"
+								style="width: 100%; margin-top: 0.65rem;"
 								oncontextmenu={(e) => e.preventDefault()}
 							></audio>
+							<small class="muted" style="display: block; margin-top: 0.45rem; font-size: 0.72rem;">
+								{appState.L('Clique em Baixar para obter o áudio original em alta qualidade.', 'Click Download to get the original high-quality audio.', 'Haz clic en Descargar para obtener el audio original en alta calidad.')}
+							</small>
 						</div>
-					{:else if previewBlob && itemMediaKind(selectedItem) === 'video' && previewMediaUrl}
-						<video
-							src={previewMediaUrl}
-							controls
-							controlslist="nodownload noplaybackrate"
-							disablepictureinpicture
-							style="max-width: 100%; max-height: 380px; border-radius: 10px; background: #000;"
-							oncontextmenu={(e) => e.preventDefault()}
-						>
-							<track kind="captions" />
-						</video>
+					{:else if itemMediaKind(selectedItem) === 'video' && previewMediaUrl}
+						<div class="stream-preview-card stream-video-card">
+							<span class="stream-quality-pill" style="margin-bottom: 0.45rem;">
+								⚡ {appState.L('Streaming em baixa qualidade (prévia)', 'Low-quality streaming preview', 'Streaming en baja calidad (vista previa)')}
+							</span>
+							<video
+								src={previewMediaUrl}
+								controls
+								playsinline
+								preload="metadata"
+								controlslist="nodownload noplaybackrate"
+								disablepictureinpicture
+								style="width: 100%; max-width: 100%; max-height: 360px; border-radius: 10px; background: #000;"
+								oncontextmenu={(e) => e.preventDefault()}
+							>
+								<track kind="captions" />
+							</video>
+							<small class="muted" style="display: block; margin-top: 0.4rem; font-size: 0.72rem;">
+								{appState.L('Clique em Baixar para obter o vídeo original em alta qualidade.', 'Click Download to get the original high-quality video.', 'Haz clic en Descargar para obtener el video original en alta calidad.')}
+							</small>
+						</div>
 					{:else if previewBlob}
 						<ProtectedPreviewCanvas
 							blob={previewBlob}
@@ -1104,6 +1129,32 @@
 	.btn-danger {
 		border-color: color-mix(in srgb, #ef4444 45%, var(--border));
 		color: #ef4444;
+	}
+
+	.stream-preview-card {
+		width: 100%;
+		max-width: 480px;
+		padding: 1rem 1.25rem;
+		text-align: center;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+	}
+	.stream-video-card {
+		max-width: 640px;
+		padding: 0.65rem 0.75rem;
+	}
+	.stream-quality-pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+		padding: 0.22rem 0.65rem;
+		border-radius: 999px;
+		font-size: 0.72rem;
+		font-weight: 700;
+		background: color-mix(in srgb, var(--brand-primary) 16%, var(--surface-2));
+		border: 1px solid color-mix(in srgb, var(--brand-primary) 42%, var(--border));
+		color: var(--text);
 	}
 
 	@media (max-width: 900px) {
