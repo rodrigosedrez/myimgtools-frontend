@@ -13,7 +13,8 @@ export type SectionKey =
 	| 'biblioteca'
 	| 'presets'
 	| 'planos'
-	| 'conta';
+	| 'conta'
+	| 'privacidade';
 
 const LOCALIZED_SECTION_SLUGS: Record<UrlLangSlug, Record<SectionKey, string>> = {
 	ptbr: {
@@ -28,7 +29,8 @@ const LOCALIZED_SECTION_SLUGS: Record<UrlLangSlug, Record<SectionKey, string>> =
 		biblioteca: 'biblioteca',
 		presets: 'presets',
 		planos: 'planos',
-		conta: 'conta'
+		conta: 'conta',
+		privacidade: 'privacidade'
 	},
 	eng: {
 		inicio: 'home',
@@ -42,7 +44,8 @@ const LOCALIZED_SECTION_SLUGS: Record<UrlLangSlug, Record<SectionKey, string>> =
 		biblioteca: 'library',
 		presets: 'presets',
 		planos: 'plans',
-		conta: 'account'
+		conta: 'account',
+		privacidade: 'privacy'
 	},
 	esp: {
 		inicio: 'inicio',
@@ -56,7 +59,8 @@ const LOCALIZED_SECTION_SLUGS: Record<UrlLangSlug, Record<SectionKey, string>> =
 		biblioteca: 'biblioteca',
 		presets: 'presets',
 		planos: 'planes',
-		conta: 'cuenta'
+		conta: 'cuenta',
+		privacidade: 'privacidad'
 	}
 };
 
@@ -89,7 +93,11 @@ const SLUG_TO_SECTION_MAP: Record<string, SectionKey> = {
 	// ES-419
 	miniaturas: 'thumbnails',
 	planes: 'planos',
-	cuenta: 'conta'
+	cuenta: 'conta',
+	// Privacidade (todas as línguas)
+	privacidade: 'privacidade',
+	privacy: 'privacidade',
+	privacidad: 'privacidade'
 };
 
 export function sectionToLocalizedSlug(section: SectionKey, langSlug: UrlLangSlug): string {
@@ -278,6 +286,7 @@ export interface Dictionary {
 	railQueue: string;
 	railBilling: string;
 	railAccount: string;
+	railPrivacy: string;
 	exploreToolsTitle: string;
 	socialModalTitle: string;
 	socialModalHint: string;
@@ -482,6 +491,7 @@ export const DICTIONARIES: Record<SupportedLocale, Dictionary> = {
 		railQueue: 'Fila',
 		railBilling: 'Planos',
 		railAccount: 'Conta',
+		railPrivacy: 'Privacidade',
 		exploreToolsTitle: 'Explorar ferramentas',
 		socialModalTitle: 'Login Social',
 		socialModalHint: 'Escolha ou informe sua conta para entrar com segurança.',
@@ -681,6 +691,7 @@ export const DICTIONARIES: Record<SupportedLocale, Dictionary> = {
 		railQueue: 'Queue',
 		railBilling: 'Plans',
 		railAccount: 'Account',
+		railPrivacy: 'Privacy',
 		exploreToolsTitle: 'Explore tools',
 		socialModalTitle: 'Social Sign-In',
 		socialModalHint: 'Choose or enter your account to sign in securely.',
@@ -880,6 +891,7 @@ export const DICTIONARIES: Record<SupportedLocale, Dictionary> = {
 		railQueue: 'Cola',
 		railBilling: 'Planes',
 		railAccount: 'Cuenta',
+		railPrivacy: 'Privacidad',
 		exploreToolsTitle: 'Explorar herramientas',
 		socialModalTitle: 'Inicio Social',
 		socialModalHint: 'Elige o ingresa tu cuenta para iniciar sesión con seguridad.',

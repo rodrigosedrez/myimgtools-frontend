@@ -21,6 +21,7 @@
 	import FlyerStudioEditor from '$lib/components/FlyerStudioEditor.svelte';
 	import SocialMediaStudioEditor from '$lib/components/SocialMediaStudioEditor.svelte';
 	import AutoGrowPromptBox from '$lib/components/AutoGrowPromptBox.svelte';
+	import PrivacyPolicyView from '$lib/components/PrivacyPolicyView.svelte';
 	import { resolveBrowserSafePreview } from '$lib/localThumbnailCache';
 	import {
 		filterPortalsByRegion,
@@ -896,6 +897,8 @@
 				return appState.t.railBilling;
 			case 'conta':
 				return appState.t.railAccount;
+			case 'privacidade':
+				return appState.t.railPrivacy;
 			default:
 				return appState.t.railHome;
 		}
@@ -914,6 +917,7 @@
 			{ id: 'biblioteca', icon: '📚', label: appState.t.railLibrary, hint: appState.L('Seus arquivos e projetos salvos', 'Your saved files and projects', 'Tus archivos y proyectos guardados'), run: () => navigateTo('biblioteca') },
 			{ id: 'planos', icon: '💳', label: appState.t.railBilling, hint: appState.L('Planos e pacotes de créditos', 'Plans & credit packs', 'Planes y paquetes de créditos'), run: () => navigateTo('planos') },
 			{ id: 'conta', icon: '👤', label: appState.t.railAccount, hint: appState.L('Perfil, senha e extrato', 'Profile, password & ledger', 'Perfil, contraseña y extracto'), run: () => navigateTo('conta') },
+			{ id: 'privacidade', icon: '🛡️', label: appState.t.railPrivacy, hint: appState.L('Política de Privacidade (LGPD / GDPR / CCPA)', 'Privacy Policy (CCPA / GDPR / LGPD)', 'Política de Privacidad (ARCO / RGPD)'), run: () => navigateTo('privacidade') },
 			{
 				id: 'theme',
 				icon: appState.colorScheme === 'dark' ? '☀️' : '🌙',
@@ -1525,6 +1529,18 @@
 					<span class="rail-ico">🚪</span>
 					<span class="rail-label">{appState.t.signOut}</span>
 				</button>
+
+				<a
+					class="rail-privacy-link"
+					class:active={section === 'privacidade'}
+					aria-current={section === 'privacidade' ? 'page' : undefined}
+					href={buildLocalizedUrl(langSlug, 'privacidade')}
+					title={appState.t.railPrivacy}
+					onclick={() => (mobileMenuOpen = false)}
+				>
+					<span aria-hidden="true">🛡️</span>
+					<span>{appState.t.railPrivacy}</span>
+				</a>
 			</div>
 		</aside>
 
@@ -3068,6 +3084,10 @@
 					</div>
 				{/if}
 
+				{#if section === 'privacidade'}
+					<PrivacyPolicyView />
+				{/if}
+
 				<!-- FECHA O ELSE DO PREVIEW VIEW -->
 				{/if}
 			</main>
@@ -3945,6 +3965,28 @@
 		gap: 0.35rem;
 		border-top: 1px solid var(--border);
 		padding-top: 0.65rem;
+	}
+
+	.rail-privacy-link {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.28rem;
+		margin-top: 0.2rem;
+		padding: 0.25rem 0.35rem;
+		border-radius: 8px;
+		font-size: 0.64rem;
+		font-weight: 600;
+		color: var(--text-muted);
+		text-decoration: none;
+		opacity: 0.8;
+		transition: opacity 0.15s ease, color 0.15s ease, background 0.15s ease;
+	}
+	.rail-privacy-link:hover,
+	.rail-privacy-link.active {
+		opacity: 1;
+		color: var(--brand-accent);
+		background: color-mix(in srgb, var(--brand-primary) 12%, transparent);
 	}
 
 	.rail-user-btn {
