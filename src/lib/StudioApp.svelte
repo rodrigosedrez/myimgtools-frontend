@@ -320,12 +320,34 @@
 		});
 	}
 
-	function handleStartSocialLink(provider: 'google' | 'facebook') {
+	async function handleStartSocialLink(provider: 'google' | 'facebook') {
 		clearOutput();
+		if (!socialProviders) {
+			try {
+				socialProviders = await api.getSocialProviders();
+			} catch {
+				errorMessage = appState.L(
+					'Não foi possível conectar ao servidor de autenticação. Tente novamente.',
+					'Could not connect to the authentication server. Please try again.',
+					'No se pudo conectar al servidor de autenticación. Inténtalo de nuevo.'
+				);
+				return;
+			}
+		}
 		const cfg = socialProviders?.[provider];
 		if (cfg?.liveOAuth && cfg.authorizeUrl) {
 			sessionStorage.setItem('myimgtools:social_link_mode', '1');
-			window.location.href = cfg.authorizeUrl;
+			localStorage.setItem('myimgtools:social_link_mode', '1');
+			const sep = cfg.authorizeUrl.includes('?') ? '&' : '?';
+			window.location.href = `${cfg.authorizeUrl}${sep}state=link`;
+			return;
+		}
+		if (!socialProviders?.devMode) {
+			errorMessage = appState.L(
+				`Integração com ${provider === 'google' ? 'Google' : 'Facebook'} indisponível no momento.`,
+				`${provider === 'google' ? 'Google' : 'Facebook'} integration is currently unavailable.`,
+				`La integración con ${provider === 'google' ? 'Google' : 'Facebook'} no está disponible en este momento.`
+			);
 			return;
 		}
 		profileDevLinkProvider = provider;
