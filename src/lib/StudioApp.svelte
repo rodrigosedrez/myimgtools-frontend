@@ -279,15 +279,17 @@
 	let profileDevLinkEmail = $state('');
 
 	let totalCreditsSpent = $derived(
-		(appState.creditsSummary?.recentTransactions ?? [])
-			.filter((t) => t.amount < 0)
-			.reduce((acc, t) => acc + Math.abs(t.amount), 0)
+		appState.creditsSummary?.totalCreditsSpent ??
+			(appState.creditsSummary?.recentTransactions ?? [])
+				.filter((t) => t.amount < 0)
+				.reduce((acc, t) => acc + Math.abs(t.amount), 0)
 	);
 
 	let totalCreditsReceived = $derived(
-		(appState.creditsSummary?.recentTransactions ?? [])
-			.filter((t) => t.amount > 0)
-			.reduce((acc, t) => acc + t.amount, 0)
+		appState.creditsSummary?.totalCreditsReceived ??
+			(appState.creditsSummary?.recentTransactions ?? [])
+				.filter((t) => t.amount > 0)
+				.reduce((acc, t) => acc + t.amount, 0)
 	);
 
 	function generateStrongPassword32() {
@@ -1581,63 +1583,6 @@
 							☰
 						</button>
 						<span class="mobile-only mobile-page-title">{currentSectionLabel}</span>
-
-						<span class="badge desktop-only {appState.publicHealth?.status === 'Healthy' ? 'badge-ok' : 'badge-err'}">
-							{appState.publicHealth?.status === 'Healthy' ? '🟢 Online' : '🔴 Offline'}
-						</span>
-						{#if appState.user}
-							<a
-								class="badge user-profile-pill desktop-only"
-								href={buildLocalizedUrl(langSlug, 'conta')}
-								title="Abrir Perfil do Usuário (senha, Google/Facebook e extrato de gastos)"
-							>
-								👤 {appState.user.username}
-							</a>
-							<a class="badge mobile-credits-pill" href={buildLocalizedUrl(langSlug, 'planos')} title={appState.t.credits}>
-								🪙 {appState.user.creditBalance} <span class="hide-sm">{appState.t.credits}</span>
-							</a>
-							<span
-								class="badge desktop-only"
-								title="Processamento normal (Formatos, E-commerce, Recorte): até 8 alterações antes de consumir 1 crédito."
-							>
-								⚙️ {appState.projectEditCount}/{NORMAL_EDITS_PER_CYCLE} ({NORMAL_CYCLE_CREDIT_COST} {appState.t.credits})
-							</span>
-							<span
-								class="badge desktop-only"
-								title="Elementos/camadas com IA: até 4 alterações antes de consumir 2 créditos."
-							>
-								✨ IA {appState.projectAiEditCount}/{AI_EDITS_PER_CYCLE} ({AI_CYCLE_CREDIT_COST} {appState.t.credits})
-							</span>
-							<button
-								type="button"
-								class="btn-project-reset desktop-only"
-								onclick={() => {
-									appState.startNewProject();
-									statusMessage = 'Novo projeto iniciado (contadores 0/8 normal · 0/4 IA).';
-								}}
-							>
-								{appState.t.newProjectBtn}
-							</button>
-						{/if}
-						<nav class="ux-breadcrumb desktop-only" aria-label="Localização atual">
-							<a href={buildLocalizedUrl(langSlug, 'inicio')}>{appState.t.railHome}</a>
-							{#if section !== 'inicio'}
-								<span aria-hidden="true">›</span>
-								<strong>{currentSectionLabel}</strong>
-							{/if}
-						</nav>
-						<button
-							type="button"
-							class="quick-cmd-btn desktop-only"
-							title="Ir rapidamente para qualquer ferramenta (Ctrl+K)"
-							aria-label="Abrir busca rápida de ferramentas"
-							onclick={() => {
-								quickPaletteOpen = true;
-								quickPaletteQuery = '';
-							}}
-						>
-							🔍 <span class="hide-sm">{appState.L('Acesso rápido', 'Quick jump', 'Acceso rápido')}</span> <kbd>Ctrl K</kbd>
-						</button>
 					</div>
 
 					<!-- Canto Direito Superior: Paleta + BOTÃO DE LINGUAGEM + ASSINE PAID -->

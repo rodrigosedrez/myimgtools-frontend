@@ -366,6 +366,7 @@ class AppState {
 				this.creditsSummary = {
 					...this.creditsSummary,
 					creditBalance: tx.balanceAfter,
+					totalCreditsSpent: (this.creditsSummary.totalCreditsSpent ?? 0) + Math.abs(tx.amount),
 					recentTransactions: [tx, ...this.creditsSummary.recentTransactions].slice(0, 50)
 				};
 			}
@@ -411,6 +412,7 @@ class AppState {
 			this.creditsSummary = {
 				...this.creditsSummary,
 				creditBalance: tx.balanceAfter,
+				totalCreditsSpent: (this.creditsSummary.totalCreditsSpent ?? 0) + Math.abs(tx.amount),
 				recentTransactions: [tx, ...this.creditsSummary.recentTransactions].slice(0, 50)
 			};
 		}

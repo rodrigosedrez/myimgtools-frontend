@@ -38,6 +38,8 @@ export interface UserCreditsSummary {
 	queuePriority: number;
 	creditBalance: number;
 	recentTransactions: CreditTransaction[];
+	totalCreditsSpent?: number;
+	totalCreditsReceived?: number;
 }
 
 export interface BillingOffer {
