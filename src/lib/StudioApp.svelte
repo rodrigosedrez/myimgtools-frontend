@@ -961,7 +961,6 @@
 			const res = await api.loginDirect(loginIdentifier, loginPassword);
 			await appState.setSessionToken(res.access_token);
 			await goto(buildLocalizedUrl(langSlug, 'inicio'));
-			statusMessage = `Bem-vindo, ${appState.user?.username ?? loginIdentifier}!`;
 		});
 	}
 

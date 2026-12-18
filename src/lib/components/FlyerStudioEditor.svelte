@@ -1652,23 +1652,9 @@
 				</div>
 			</div>
 
-			<!-- BARRA RÁPIDA DE AÇÕES LOGO ABAIXO DO PALCO (PARA EDIÇÃO ÁGIL NO MOBILE / TELA ESTREITA) -->
+			<!-- RODAPÉ DO PALCO: DIMENSÕES E FINALIZAÇÃO -->
 			<div class="flyer-stage-footer">
 				<span class="badge mono">{canvasW} × {canvasH} px</span>
-				<div class="create-new-box create-new-inline">
-					<span class="create-new-label">{appState.L('Criar novo', 'Create new', 'Crear nuevo')}</span>
-					<div class="flyer-stage-quick-actions">
-						<button type="button" class="btn btn-secondary" disabled={imageCount >= 6} onclick={() => addImageLayer()}>
-							🖼️ + Img
-						</button>
-						<button type="button" class="btn btn-secondary" disabled={textCount >= 6} onclick={addTextLayer}>
-							🔤 + {appState.L('Texto', 'Text', 'Texto')}
-						</button>
-						<button type="button" class="btn btn-secondary" disabled={shapeCount >= 4} onclick={addShapeLayer}>
-							🔷 + {appState.L('Forma', 'Shape', 'Forma')}
-						</button>
-					</div>
-				</div>
 				<button type="button" class="btn btn-primary" onclick={renderAndExportFlyer}>
 					✨ {appState.L('Finalizar & Pré-visualizar', 'Finish & Preview', 'Finalizar y Previsualizar')}
 				</button>
