@@ -1562,13 +1562,13 @@
 								class="badge desktop-only"
 								title="Processamento normal (Formatos, E-commerce, Recorte): até 8 alterações antes de consumir 1 crédito."
 							>
-								⚙️ {appState.projectEditCount}/{NORMAL_EDITS_PER_CYCLE} ({NORMAL_CYCLE_CREDIT_COST} cr)
+								⚙️ {appState.projectEditCount}/{NORMAL_EDITS_PER_CYCLE} ({NORMAL_CYCLE_CREDIT_COST} {appState.t.credits})
 							</span>
 							<span
 								class="badge desktop-only"
 								title="Elementos/camadas com IA: até 4 alterações antes de consumir 2 créditos."
 							>
-								✨ IA {appState.projectAiEditCount}/{AI_EDITS_PER_CYCLE} ({AI_CYCLE_CREDIT_COST} cr)
+								✨ IA {appState.projectAiEditCount}/{AI_EDITS_PER_CYCLE} ({AI_CYCLE_CREDIT_COST} {appState.t.credits})
 							</span>
 							<button
 								type="button"
@@ -1867,7 +1867,7 @@
 									<div class="canva-tile-text">
 										<strong>{tool.title}</strong>
 										<span>{tool.subtitle}</span>
-										<em class="credit-tag">🪙 {tool.credits} cr</em>
+										<em class="credit-tag">🪙 {tool.credits} {appState.t.credits}</em>
 									</div>
 									<div class="canva-tile-badge">{tool.icon}</div>
 								</button>
@@ -2872,19 +2872,19 @@
 							<div class="profile-kpi-grid">
 								<div class="profile-kpi">
 									<span class="muted">{appState.L('Saldo Atual', 'Current Balance', 'Saldo Actual')}</span>
-									<strong>🪙 {appState.user.creditBalance} cr</strong>
+									<strong>🪙 {appState.user.creditBalance} {appState.t.credits}</strong>
 								</div>
 								<div class="profile-kpi">
 									<span class="muted">{appState.L('Total de Créditos Gastos', 'Total Credits Spent', 'Total de Créditos Gastados')}</span>
-									<strong style="color: #f97316;">− {totalCreditsSpent} cr</strong>
+									<strong style="color: #f97316;">− {totalCreditsSpent} {appState.t.credits}</strong>
 								</div>
 								<div class="profile-kpi">
 									<span class="muted">{appState.L('Total Recebido', 'Total Received', 'Total Recibido')}</span>
-									<strong style="color: #10b981;">+ {totalCreditsReceived} cr</strong>
+									<strong style="color: #10b981;">+ {totalCreditsReceived} {appState.t.credits}</strong>
 								</div>
 								<div class="profile-kpi">
 									<span class="muted">{appState.L('Filtros Ativos', 'Active Try Filters', 'Filtros Activos')}</span>
-									<strong style="font-size: 0.9rem;">{appState.L('8x Local (1 cr) · 4x IA (2 cr)', '8x Standard (1 cr) · 4x AI (2 cr)', '8x Estándar (1 cr) · 4x IA (2 cr)')}</strong>
+									<strong style="font-size: 0.9rem;">{appState.L('8x Local (1 crédito) · 4x IA (2 créditos)', '8x Standard (1 credit) · 4x AI (2 credits)', '8x Estándar (1 crédito) · 4x IA (2 créditos)')}</strong>
 								</div>
 							</div>
 						</section>
@@ -3051,7 +3051,7 @@
 													<td class="mono">{tx.type}</td>
 													<td>
 														<strong style="color: {tx.amount < 0 ? '#f97316' : '#10b981'};">
-															{tx.amount > 0 ? `+${tx.amount} cr` : `${tx.amount} cr`}
+															{tx.amount > 0 ? `+${tx.amount} ${appState.t.credits}` : `${tx.amount} ${appState.t.credits}`}
 														</strong>
 													</td>
 													<td>🪙 {tx.balanceAfter}</td>

@@ -184,6 +184,80 @@
 	let previewingMusicId = $state<string | null>(null);
 	let musicPreviewAudio: HTMLAudioElement | null = null;
 
+	// Pré-escuta de trecho recortado no Editor de Áudio (especialmente músicas > 1 min)
+	let previewingTrimSegment = $state(false);
+	let trimPreviewAudio: HTMLAudioElement | null = null;
+	let trimPreviewTimer: ReturnType<typeof setTimeout> | null = null;
+
+	function formatMmSs(sec: number): string {
+		const safe = Math.max(0, Number.isFinite(sec) ? sec : 0);
+		const m = Math.floor(safe / 60);
+		const s = Math.floor(safe % 60);
+		const dec = Math.round((safe - Math.floor(safe)) * 10);
+		return dec > 0 ? `${m}:${String(s).padStart(2, '0')}.${dec}` : `${m}:${String(s).padStart(2, '0')}`;
+	}
+
+	function stopTrimSegmentPreview() {
+		if (trimPreviewTimer) {
+			clearTimeout(trimPreviewTimer);
+			trimPreviewTimer = null;
+		}
+		if (trimPreviewAudio) {
+			trimPreviewAudio.pause();
+			trimPreviewAudio = null;
+		}
+		previewingTrimSegment = false;
+	}
+
+	function closeAudioEditorPopup() {
+		stopTrimSegmentPreview();
+		editingAudioId = null;
+	}
+
+	function moveAudioSegmentWindow(layer: SocialAudioLayer, newStart: number) {
+		const windowLen = Math.min(layer.durationSec, Math.max(1, totalDurationSec));
+		const maxStart = Math.max(0, layer.durationSec - windowLen);
+		const clampedStart = Math.round(Math.max(0, Math.min(maxStart, newStart)) * 2) / 2;
+		layer.trimStartSec = clampedStart;
+		layer.trimEndSec = Math.min(layer.durationSec, Number((clampedStart + windowLen).toFixed(1)));
+		audioLayers = [...audioLayers];
+	}
+
+	function toggleTrimSegmentPreview(layer: SocialAudioLayer) {
+		if (previewingTrimSegment) {
+			stopTrimSegmentPreview();
+			return;
+		}
+		stopTrimSegmentPreview();
+		const audio = new Audio(layer.audioUrl);
+		audio.volume = Math.min(1, Math.max(0, layer.volume / 100));
+		audio.playbackRate = Math.min(2, Math.max(0.5, layer.speed || 1));
+		trimPreviewAudio = audio;
+		previewingTrimSegment = true;
+
+		const start = Math.max(0, layer.trimStartSec);
+		const end = Math.max(start + 0.5, Math.min(layer.durationSec, layer.trimEndSec));
+		const playMs = Math.max(500, ((end - start) / (layer.speed || 1)) * 1000);
+
+		const startPlayback = () => {
+			try {
+				audio.currentTime = start;
+			} catch {
+				// ignore seek error before metadata
+			}
+			void audio.play().catch(() => stopTrimSegmentPreview());
+			trimPreviewTimer = setTimeout(() => stopTrimSegmentPreview(), playMs);
+		};
+
+		if (audio.readyState >= 1) {
+			startPlayback();
+		} else {
+			audio.onloadedmetadata = startPlayback;
+		}
+		audio.onended = () => stopTrimSegmentPreview();
+		audio.onerror = () => stopTrimSegmentPreview();
+	}
+
 	function stopMusicPreview() {
 		if (musicPreviewAudio) {
 			musicPreviewAudio.pause();
@@ -693,6 +767,15 @@
 			};
 			audioLayers = [...audioLayers, track];
 			selectedId = track.id;
+			if (safeDur > 60) {
+				closeMicRecorder();
+				openAudioEditorPopup(track);
+				studioInfo = appState.L(
+					`Música com ${formatMmSs(safeDur)} detectada (> 1 min). Selecione o trecho de ${totalDurationSec}s que entrará no projeto.`,
+					`Audio of ${formatMmSs(safeDur)} detected (> 1 min). Select the ${totalDurationSec}s segment for your project.`,
+					`Audio de ${formatMmSs(safeDur)} detectado (> 1 min). Selecciona el tramo de ${totalDurationSec}s para tu proyecto.`
+				);
+			}
 		};
 		probe.onloadedmetadata = () => finalize(probe.duration);
 		probe.onerror = () => finalize(totalDurationSec);
@@ -1816,19 +1899,82 @@
 
 <!-- POPUP DE EDIÇÃO DE ÁUDIO (MESMO ESTILO DA GALERIA + MESMO SELETOR DE NARRADORES DO CRIADOR) -->
 {#if editingAudio}
-	<div class="sg-backdrop" role="dialog" aria-modal="true" tabindex="-1" onclick={() => (editingAudioId = null)}>
+	<div class="sg-backdrop" role="dialog" aria-modal="true" tabindex="-1" onclick={closeAudioEditorPopup}>
 		<div class="sg-modal card" onclick={(e) => e.stopPropagation()}>
 			<div class="sg-head">
 				<div>
 					<h3>🎚️ {appState.L('Editor de Áudio', 'Audio Editor', 'Editor de Audio')} — {editingAudio.name}</h3>
 				</div>
-				<button type="button" class="btn" onclick={() => (editingAudioId = null)} aria-label={appState.t.galleryClose}>
+				<button type="button" class="btn" onclick={closeAudioEditorPopup} aria-label={appState.t.galleryClose}>
 					✕ {appState.t.galleryClose}
 				</button>
 			</div>
 
 			<div class="sg-body-wrap">
 				<audio src={editingAudio.audioUrl} controls controlslist="nodownload" style="width: 100%; margin-bottom: 0.85rem;"></audio>
+
+				{#if editingAudio.durationSec > 60}
+					{@const windowLen = Math.min(editingAudio.durationSec, Math.max(1, totalDurationSec))}
+					{@const maxWindowStart = Math.max(0, editingAudio.durationSec - windowLen)}
+					{@const leftPct = (editingAudio.trimStartSec / Math.max(1, editingAudio.durationSec)) * 100}
+					{@const widthPct = Math.max(2, ((editingAudio.trimEndSec - editingAudio.trimStartSec) / Math.max(1, editingAudio.durationSec)) * 100)}
+					<div class="long-audio-trim-box">
+						<div class="row-between" style="flex-wrap: wrap; gap: 0.45rem; margin-bottom: 0.45rem;">
+							<strong>
+								✂️ {appState.L(
+									`Música longa (${formatMmSs(editingAudio.durationSec)}) — Selecione o trecho para o projeto (${totalDurationSec}s)`,
+									`Long track (${formatMmSs(editingAudio.durationSec)}) — Select segment for project (${totalDurationSec}s)`,
+									`Pista larga (${formatMmSs(editingAudio.durationSec)}) — Selecciona el tramo para el proyecto (${totalDurationSec}s)`
+								)}
+							</strong>
+							<span class="badge mono">
+								{formatMmSs(editingAudio.trimStartSec)} → {formatMmSs(editingAudio.trimEndSec)}
+							</span>
+						</div>
+
+						<div class="trim-visual-bar" aria-hidden="true">
+							<div class="trim-visual-window" style="left: {leftPct}%; width: {widthPct}%;"></div>
+						</div>
+
+						<label class="tiny-range" style="margin-top: 0.45rem;">
+							{appState.L(
+								'Deslize para escolher qual parte da música entra no intervalo do projeto:',
+								'Slide to pick which part of the song fits the project interval:',
+								'Desliza para elegir qué parte de la música entra en el intervalo del proyecto:'
+							)}
+							<input
+								type="range"
+								min="0"
+								max={maxWindowStart}
+								step="0.5"
+								value={editingAudio.trimStartSec}
+								oninput={(e) => editingAudio && moveAudioSegmentWindow(editingAudio, Number((e.currentTarget as HTMLInputElement).value))}
+							/>
+						</label>
+
+						<div class="row-between" style="flex-wrap: wrap; gap: 0.45rem; margin-top: 0.5rem;">
+							<div class="row-gap" style="flex-wrap: wrap;">
+								<button type="button" class="btn" style="padding: 0.25rem 0.55rem; font-size: 0.74rem;" onclick={() => editingAudio && moveAudioSegmentWindow(editingAudio, 0)}>
+									{appState.L('Início', 'Start', 'Inicio')}
+								</button>
+								<button type="button" class="btn" style="padding: 0.25rem 0.55rem; font-size: 0.74rem;" onclick={() => editingAudio && moveAudioSegmentWindow(editingAudio, maxWindowStart * 0.3)}>
+									30%
+								</button>
+								<button type="button" class="btn" style="padding: 0.25rem 0.55rem; font-size: 0.74rem;" onclick={() => editingAudio && moveAudioSegmentWindow(editingAudio, maxWindowStart * 0.5)}>
+									{appState.L('Meio', 'Middle', 'Medio')}
+								</button>
+								<button type="button" class="btn" style="padding: 0.25rem 0.55rem; font-size: 0.74rem;" onclick={() => editingAudio && moveAudioSegmentWindow(editingAudio, maxWindowStart)}>
+									{appState.L('Final', 'End', 'Final')}
+								</button>
+							</div>
+							<button type="button" class="btn btn-secondary" style="padding: 0.35rem 0.75rem; font-size: 0.78rem;" onclick={() => editingAudio && toggleTrimSegmentPreview(editingAudio)}>
+								{previewingTrimSegment
+									? '⏹️ ' + appState.L('Parar Trecho', 'Stop Segment', 'Detener Tramo')
+									: '▶️ ' + appState.L('Ouvir Trecho Selecionado', 'Preview Selected Segment', 'Escuchar Tramo Seleccionado')}
+							</button>
+						</div>
+					</div>
+				{/if}
 
 				<div class="f-grid-2">
 					<label class="tiny-range">
@@ -1910,7 +2056,7 @@
 							>
 								{transformingVoice
 									? appState.t.processing
-									: `✨ ${appState.L('Aplicar Narrador com IA', 'Apply Narrator with AI', 'Aplicar Narrador con IA')} (${editingAudioEstimatedCredits} cr)`}
+									: `✨ ${appState.L('Aplicar Narrador com IA', 'Apply Narrator with AI', 'Aplicar Narrador con IA')} (${editingAudioEstimatedCredits} ${appState.t.credits})`}
 							</button>
 						</div>
 					{/if}
@@ -1929,7 +2075,7 @@
 				>
 					🗑️ {appState.L('Excluir Áudio', 'Delete Audio', 'Eliminar Audio')}
 				</button>
-				<button type="button" class="btn btn-primary" onclick={() => (editingAudioId = null)}>
+				<button type="button" class="btn btn-primary" onclick={closeAudioEditorPopup}>
 					✓ {appState.L('Concluir Edição', 'Done', 'Listo')}
 				</button>
 			</div>
@@ -2315,7 +2461,7 @@
 								<button type="button" class="btn btn-primary" disabled={generatingVideo} onclick={handleGenerateShortVideoWithAi}>
 									{generatingVideo
 										? appState.t.processing
-										: `✨ ${appState.L('Gerar Vídeo Cinema com IA', 'Generate Cinema Video with AI', 'Generar Video Cine con IA')} (${PRO_VIDEO_CREDITS} cr)`}
+										: `✨ ${appState.L('Gerar Vídeo Cinema com IA', 'Generate Cinema Video with AI', 'Generar Video Cine con IA')} (${PRO_VIDEO_CREDITS} ${appState.t.credits})`}
 								</button>
 							</div>
 						{/if}
@@ -2930,6 +3076,32 @@
 	.voice-preview-btn:hover {
 		border-color: var(--brand-primary);
 		background: color-mix(in srgb, var(--brand-primary) 18%, var(--surface));
+	}
+	.long-audio-trim-box {
+		padding: 0.75rem 0.85rem;
+		border-radius: 12px;
+		background: color-mix(in srgb, var(--brand-primary) 9%, var(--surface-2));
+		border: 1px solid color-mix(in srgb, var(--brand-primary) 38%, var(--border));
+		margin-bottom: 0.85rem;
+		font-size: 0.82rem;
+	}
+	.trim-visual-bar {
+		position: relative;
+		width: 100%;
+		height: 16px;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--border) 60%, var(--surface));
+		overflow: hidden;
+		border: 1px solid var(--border);
+	}
+	.trim-visual-window {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		border-radius: 999px;
+		background: linear-gradient(90deg, var(--brand-primary), var(--brand-accent));
+		box-shadow: 0 0 10px color-mix(in srgb, var(--brand-primary) 45%, transparent);
+		transition: left 0.08s linear, width 0.08s linear;
 	}
 	.pro-lock-notice {
 		padding: 0.7rem 0.85rem;

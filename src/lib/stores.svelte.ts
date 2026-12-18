@@ -340,8 +340,8 @@ class AppState {
 				totalEditsInProject: nextTotal,
 				creditsSpentInProject: this.projectCreditsSpent,
 				notice: isAi
-					? `Tentativa IA ${nextCount}/${cycleLimit} (0 cr gastos · faltam ${remaining} ajuste(s) para ${creditCost} créditos).`
-					: `Tentativa ${nextCount}/${cycleLimit} (0 cr gastos · faltam ${remaining} ajuste(s) para ${creditCost} crédito).`
+					? `Tentativa IA ${nextCount}/${cycleLimit} (0 créditos gastos · faltam ${remaining} ajuste(s) para ${creditCost} créditos).`
+					: `Tentativa ${nextCount}/${cycleLimit} (0 créditos gastos · faltam ${remaining} ajuste(s) para ${creditCost} crédito).`
 			};
 		}
 
@@ -354,8 +354,8 @@ class AppState {
 				this.token,
 				creditCost,
 				isAi
-					? `IA (${cycleLimit} tentativas · ${creditCost} cr): ${reason}`
-					: `Processamento (${cycleLimit} tentativas · ${creditCost} cr): ${reason}`,
+					? `IA (${cycleLimit} tentativas · ${creditCost} créditos): ${reason}`
+					: `Processamento (${cycleLimit} tentativas · ${creditCost} créditos): ${reason}`,
 				extRef
 			);
 
@@ -392,7 +392,7 @@ class AppState {
 			remainingFreeInCycle: cycleLimit,
 			totalEditsInProject: nextTotal,
 			creditsSpentInProject: this.projectCreditsSpent,
-			notice: `${cycleLimit}ª tentativa concluída! ${creditCost} crédito(s) consumido(s) (saldo atual: ${this.user?.creditBalance ?? '—'} cr).`
+			notice: `${cycleLimit}ª tentativa concluída! ${creditCost} crédito(s) consumido(s) (saldo atual: ${this.user?.creditBalance ?? '—'} créditos).`
 		};
 	}
 
@@ -403,7 +403,7 @@ class AppState {
 	async chargePremiumCredits(amount: number, reason: string, refTag: string): Promise<void> {
 		if (!this.token || amount <= 0) return;
 		const extRef = `premium:${this.projectId}:${refTag}:${Date.now()}`;
-		const tx = await api.consumeMyCredits(this.token, amount, `${reason} (${amount} cr)`, extRef);
+		const tx = await api.consumeMyCredits(this.token, amount, `${reason} (${amount} créditos)`, extRef);
 		if (this.user) {
 			this.user = { ...this.user, creditBalance: tx.balanceAfter };
 		}
