@@ -10,7 +10,8 @@
 		type PlatformSummaryResponse,
 		type ProcessedPreviewItem,
 		type ProcessedPreviewResult,
-		type UserProfile
+		type UserProfile,
+		type MergeAccountSummary
 	} from '$lib/api';
 	import ImageDropzone from '$lib/components/ImageDropzone.svelte';
 	import GimpImageEditor from '$lib/components/GimpImageEditor.svelte';
@@ -277,6 +278,12 @@
 	let profileShowPassword = $state(false);
 	let profileDevLinkProvider = $state<'google' | 'facebook' | null>(null);
 	let profileDevLinkEmail = $state('');
+	let pendingMergeState = $state<{
+		mergeToken: string;
+		currentAccount: MergeAccountSummary;
+		otherAccount: MergeAccountSummary;
+		selectedPrimaryId: string;
+	} | null>(null);
 
 	let totalCreditsSpent = $derived(
 		appState.creditsSummary?.totalCreditsSpent ??
@@ -363,8 +370,38 @@
 		await runAction(async () => {
 			const token = requireToken();
 			const res = await api.devLinkSocialAccount(token, prov, profileDevLinkEmail);
-			await appState.refreshUserSession();
+			if (res.requiresMergeChoice && res.mergeToken && res.currentAccount && res.otherAccount) {
+				pendingMergeState = {
+					mergeToken: res.mergeToken,
+					currentAccount: res.currentAccount,
+					otherAccount: res.otherAccount,
+					selectedPrimaryId: res.currentAccount.id
+				};
+				profileDevLinkProvider = null;
+				return;
+			}
+			if (res.access_token) {
+				await appState.setSessionToken(res.access_token);
+			} else {
+				await appState.refreshUserSession();
+			}
 			profileDevLinkProvider = null;
+			statusMessage = res.message;
+		});
+	}
+
+	async function confirmProfilePendingMerge() {
+		if (!pendingMergeState) return;
+		const state = pendingMergeState;
+		await runAction(async () => {
+			const token = requireToken();
+			const res = await api.confirmSocialAccountMerge(token, state.mergeToken, state.selectedPrimaryId);
+			pendingMergeState = null;
+			if (res.access_token) {
+				await appState.setSessionToken(res.access_token);
+			} else {
+				await appState.refreshUserSession();
+			}
 			statusMessage = res.message;
 		});
 	}
@@ -547,6 +584,15 @@
 	);
 
 	onMount(async () => {
+		try {
+			const notice = sessionStorage.getItem('myimgtools:account_notice');
+			if (notice) {
+				sessionStorage.removeItem('myimgtools:account_notice');
+				statusMessage = notice;
+			}
+		} catch {
+			// ignora indisponibilidade de sessionStorage
+		}
 		try {
 			socialProviders = await api.getSocialProviders();
 		} catch {
@@ -2994,6 +3040,44 @@
 											</div>
 										</div>
 									</form>
+								{/if}
+
+								{#if pendingMergeState}
+									<div style="margin-top: 1rem; padding: 1rem; border-radius: 12px; border: 1px solid rgba(245, 158, 11, 0.5); background: rgba(245, 158, 11, 0.08);">
+										<h4 style="margin: 0 0 0.5rem 0;">
+											🔀 {appState.L('Duas contas com assinatura ativa encontradas', 'Two accounts with active subscriptions found', 'Se encontraron dos cuentas con suscripción activa')}
+										</h4>
+										<p class="muted" style="font-size: 0.84rem; margin: 0 0 0.75rem 0; line-height: 1.45;">
+											{appState.L(
+												'Escolha qual conta ficará como principal para manter a assinatura recorrente. Todos os créditos restantes e arquivos da conta encerrada serão transferidos para a conta escolhida.',
+												'Choose which account will remain as your primary account for the recurring subscription. All remaining credits and files from the closed account will be transferred.',
+												'Elige qué cuenta quedará como principal para mantener la suscripción recurrente. Todos los créditos restantes y archivos de la cuenta cerrada se transferirán.'
+											)}
+										</p>
+										<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.65rem; margin-bottom: 0.75rem;">
+											{#each [
+												{ acc: pendingMergeState.currentAccount, label: appState.L('Conta atual', 'Current account', 'Cuenta actual') },
+												{ acc: pendingMergeState.otherAccount, label: appState.L('Conta encontrada', 'Found account', 'Cuenta encontrada') }
+											] as opt}
+												<label style="display: flex; gap: 0.55rem; align-items: flex-start; padding: 0.75rem; border-radius: 10px; border: 2px solid {pendingMergeState.selectedPrimaryId === opt.acc.id ? 'var(--brand-primary)' : 'var(--border)'}; cursor: pointer;">
+													<input type="radio" name="devMergePrimary" value={opt.acc.id} bind:group={pendingMergeState.selectedPrimaryId} />
+													<div style="display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.82rem;">
+														<strong>{opt.acc.username} ({opt.acc.planTier})</strong>
+														<span class="muted">{opt.label} · {opt.acc.email}</span>
+														<span>🪙 <strong>{opt.acc.creditBalance}</strong> {appState.L('créditos', 'credits', 'créditos')}</span>
+													</div>
+												</label>
+											{/each}
+										</div>
+										<div class="row-gap" style="justify-content: flex-end;">
+											<button type="button" class="btn" onclick={() => (pendingMergeState = null)}>
+												{appState.L('Cancelar', 'Cancel', 'Cancelar')}
+											</button>
+											<button type="button" class="btn btn-primary" onclick={confirmProfilePendingMerge}>
+												✅ {appState.L('Confirmar Mesclagem', 'Confirm Merge', 'Confirmar Fusión')}
+											</button>
+										</div>
+									</div>
 								{/if}
 							</section>
 						</div>

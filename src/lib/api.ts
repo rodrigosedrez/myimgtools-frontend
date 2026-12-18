@@ -1,5 +1,41 @@
 ﻿import type { BillingRegion, SupportedLocale } from './i18n';
 
+export interface MergeAccountSummary {
+	id: string;
+	username: string;
+	email: string;
+	planTier: string;
+	creditBalance: number;
+	googleEmail?: string | null;
+	facebookEmail?: string | null;
+	hasRecurringSubscription: boolean;
+}
+
+export interface SocialLinkOrMergeResponse {
+	merged?: boolean;
+	requiresMergeChoice?: boolean;
+	mergeToken?: string | null;
+	message: string;
+	provider?: string;
+	linkedEmail?: string;
+	primaryAccountId?: string;
+	primaryUsername?: string;
+	primaryEmail?: string;
+	primaryPlanTier?: string;
+	newCreditBalance?: number;
+	creditsTransferred?: number;
+	libraryItemsTransferred?: number;
+	closedAccountEmail?: string;
+	switchedSession?: boolean;
+	access_token?: string | null;
+	googleConnected?: boolean;
+	googleEmail?: string | null;
+	facebookConnected?: boolean;
+	facebookEmail?: string | null;
+	currentAccount?: MergeAccountSummary | null;
+	otherAccount?: MergeAccountSummary | null;
+}
+
 export interface UserProfile {
 	id: string;
 	username: string;
@@ -480,13 +516,7 @@ export const api = {
 			headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
 			body: JSON.stringify({ provider, code, redirectUri })
 		});
-		return parseJsonOrThrow<{
-			message: string;
-			googleConnected: boolean;
-			googleEmail?: string | null;
-			facebookConnected: boolean;
-			facebookEmail?: string | null;
-		}>(res);
+		return parseJsonOrThrow<SocialLinkOrMergeResponse>(res);
 	},
 
 	async devLinkSocialAccount(token: string, provider: 'google' | 'facebook', email: string) {
@@ -495,7 +525,16 @@ export const api = {
 			headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
 			body: JSON.stringify({ provider, email })
 		});
-		return parseJsonOrThrow<{ message: string }>(res);
+		return parseJsonOrThrow<SocialLinkOrMergeResponse>(res);
+	},
+
+	async confirmSocialAccountMerge(token: string, mergeToken: string, primaryAccountId: string) {
+		const res = await fetch(`${API_BASE}/api/v1/oauth/social/merge/confirm`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+			body: JSON.stringify({ mergeToken, primaryAccountId })
+		});
+		return parseJsonOrThrow<SocialLinkOrMergeResponse>(res);
 	},
 
 	async unlinkSocialAccount(token: string, provider: 'google' | 'facebook') {
