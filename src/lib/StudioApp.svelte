@@ -223,25 +223,62 @@
 		return ecomFile;
 	}
 
+	// Guarda não-reativa para evitar loop infinito no $effect quando o banco ainda não tem presets
+	let ecomPortalsFetchInFlight = false;
+	let ecomPortalsLastAttemptAt = 0;
+
 	async function loadEcommercePortals(forceReload = false) {
-		if (!appState.token) return;
+		const activeToken = appState.token;
+		if (!activeToken || ecomPortalsFetchInFlight) return;
 		if (!forceReload && ecomSummary && ecomSummary.platforms.length > 0) return;
+		if (!forceReload && Date.now() - ecomPortalsLastAttemptAt < 15000) return;
+
+		ecomPortalsFetchInFlight = true;
+		ecomPortalsLastAttemptAt = Date.now();
 		ecomLoadingPortals = true;
 		try {
-			const summary = await api.getPlatformPresetsSummary(appState.token);
-			ecomSummary = summary;
-			const visible = filterPortalsByRegion(summary.platforms, ecomRegionFilter);
-			const pool = visible.length > 0 ? visible : summary.platforms;
-			if (pool.length > 0) {
-				const target =
-					pool.find((p) => p.portalName === ecomSelectedPortal)?.portalName ??
-					pool[0].portalName;
-				await selectEcommercePortal(target);
+			let summary: PlatformSummaryResponse | null = null;
+
+			// Até 3 tentativas com try/catch para obter os formatos salvos
+			for (let attempt = 1; attempt <= 3; attempt++) {
+				try {
+					const res = await api.getPlatformPresetsSummary(activeToken);
+					summary = res;
+					if (res.platforms.length > 0) break;
+				} catch (err) {
+					if (attempt === 3) {
+						errorMessage = toUserSafeError(err, appState.locale);
+					}
+				}
+				if (attempt < 3) {
+					await new Promise((r) => setTimeout(r, 800 * attempt));
+				}
 			}
-		} catch (err) {
-			errorMessage = toUserSafeError(err, appState.locale);
+
+			// Se após 3 tentativas ainda não houver formatos, aciona a PresetsCatalogApi uma única vez
+			if (!summary || summary.platforms.length === 0) {
+				try {
+					await api.syncPresetsFromCatalog(activeToken);
+					summary = await api.getPlatformPresetsSummary(activeToken);
+				} catch (err) {
+					errorMessage = toUserSafeError(err, appState.locale);
+				}
+			}
+
+			if (summary) {
+				ecomSummary = summary;
+				const visible = filterPortalsByRegion(summary.platforms, ecomRegionFilter);
+				const pool = visible.length > 0 ? visible : summary.platforms;
+				if (pool.length > 0) {
+					const target =
+						pool.find((p) => p.portalName === ecomSelectedPortal)?.portalName ??
+						pool[0].portalName;
+					await selectEcommercePortal(target);
+				}
+			}
 		} finally {
 			ecomLoadingPortals = false;
+			ecomPortalsFetchInFlight = false;
 		}
 	}
 
@@ -259,9 +296,11 @@
 		}
 	}
 
-	// Carrega automaticamente os portais da MainApi ao abrir a seção E-commerce
+	// Carrega automaticamente os portais da MainApi ao abrir a seção E-commerce (sem loop reativo)
 	$effect(() => {
-		if (section === 'ecommerce' && appState.token) {
+		const isEcom = section === 'ecommerce';
+		const hasToken = Boolean(appState.token);
+		if (isEcom && hasToken) {
 			void loadEcommercePortals(false);
 		}
 	});
