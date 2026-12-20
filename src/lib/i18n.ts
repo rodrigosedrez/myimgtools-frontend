@@ -246,6 +246,7 @@ export interface Dictionary {
 	refreshQueueBtn: string;
 	enqueueJobBtn: string;
 	checkoutStripeBtn: string;
+	buyCreditsBtn: string;
 	consumeCreditTestBtn: string;
 	grantCreditsAdminBtn: string;
 	downloadResult: string;
@@ -451,6 +452,7 @@ export const DICTIONARIES: Record<SupportedLocale, Dictionary> = {
 		refreshQueueBtn: 'Atualizar Status',
 		enqueueJobBtn: 'Enfileirar Tarefa Prioritária',
 		checkoutStripeBtn: 'Assinar Agora',
+		buyCreditsBtn: 'Comprar Créditos',
 		consumeCreditTestBtn: 'Testar Débito de 1 Crédito',
 		grantCreditsAdminBtn: 'Adicionar Créditos',
 		downloadResult: 'Baixar Resultado',
@@ -651,6 +653,7 @@ export const DICTIONARIES: Record<SupportedLocale, Dictionary> = {
 		refreshQueueBtn: 'Refresh Status',
 		enqueueJobBtn: 'Enqueue Priority Job',
 		checkoutStripeBtn: 'Subscribe Now',
+		buyCreditsBtn: 'Buy Credits',
 		consumeCreditTestBtn: 'Test Consume 1 Credit',
 		grantCreditsAdminBtn: 'Add Credits',
 		downloadResult: 'Download Result',
@@ -851,6 +854,7 @@ export const DICTIONARIES: Record<SupportedLocale, Dictionary> = {
 		refreshQueueBtn: 'Actualizar Estado',
 		enqueueJobBtn: 'Encolar Trabajo Prioritario',
 		checkoutStripeBtn: 'Suscribirse Ahora',
+		buyCreditsBtn: 'Comprar Créditos',
 		consumeCreditTestBtn: 'Probar Consumo de 1 Crédito',
 		grantCreditsAdminBtn: 'Agregar Créditos',
 		downloadResult: 'Descargar Resultado',

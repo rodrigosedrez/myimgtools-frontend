@@ -1,4 +1,4 @@
-﻿import type { BillingRegion, SupportedLocale } from './i18n';
+import type { BillingRegion, SupportedLocale } from './i18n';
 
 export interface MergeAccountSummary {
 	id: string;
@@ -311,8 +311,8 @@ export interface ProcessedPreviewResult {
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'https://api.myimgtools.net').replace(/\/+$/, '');
 
 /**
- * Salva automaticamente TODA criaÃ§Ã£o gerada por IA (imagens, fundos, recortes, Ã¡udios, vÃ­deos)
- * na pasta dedicada "CriaÃ§Ãµes IA" da Biblioteca do usuÃ¡rio, sem precisar finalizar o projeto.
+ * Salva automaticamente TODA criação gerada por IA (imagens, fundos, recortes, áudios, vídeos)
+ * na pasta dedicada "Criações IA" da Biblioteca do usuário, sem precisar finalizar o projeto.
  */
 function autoSaveAiCreationToLibrary(
 	token: string,
@@ -337,7 +337,7 @@ function autoSaveAiCreationToLibrary(
 		},
 		body: JSON.stringify({
 			category: 'criacoes-ia',
-			folderName: 'CriaÃ§Ãµes IA',
+			folderName: 'Criações IA',
 			subFolder: opts.subFolder,
 			title: opts.title,
 			operationType: opts.operationType,
@@ -364,14 +364,14 @@ export function getConnectionErrorMessage(locale: string = 'pt-BR'): string {
 		return 'Connection error with the server. Please check your internet connection and try again shortly.';
 	}
 	if (locale === 'es-419') {
-		return 'Error de conexiÃ³n con el servidor. Verifica tu conexiÃ³n a internet e intÃ©ntalo de nuevo en unos instantes.';
+		return 'Error de conexión con el servidor. Verifica tu conexión a internet e inténtalo de nuevo en unos instantes.';
 	}
-	return 'Erro de conexÃ£o com o servidor. Verifique sua internet e tente novamente em instantes.';
+	return 'Erro de conexão com o servidor. Verifique sua internet e tente novamente em instantes.';
 }
 
 /**
- * Remove qualquer mensagem tÃ©cnica/direcionada ao desenvolvedor, deixando apenas
- * mensagens amigÃ¡veis de validaÃ§Ã£o do usuÃ¡rio ou a mensagem padrÃ£o de erro de conexÃ£o.
+ * Remove qualquer mensagem técnica/direcionada ao desenvolvedor, deixando apenas
+ * mensagens amigáveis de validação do usuário ou a mensagem padrão de erro de conexão.
  */
 export function toUserSafeError(err: unknown, locale: string = 'pt-BR'): string {
 	const raw = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
@@ -418,7 +418,7 @@ async function parseJsonOrThrow<T>(res: Response): Promise<T> {
 }
 
 /**
- * Baixa um arquivo protegido do microserviÃ§o via Gateway usando Bearer JWT
+ * Baixa um arquivo protegido do microserviço via Gateway usando Bearer JWT
  * e cria uma Blob URL pronta para <img> e <a download>.
  */
 async function fetchAuthenticatedFile(
@@ -719,7 +719,7 @@ export const api = {
 
 		return {
 			title: `Imagem convertida para .${meta.targetFormat.toUpperCase()}`,
-			subtitle: `${meta.outputWidth} Ã— ${meta.outputHeight} px Â· ${(meta.outputSizeBytes / 1024).toFixed(1)} KB`,
+			subtitle: `${meta.outputWidth} × ${meta.outputHeight} px · ${(meta.outputSizeBytes / 1024).toFixed(1)} KB`,
 			elapsedMs: meta.elapsedMs,
 			primary,
 			gallery: [primary],
@@ -798,7 +798,7 @@ export const api = {
 
 		return {
 			title: `Pacote multi-formato gerado (${gallery.length} formatos + ZIP)`,
-			subtitle: `${targetFormatsCsv.toUpperCase()} Â· ZIP ${(meta.zipArchiveSizeBytes / 1024).toFixed(1)} KB`,
+			subtitle: `${targetFormatsCsv.toUpperCase()} · ZIP ${(meta.zipArchiveSizeBytes / 1024).toFixed(1)} KB`,
 			elapsedMs: meta.elapsedMs,
 			primary: gallery[0] ?? null,
 			gallery,
@@ -810,7 +810,7 @@ export const api = {
 	},
 
 	// =========================================================================
-	// 2. PRODUÃ‡ÃƒO E-COMMERCE, RECORTE GIMP & VÃDEO (MediaProcessorApi)
+	// 2. PRODUÇÃO E-COMMERCE, RECORTE GIMP & VÍDEO (MediaProcessorApi)
 	// =========================================================================
 	async processEcommercePortal(
 		token: string,
@@ -955,7 +955,7 @@ export const api = {
 		const primary = gallery[0] ?? null;
 		return {
 			title: `Foto pronta para ${opts.platform}`,
-			subtitle: `${opts.width} Ã— ${opts.height} px Â· ${opts.format.toUpperCase()}`,
+			subtitle: `${opts.width} × ${opts.height} px · ${opts.format.toUpperCase()}`,
 			elapsedMs: meta.elapsedMs,
 			primary,
 			gallery,
@@ -1027,7 +1027,7 @@ export const api = {
 
 		return {
 			title: 'Recorte aplicado com sucesso',
-			subtitle: `${meta.outputWidth} Ã— ${meta.outputHeight} px Â· ${(meta.outputSizeBytes / 1024).toFixed(1)} KB`,
+			subtitle: `${meta.outputWidth} × ${meta.outputHeight} px · ${(meta.outputSizeBytes / 1024).toFixed(1)} KB`,
 			primary,
 			gallery: [primary],
 			zipDownload: null,
@@ -1072,7 +1072,7 @@ export const api = {
 		}>(res);
 
 		const first = meta.outputs?.[0];
-		if (!first) throw new Error('Nenhuma thumbnail retornada pelo processamento de vÃ­deo.');
+		if (!first) throw new Error('Nenhuma thumbnail retornada pelo processamento de vídeo.');
 
 		const fetched = await fetchAuthenticatedFile('media', first.storageKey, token, first.fileName, 'image/webp');
 		const primary: ProcessedPreviewItem = {
@@ -1086,8 +1086,8 @@ export const api = {
 		};
 
 		return {
-			title: `Capa extraÃ­da do vÃ­deo (${timeSeconds}s)`,
-			subtitle: `${first.width} Ã— ${first.height} px Â· ${(first.fileSizeBytes / 1024).toFixed(1)} KB`,
+			title: `Capa extraída do vídeo (${timeSeconds}s)`,
+			subtitle: `${first.width} × ${first.height} px · ${(first.fileSizeBytes / 1024).toFixed(1)} KB`,
 			elapsedMs: meta.elapsedMs,
 			primary,
 			gallery: [primary],
@@ -1097,7 +1097,7 @@ export const api = {
 	},
 
 	// =========================================================================
-	// 3. ESTÃšDIO IA & THUMBNAIL MERGE (AiImageStudioApi)
+	// 3. ESTÚDIO IA & THUMBNAIL MERGE (AiImageStudioApi)
 	// =========================================================================
 	async removeBackgroundAi(token: string, file: File): Promise<ProcessedPreviewResult> {
 		const form = new FormData();
@@ -1135,10 +1135,10 @@ export const api = {
 		};
 
 		autoSaveAiCreationToLibrary(token, {
-			subFolder: 'RemoÃ§Ã£o de Fundo',
-			title: `Recorte IA â€” ${file.name.replace(/\.[^.]+$/, '').slice(0, 32)}`,
+			subFolder: 'Remoção de Fundo',
+			title: `Recorte IA — ${file.name.replace(/\.[^.]+$/, '').slice(0, 32)}`,
 			operationType: 'ai_remove_background',
-			changeDetails: `RemoÃ§Ã£o de fundo com IA (${meta.outputWidth} Ã— ${meta.outputHeight} px)`,
+			changeDetails: `Remoção de fundo com IA (${meta.outputWidth} × ${meta.outputHeight} px)`,
 			storageKey: meta.storageKey,
 			fileName: meta.outputFileName,
 			contentType: meta.contentType,
@@ -1147,8 +1147,8 @@ export const api = {
 		});
 
 		return {
-			title: 'Fundo removido com transparÃªncia real (Alpha=0)',
-			subtitle: `${meta.outputWidth} Ã— ${meta.outputHeight} px Â· Motor: ${meta.providerUsed}`,
+			title: 'Fundo removido com transparência real (Alpha=0)',
+			subtitle: `${meta.outputWidth} × ${meta.outputHeight} px · Motor: ${meta.providerUsed}`,
 			elapsedMs: meta.elapsedMs,
 			primary,
 			gallery: [primary],
@@ -1199,10 +1199,10 @@ export const api = {
 		};
 
 		autoSaveAiCreationToLibrary(token, {
-			subFolder: 'CenÃ¡rios IA',
-			title: `CenÃ¡rio IA â€” ${contextPrompt.trim().slice(0, 36) || file.name}`,
+			subFolder: 'Cenários IA',
+			title: `Cenário IA — ${contextPrompt.trim().slice(0, 36) || file.name}`,
 			operationType: 'ai_contextual_scene',
-			changeDetails: `CenÃ¡rio contextual gerado com IA: "${contextPrompt.trim().slice(0, 120)}"`,
+			changeDetails: `Cenário contextual gerado com IA: "${contextPrompt.trim().slice(0, 120)}"`,
 			storageKey: meta.storageKey,
 			fileName: meta.outputFileName,
 			contentType: meta.contentType,
@@ -1211,8 +1211,8 @@ export const api = {
 		});
 
 		return {
-			title: 'CenÃ¡rio contextual gerado com IA',
-			subtitle: `${meta.outputWidth} Ã— ${meta.outputHeight} px Â· Motor: ${meta.providerUsed}`,
+			title: 'Cenário contextual gerado com IA',
+			subtitle: `${meta.outputWidth} × ${meta.outputHeight} px · Motor: ${meta.providerUsed}`,
 			elapsedMs: meta.elapsedMs,
 			primary,
 			gallery: [primary],
@@ -1247,7 +1247,7 @@ export const api = {
 
 			autoSaveAiCreationToLibrary(token, {
 				subFolder: 'Thumbnails IA',
-				title: `Fundo Thumb IA â€” ${prompt.trim().slice(0, 34)}`,
+				title: `Fundo Thumb IA — ${prompt.trim().slice(0, 34)}`,
 				operationType: 'ai_thumbnail_background',
 				changeDetails: `Fundo gerado por IA para Thumbnail: "${prompt.trim().slice(0, 120)}"`,
 				storageKey: plan.background.storageKey,
@@ -1297,7 +1297,7 @@ export const api = {
 
 				autoSaveAiCreationToLibrary(token, {
 					subFolder: 'Flyers IA',
-					title: `Fundo Flyer IA â€” ${prompt.trim().slice(0, 34)}`,
+					title: `Fundo Flyer IA — ${prompt.trim().slice(0, 34)}`,
 					operationType: 'ai_flyer_background',
 					changeDetails: `Fundo gerado por IA para Flyer: "${prompt.trim().slice(0, 120)}"`,
 					storageKey: plan.background.storageKey,
@@ -1488,9 +1488,9 @@ export const api = {
 
 		autoSaveAiCreationToLibrary(token, {
 			subFolder: opts.layerType === 'background' ? 'Fundos IA' : 'Camadas & Elementos IA',
-			title: `${opts.layerType === 'background' ? 'Fundo IA' : 'Elemento IA'} â€” ${opts.prompt.trim().slice(0, 34)}`,
+			title: `${opts.layerType === 'background' ? 'Fundo IA' : 'Elemento IA'} — ${opts.prompt.trim().slice(0, 34)}`,
 			operationType: opts.layerType === 'background' ? 'ai_layer_background' : 'ai_layer_subject',
-			changeDetails: `Imagem gerada por IA (${meta.width} Ã— ${meta.height} px): "${opts.prompt.trim().slice(0, 120)}"`,
+			changeDetails: `Imagem gerada por IA (${meta.width} × ${meta.height} px): "${opts.prompt.trim().slice(0, 120)}"`,
 			storageKey: meta.storageKey,
 			fileName: `ai_${opts.layerType}.${ext}`,
 			contentType: meta.contentType,
@@ -1554,7 +1554,7 @@ export const api = {
 
 		return {
 			title: 'Thumbnail composta gerada',
-			subtitle: `${meta.outputWidth} Ã— ${meta.outputHeight} px Â· Motor: ${meta.providerUsed}`,
+			subtitle: `${meta.outputWidth} × ${meta.outputHeight} px · Motor: ${meta.providerUsed}`,
 			elapsedMs: meta.elapsedMs,
 			primary,
 			gallery: [primary],
@@ -1564,7 +1564,7 @@ export const api = {
 	},
 
 	// =========================================================================
-	// 4. PRESETS & CATÃLOGO (MainApi + Redis Cache + PresetsCatalogApi)
+	// 4. PRESETS & CATÁLOGO (MainApi + Redis Cache + PresetsCatalogApi)
 	// =========================================================================
 	async getPlatformPresetsSummary(token: string) {
 		const res = await fetch(`${API_BASE}/api/v1/platform-presets/summary`, {
@@ -1600,7 +1600,7 @@ export const api = {
 	},
 
 	// =========================================================================
-	// 5. BIBLIOTECA DO USUÃRIO (MainApi â€” Free 30 dias / Pro Persistente)
+	// 5. BIBLIOTECA DO USUÁRIO (MainApi — Free 30 dias / Pro Persistente)
 	// =========================================================================
 	async getMyLibrary(token: string, category?: string) {
 		const qs = category ? `?category=${encodeURIComponent(category)}` : '';
@@ -1725,7 +1725,7 @@ export const api = {
 	},
 
 	// =========================================================================
-	// 6. SOCIAL MÃDIA STUDIO (NARRADORES OFICIAIS, ÃUDIO IA, TROCA DE VOZ, MÃšSICAS FREE, VÃDEO IA & MP4)
+	// 6. SOCIAL MÍDIA STUDIO (NARRADORES OFICIAIS, ÁUDIO IA, TROCA DE VOZ, MÚSICAS FREE, VÍDEO IA & MP4)
 	// =========================================================================
 	async getSocialVoices(token: string): Promise<{
 		elevenLabsConfigured: boolean;
@@ -1872,10 +1872,10 @@ export const api = {
 		const file = new File([fetched.blob], meta.fileName, { type: meta.contentType });
 
 		autoSaveAiCreationToLibrary(token, {
-			subFolder: 'Ãudios & Vozes IA',
-			title: `Voz IA â€” ${opts.text.trim().slice(0, 34)}`,
+			subFolder: 'Áudios & Vozes IA',
+			title: `Voz IA — ${opts.text.trim().slice(0, 34)}`,
 			operationType: 'ai_tts_audio',
-			changeDetails: `Ãudio gerado com IA (${meta.durationSeconds}s): "${opts.text.trim().slice(0, 120)}"`,
+			changeDetails: `Áudio gerado com IA (${meta.durationSeconds}s): "${opts.text.trim().slice(0, 120)}"`,
 			storageKey: meta.storageKey,
 			fileName: meta.fileName,
 			contentType: meta.contentType
@@ -1904,10 +1904,10 @@ export const api = {
 		const outFile = new File([fetched.blob], meta.fileName, { type: meta.contentType });
 
 		autoSaveAiCreationToLibrary(token, {
-			subFolder: 'Ãudios & Vozes IA',
-			title: `Voz Transformada IA â€” ${targetVoice}`,
+			subFolder: 'Áudios & Vozes IA',
+			title: `Voz Transformada IA — ${targetVoice}`,
 			operationType: 'ai_voice_change',
-			changeDetails: `TransformaÃ§Ã£o vocal com IA (${targetVoice} Â· ${meta.durationSeconds}s)`,
+			changeDetails: `Transformação vocal com IA (${targetVoice} · ${meta.durationSeconds}s)`,
 			storageKey: meta.storageKey,
 			fileName: meta.fileName,
 			contentType: meta.contentType
@@ -1944,10 +1944,10 @@ export const api = {
 		const outFile = new File([fetched.blob], meta.fileName, { type: meta.contentType });
 
 		autoSaveAiCreationToLibrary(token, {
-			subFolder: 'VÃ­deos IA',
-			title: `VÃ­deo IA â€” ${opts.prompt.trim().slice(0, 34)}`,
+			subFolder: 'Vídeos IA',
+			title: `Vídeo IA — ${opts.prompt.trim().slice(0, 34)}`,
 			operationType: 'ai_short_video',
-			changeDetails: `VÃ­deo curto gerado por IA (${meta.width} Ã— ${meta.height} px Â· ${meta.durationSeconds}s): "${opts.prompt.trim().slice(0, 120)}"`,
+			changeDetails: `Vídeo curto gerado por IA (${meta.width} × ${meta.height} px · ${meta.durationSeconds}s): "${opts.prompt.trim().slice(0, 120)}"`,
 			storageKey: meta.storageKey,
 			fileName: meta.fileName,
 			contentType: meta.contentType,
@@ -2018,7 +2018,7 @@ export const api = {
 		};
 		return {
 			title: 'Social Media MP4',
-			subtitle: `${meta.width} Ã— ${meta.height} px Â· ${meta.durationSeconds}s`,
+			subtitle: `${meta.width} × ${meta.height} px · ${meta.durationSeconds}s`,
 			elapsedMs: meta.elapsedMs,
 			primary,
 			gallery: [primary],

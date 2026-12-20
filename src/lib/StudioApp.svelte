@@ -3050,7 +3050,7 @@
 													}
 												})}
 										>
-											{appState.t.checkoutStripeBtn}
+											{offer.offerType === 'Subscription' ? appState.t.checkoutStripeBtn : appState.t.buyCreditsBtn}
 										</button>
 									</div>
 								{/each}

@@ -72,11 +72,27 @@
 		return '🖼️';
 	}
 
+	function repairUtf8Text(value: string | null | undefined): string {
+		if (!value) return '';
+		if (!/[ÃÂâ]/.test(value)) return value;
+		try {
+			const bytes = new Uint8Array(value.length);
+			for (let i = 0; i < value.length; i++) {
+				const code = value.charCodeAt(i);
+				if (code > 255) return value;
+				bytes[i] = code;
+			}
+			return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+		} catch {
+			return value;
+		}
+	}
+
 	function categoryDisplayLabel(key: string, fallback: string): string {
 		if (key === 'criacoes-ia') {
 			return appState.L('Criações IA', 'AI Creations', 'Creaciones IA');
 		}
-		return fallback;
+		return repairUtf8Text(fallback);
 	}
 
 	interface TreeSubFolder {
@@ -115,7 +131,7 @@
 				catEntry = { label: item.folderName || catKey, subs: new Map() };
 				catMap.set(catKey, catEntry);
 			}
-			const subKey = item.subFolder || 'Projetos';
+			const subKey = repairUtf8Text(item.subFolder || 'Projetos');
 			let subList = catEntry.subs.get(subKey);
 			if (!subList) {
 				subList = [];
@@ -551,7 +567,7 @@
 															class="tree-leaf-row"
 															class:active={selectedItem?.id === item.id}
 															class:eviction-next={Boolean(item.willBeEvictedNext)}
-															title={item.willBeEvictedNext ? appState.t.libraryEvictionTooltip : item.title}
+															title={item.willBeEvictedNext ? appState.t.libraryEvictionTooltip : repairUtf8Text(item.title)}
 														>
 															<button
 																type="button"
@@ -559,7 +575,7 @@
 																onclick={() => (selectedItem = item)}
 															>
 																<span class="leaf-ico">{itemIcon(item)}</span>
-																<span class="leaf-title">{item.title}</span>
+																<span class="leaf-title">{repairUtf8Text(item.title)}</span>
 																{#if item.willBeEvictedNext}
 																	<span class="eviction-pill">
 																		{appState.t.libraryEvictionBadge}
@@ -619,9 +635,9 @@
 			{:else}
 				<div class="viewer-head">
 					<div>
-						<h3>{itemIcon(selectedItem)} {selectedItem.title}</h3>
+						<h3>{itemIcon(selectedItem)} {repairUtf8Text(selectedItem.title)}</h3>
 						<div class="muted" style="font-size: 0.8rem;">
-							{selectedItem.folderName} / {selectedItem.subFolder} · {formatDate(selectedItem.createdAtUtc)}
+							{repairUtf8Text(selectedItem.folderName)} / {repairUtf8Text(selectedItem.subFolder)} · {formatDate(selectedItem.createdAtUtc)}
 						</div>
 					</div>
 
@@ -920,12 +936,12 @@
 				<!-- DETALHES DA ALTERAÇÃO (SEM TAMANHO EM DISCO) -->
 				<div class="details-panel">
 					<h4>📝 {appState.t.libraryDetailsTitle}</h4>
-					<p class="details-desc">{selectedItem.changeDetails}</p>
+					<p class="details-desc">{repairUtf8Text(selectedItem.changeDetails)}</p>
 
 					<div class="details-grid">
 						<div class="detail-chip">
 							<span class="muted">{appState.L('Pasta', 'Folder', 'Carpeta')}</span>
-							<strong>{selectedItem.folderName} / {selectedItem.subFolder}</strong>
+							<strong>{repairUtf8Text(selectedItem.folderName)} / {repairUtf8Text(selectedItem.subFolder)}</strong>
 						</div>
 						<div class="detail-chip">
 							<span class="muted">{appState.L('Operação', 'Operation', 'Operación')}</span>
