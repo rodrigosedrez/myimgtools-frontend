@@ -1,6 +1,30 @@
 /*
   X-Content-Type-Options: nosniff
 
+/
+  Content-Type: text/html; charset=utf-8
+
+/pt-br
+  Content-Type: text/html; charset=utf-8
+
+/pt-br/*
+  Content-Type: text/html; charset=utf-8
+
+/en-us
+  Content-Type: text/html; charset=utf-8
+
+/en-us/*
+  Content-Type: text/html; charset=utf-8
+
+/es-419
+  Content-Type: text/html; charset=utf-8
+
+/es-419/*
+  Content-Type: text/html; charset=utf-8
+
+/auth/*
+  Content-Type: text/html; charset=utf-8
+
 /*.html
   Content-Type: text/html; charset=utf-8
 
