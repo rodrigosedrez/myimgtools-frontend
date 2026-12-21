@@ -3,7 +3,17 @@
 	import LibraryImagePickerModal from '$lib/components/LibraryImagePickerModal.svelte';
 	import StockGalleryModal from '$lib/components/StockGalleryModal.svelte';
 	import ImageAndElementsModal, { type ImageElementsTab } from '$lib/components/ImageAndElementsModal.svelte';
+	import SavedProjectsModal from '$lib/components/SavedProjectsModal.svelte';
 	import ToneAdjustmentsPanel from '$lib/components/ToneAdjustmentsPanel.svelte';
+	import {
+		blobToFileSafe,
+		deleteStudioProject,
+		generateStudioProjectId,
+		listStudioProjects,
+		saveStudioProject,
+		urlToSerializableBlob,
+		type SavedStudioProject
+	} from '$lib/studioProjects';
 	import AutoGrowPromptBox from '$lib/components/AutoGrowPromptBox.svelte';
 	import { buildToneCssFilter, createAdjustedImageCanvas } from '$lib/imageAdjustments';
 	import { UNIVERSAL_IMAGE_ACCEPT, resolveBrowserSafePreview } from '$lib/localThumbnailCache';
@@ -378,6 +388,123 @@
 
 	let imageModalOpen = $state(false);
 	let imageModalTab = $state<ImageElementsTab>('local');
+	let currentProjectId = $state<string>(generateStudioProjectId('flyer'));
+	let projectTitle = $state<string>('Meu Projeto Flyer');
+	let savedProjects = $state<SavedStudioProject<any>[]>([]);
+	let savedProjectsModalOpen = $state(false);
+	let savingProject = $state(false);
+
+	async function refreshSavedProjects() {
+		savedProjects = await listStudioProjects('flyer', appState.user?.id || 'guest');
+	}
+
+	$effect(() => {
+		const _uid = appState.user?.id || 'guest';
+		void refreshSavedProjects();
+	});
+
+	async function handleSaveProject() {
+		savingProject = true;
+		studioError = null;
+		try {
+			const safeTitle = projectTitle.trim() || appState.L('Projeto Flyer', 'Flyer Project', 'Proyecto Flyer');
+			projectTitle = safeTitle;
+			const bgBlob = await urlToSerializableBlob(bgImageUrl);
+			const serializedLayers = await Promise.all(
+				layers.map(async (l) =>
+					l.kind === 'image'
+						? {
+								...l,
+								file: null,
+								originalFile: null,
+								imgUrl: null,
+								imageBlob: l.file ? l.file : await urlToSerializableBlob(l.imgUrl),
+								fileName: l.file?.name || `${l.name}.png`
+							}
+						: { ...l }
+				)
+			);
+			const now = new Date().toISOString();
+			const existing = savedProjects.find((p) => p.id === currentProjectId);
+			await saveStudioProject({
+				id: currentProjectId,
+				studioType: 'flyer',
+				userId: appState.user?.id || 'guest',
+				title: safeTitle,
+				width: canvasW,
+				height: canvasH,
+				layerCount: layers.length + 1,
+				createdAt: existing?.createdAt || now,
+				updatedAt: now,
+				state: {
+					canvasW,
+					canvasH,
+					bgGradient,
+					bgBlob,
+					bgBrightness,
+					bgContrast,
+					bgGamma,
+					primaryColor,
+					secondaryColor,
+					flyerPrompt,
+					layers: serializedLayers
+				}
+			});
+			await refreshSavedProjects();
+			studioInfo = appState.L(
+				`Projeto "${safeTitle}" salvo com sucesso!`,
+				`Project "${safeTitle}" saved successfully!`,
+				`¡Proyecto "${safeTitle}" guardado con éxito!`
+			);
+		} catch (err) {
+			studioError = toUserSafeError(err, appState.locale);
+		} finally {
+			savingProject = false;
+		}
+	}
+
+	async function handleLoadProject(proj: SavedStudioProject<any>) {
+		studioError = null;
+		const st = proj.state || {};
+		currentProjectId = proj.id;
+		projectTitle = proj.title;
+		canvasW = st.canvasW || proj.width || 1080;
+		canvasH = st.canvasH || proj.height || 1350;
+		bgGradient = st.bgGradient || bgGradient;
+		bgImageUrl = st.bgBlob ? URL.createObjectURL(st.bgBlob) : null;
+		bgBrightness = st.bgBrightness ?? 100;
+		bgContrast = st.bgContrast ?? 100;
+		bgGamma = st.bgGamma ?? 1;
+		primaryColor = st.primaryColor || primaryColor;
+		secondaryColor = st.secondaryColor || secondaryColor;
+		flyerPrompt = st.flyerPrompt || '';
+
+		layers = (st.layers || []).map((l: any) => {
+			if (l.kind === 'image') {
+				const file = blobToFileSafe(l.imageBlob, l.fileName || 'imagem.png');
+				return {
+					...l,
+					file,
+					originalFile: file,
+					imgUrl: file ? URL.createObjectURL(file) : null
+				};
+			}
+			return { ...l };
+		});
+
+		selectedId = layers[0]?.id ?? 'background';
+		formatChosen = true;
+		studioInfo = appState.L(
+			`Projeto "${proj.title}" carregado!`,
+			`Project "${proj.title}" loaded!`,
+			`¡Proyecto "${proj.title}" cargado!`
+		);
+	}
+
+	async function handleDeleteSavedProject(id: string) {
+		await deleteStudioProject(id);
+		await refreshSavedProjects();
+	}
 
 	function openImageModal(tab: ImageElementsTab) {
 		imageModalTab = tab;
@@ -957,12 +1084,25 @@
 				)}
 			</p>
 
+			<div class="proj-title-field" style="margin-top: 0.85rem;">
+				<label for="flyer-landing-title">
+					📝 {appState.L('Título do novo projeto', 'New project title', 'Título del nuevo proyecto')}
+				</label>
+				<input
+					id="flyer-landing-title"
+					type="text"
+					bind:value={projectTitle}
+					placeholder={appState.L('Ex.: Flyer Promoção de Verão...', 'E.g.: Summer Sale Flyer...', 'Ej.: Flyer Promoción de Verano...')}
+				/>
+			</div>
+
 			<div class="flyer-landing-grid">
 				{#each FLYER_PRESETS as pr}
 					<button
 						type="button"
 						class="btn btn-secondary flyer-landing-btn"
 						onclick={() => {
+							currentProjectId = generateStudioProjectId('flyer');
 							switchFlyerSize(pr.w, pr.h);
 							formatChosen = true;
 						}}
@@ -971,6 +1111,17 @@
 						<span class="badge mono">{pr.w} × {pr.h} px</span>
 					</button>
 				{/each}
+				<button
+					type="button"
+					class="btn flyer-landing-btn load-project-card-btn"
+					onclick={() => {
+						void refreshSavedProjects();
+						savedProjectsModalOpen = true;
+					}}
+				>
+					<span class="flyer-landing-label">📂 {appState.L('Carregar Projeto Salvo', 'Load Saved Project', 'Cargar Proyecto Guardado')}</span>
+					<span class="badge mono">{savedProjects.length} {appState.L('salvo(s)', 'saved', 'guardado(s)')}</span>
+				</button>
 			</div>
 		</section>
 	{:else}
@@ -987,7 +1138,7 @@
 	<!-- 1. BARRA DE CRIAÇÃO DO FLYER POR PROMPT + SELETOR TEMPORÁRIO DE IA PRINCIPAL -->
 	<section class="card flyer-prompt-card">
 		<div class="row-between" style="flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.7rem;">
-			<div>
+			<div style="flex: 1; min-width: 0;">
 				<div class="row-gap" style="margin-bottom: 0.35rem; flex-wrap: wrap;">
 					<button type="button" class="btn btn-secondary" style="padding: 0.35rem 0.7rem; font-size: 0.8rem;" onclick={() => (formatChosen = false)}>
 						← {appState.L('Formatos', 'Formats', 'Formatos')}
@@ -1003,17 +1154,36 @@
 				</p>
 			</div>
 
-			<div class="flyer-ratio-pills">
-				{#each FLYER_PRESETS as pr}
-					<button
-						type="button"
-						class="btn {canvasW === pr.w && canvasH === pr.h ? 'btn-secondary active-format-btn' : ''}"
-						onclick={() => switchFlyerSize(pr.w, pr.h)}
-					>
-						{pr.label}
-					</button>
-				{/each}
+			<div class="row-gap" style="flex-wrap: wrap;">
+				<input
+					type="text"
+					class="proj-inline-input"
+					aria-label={appState.L('Título do projeto', 'Project title', 'Título del proyecto')}
+					bind:value={projectTitle}
+					placeholder={appState.L('Título do projeto...', 'Project title...', 'Título del proyecto...')}
+				/>
+				<button
+					type="button"
+					class="btn btn-secondary"
+					class:btn-loading={savingProject}
+					disabled={savingProject}
+					onclick={() => void handleSaveProject()}
+				>
+					💾 {savingProject ? appState.L('Salvando...', 'Saving...', 'Guardando...') : appState.L('Salvar', 'Save', 'Guardar')}
+				</button>
 			</div>
+		</div>
+
+		<div class="flyer-ratio-pills" style="margin-bottom: 0.7rem;">
+			{#each FLYER_PRESETS as pr}
+				<button
+					type="button"
+					class="btn {canvasW === pr.w && canvasH === pr.h ? 'btn-secondary active-format-btn' : ''}"
+					onclick={() => switchFlyerSize(pr.w, pr.h)}
+				>
+					{pr.label}
+				</button>
+			{/each}
 		</div>
 
 		<!-- SELETOR TEMPORÁRIO DE IA PRINCIPAL PARA TESTE COMPARATIVO (REMOVÍVEL DEPOIS) -->
@@ -1724,7 +1894,37 @@
 	}}
 />
 
+<SavedProjectsModal
+	bind:open={savedProjectsModalOpen}
+	title={appState.L('Projetos Salvos — Flyers', 'Saved Projects — Flyers', 'Proyectos Guardados — Flyers')}
+	projects={savedProjects}
+	onLoad={handleLoadProject}
+	onDelete={handleDeleteSavedProject}
+/>
+
 <style>
+	.proj-title-field {
+		display: flex;
+		flex-direction: column;
+		gap: 0.3rem;
+		max-width: 460px;
+	}
+	.proj-title-field label {
+		font-size: 0.8rem;
+		font-weight: 700;
+		color: var(--text-muted);
+	}
+	.proj-inline-input {
+		width: 210px;
+		max-width: 100%;
+		padding: 0.42rem 0.68rem;
+		font-size: 0.84rem;
+		font-weight: 700;
+	}
+	.load-project-card-btn {
+		border: 1.5px dashed var(--brand-accent) !important;
+		background: color-mix(in srgb, var(--brand-accent) 12%, var(--surface-2)) !important;
+	}
 	.stock-top-bar {
 		display: flex;
 		align-items: center;

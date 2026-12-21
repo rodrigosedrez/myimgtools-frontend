@@ -3,7 +3,17 @@
 	import { api, toUserSafeError, type ProcessedPreviewResult } from '$lib/api';
 	import AutoGrowPromptBox from '$lib/components/AutoGrowPromptBox.svelte';
 	import ImageAndElementsModal, { type ImageElementsTab } from '$lib/components/ImageAndElementsModal.svelte';
+	import SavedProjectsModal from '$lib/components/SavedProjectsModal.svelte';
 	import ToneAdjustmentsPanel from '$lib/components/ToneAdjustmentsPanel.svelte';
+	import {
+		blobToFileSafe,
+		deleteStudioProject,
+		generateStudioProjectId,
+		listStudioProjects,
+		saveStudioProject,
+		urlToSerializableBlob,
+		type SavedStudioProject
+	} from '$lib/studioProjects';
 	import { buildToneCssFilter, createAdjustedImageCanvas } from '$lib/imageAdjustments';
 	import { UNIVERSAL_IMAGE_ACCEPT, resolveBrowserSafePreview } from '$lib/localThumbnailCache';
 	import { appState } from '$lib/stores.svelte';
@@ -1256,6 +1266,149 @@
 
 	let imageModalOpen = $state(false);
 	let imageModalTab = $state<ImageElementsTab>('local');
+	let currentProjectId = $state<string>(generateStudioProjectId('social'));
+	let projectTitle = $state<string>('Meu Projeto Social Mídia');
+	let savedProjects = $state<SavedStudioProject<any>[]>([]);
+	let savedProjectsModalOpen = $state(false);
+	let savingProject = $state(false);
+
+	async function refreshSavedProjects() {
+		savedProjects = await listStudioProjects('social', appState.user?.id || 'guest');
+	}
+
+	$effect(() => {
+		const _uid = appState.user?.id || 'guest';
+		void refreshSavedProjects();
+	});
+
+	async function handleSaveProject() {
+		savingProject = true;
+		studioError = null;
+		try {
+			const safeTitle = projectTitle.trim() || appState.L('Projeto Social Mídia', 'Social Media Project', 'Proyecto Social Media');
+			projectTitle = safeTitle;
+			const bgBlob = await urlToSerializableBlob(bgImageUrl);
+			const serializedVisuals = await Promise.all(
+				visualLayers.map(async (l) =>
+					l.kind === 'image'
+						? {
+								...l,
+								file: null,
+								imgUrl: null,
+								imageBlob: l.file ? l.file : await urlToSerializableBlob(l.imgUrl),
+								fileName: l.file?.name || `${l.name}.png`
+							}
+						: { ...l }
+				)
+			);
+			const serializedVideo = videoLayer
+				? {
+						...videoLayer,
+						file: null,
+						videoUrl: '',
+						videoBlob: videoLayer.file ? videoLayer.file : await urlToSerializableBlob(videoLayer.videoUrl),
+						fileName: videoLayer.file?.name || `${videoLayer.name}.mp4`
+					}
+				: null;
+			const serializedAudios = await Promise.all(
+				audioLayers.map(async (a) => ({
+					...a,
+					file: null,
+					audioUrl: '',
+					audioBlob: a.file ? a.file : await urlToSerializableBlob(a.audioUrl),
+					fileName: a.file?.name || `${a.name}.mp3`
+				}))
+			);
+			const now = new Date().toISOString();
+			const existing = savedProjects.find((p) => p.id === currentProjectId);
+			await saveStudioProject({
+				id: currentProjectId,
+				studioType: 'social',
+				userId: appState.user?.id || 'guest',
+				title: safeTitle,
+				width: canvasW,
+				height: canvasH,
+				layerCount: visualLayers.length + (videoLayer ? 1 : 0) + audioLayers.length + 1,
+				createdAt: existing?.createdAt || now,
+				updatedAt: now,
+				state: {
+					canvasW,
+					canvasH,
+					totalDurationSec,
+					bgGradient,
+					bgPrompt,
+					bgBlob,
+					visualLayers: serializedVisuals,
+					videoLayer: serializedVideo,
+					audioLayers: serializedAudios
+				}
+			});
+			await refreshSavedProjects();
+			studioInfo = appState.L(
+				`Projeto "${safeTitle}" salvo com sucesso!`,
+				`Project "${safeTitle}" saved successfully!`,
+				`¡Proyecto "${safeTitle}" guardado con éxito!`
+			);
+		} catch (err) {
+			studioError = toUserSafeError(err, appState.locale);
+		} finally {
+			savingProject = false;
+		}
+	}
+
+	async function handleLoadProject(proj: SavedStudioProject<any>) {
+		stopPlayback();
+		studioError = null;
+		const st = proj.state || {};
+		currentProjectId = proj.id;
+		projectTitle = proj.title;
+		canvasW = st.canvasW || proj.width || 1080;
+		canvasH = st.canvasH || proj.height || 1080;
+		totalDurationSec = st.totalDurationSec || 10;
+		bgGradient = st.bgGradient || bgGradient;
+		bgPrompt = st.bgPrompt || '';
+		bgImageUrl = st.bgBlob ? URL.createObjectURL(st.bgBlob) : null;
+
+		visualLayers = (st.visualLayers || []).map((l: any) => {
+			if (l.kind === 'image') {
+				const file = blobToFileSafe(l.imageBlob, l.fileName || 'imagem.png');
+				return {
+					...l,
+					file,
+					imgUrl: file ? URL.createObjectURL(file) : null
+				};
+			}
+			return { ...l };
+		});
+
+		if (st.videoLayer && st.videoLayer.videoBlob) {
+			const vf = blobToFileSafe(st.videoLayer.videoBlob, st.videoLayer.fileName || 'video.mp4', 'video/mp4');
+			videoLayer = vf ? { ...st.videoLayer, file: vf, videoUrl: URL.createObjectURL(vf) } : null;
+		} else {
+			videoLayer = null;
+		}
+
+		audioLayers = (st.audioLayers || [])
+			.map((a: any) => {
+				const af = blobToFileSafe(a.audioBlob, a.fileName || 'audio.mp3', 'audio/mpeg');
+				if (!af) return null;
+				return { ...a, file: af, audioUrl: URL.createObjectURL(af) };
+			})
+			.filter(Boolean);
+
+		selectedId = visualLayers[0]?.id ?? 'background';
+		formatChosen = true;
+		studioInfo = appState.L(
+			`Projeto "${proj.title}" carregado!`,
+			`Project "${proj.title}" loaded!`,
+			`¡Proyecto "${proj.title}" cargado!`
+		);
+	}
+
+	async function handleDeleteSavedProject(id: string) {
+		await deleteStudioProject(id);
+		await refreshSavedProjects();
+	}
 	let interactionMode = $state<'drag' | 'rotate' | 'resize' | null>(null);
 	let dragOrigScale = 60;
 	let dragOrigFontSize = 48;
@@ -1557,12 +1710,24 @@
 					'Elige el tamaño de tu post o video corto. Podrás combinar imagen, texto, video corto con IA, música gratuita y múltiples capas de audio con IA.'
 				)}
 			</p>
+			<div class="proj-title-field" style="margin-top: 0.85rem;">
+				<label for="social-landing-title">
+					📝 {appState.L('Título do novo projeto', 'New project title', 'Título del nuevo proyecto')}
+				</label>
+				<input
+					id="social-landing-title"
+					type="text"
+					bind:value={projectTitle}
+					placeholder={appState.L('Ex.: Campanha Reels Dezembro...', 'E.g.: December Reels Campaign...', 'Ej.: Campaña Reels Diciembre...')}
+				/>
+			</div>
 			<div class="social-format-grid">
 				{#each SOCIAL_FORMATS as fmt}
 					<button
 						type="button"
 						class="btn btn-secondary social-format-btn"
 						onclick={() => {
+							currentProjectId = generateStudioProjectId('social');
 							switchSize(fmt.w, fmt.h);
 							formatChosen = true;
 						}}
@@ -1571,30 +1736,60 @@
 						<span class="badge mono">{fmt.w} × {fmt.h} px</span>
 					</button>
 				{/each}
+				<button
+					type="button"
+					class="btn social-format-btn load-project-card-btn"
+					onclick={() => {
+						void refreshSavedProjects();
+						savedProjectsModalOpen = true;
+					}}
+				>
+					<strong>📂 {appState.L('Carregar Projeto Salvo', 'Load Saved Project', 'Cargar Proyecto Guardado')}</strong>
+					<span class="badge mono">{savedProjects.length} {appState.L('salvo(s)', 'saved', 'guardado(s)')}</span>
+				</button>
 			</div>
 		</section>
 	{:else}
 		<!-- CABEÇALHO DO EDITOR SOCIAL MÍDIA -->
 		<section class="card social-head-card">
 			<div class="row-between" style="flex-wrap: wrap; gap: 0.65rem;">
-				<div class="row-gap" style="flex-wrap: wrap;">
+				<div class="row-gap" style="flex-wrap: wrap; flex: 1; min-width: 0;">
 					<button type="button" class="btn btn-secondary" style="padding: 0.38rem 0.7rem; font-size: 0.8rem;" onclick={() => (formatChosen = false)}>
 						← {appState.L('Formatos', 'Formats', 'Formatos')}
 					</button>
 					<h2>📱 {appState.L('Estúdio Social Mídia com IA', 'Social Media Studio with AI', 'Estudio de Redes Sociales con IA')}</h2>
 				</div>
 
-				<div class="social-ratio-row">
-					{#each SOCIAL_FORMATS as fmt}
-						<button
-							type="button"
-							class="btn {canvasW === fmt.w && canvasH === fmt.h ? 'btn-secondary active-fmt' : ''}"
-							onclick={() => switchSize(fmt.w, fmt.h)}
-						>
-							{fmt.label}
-						</button>
-					{/each}
+				<div class="row-gap" style="flex-wrap: wrap;">
+					<input
+						type="text"
+						class="proj-inline-input"
+						aria-label={appState.L('Título do projeto', 'Project title', 'Título del proyecto')}
+						bind:value={projectTitle}
+						placeholder={appState.L('Título do projeto...', 'Project title...', 'Título del proyecto...')}
+					/>
+					<button
+						type="button"
+						class="btn btn-secondary"
+						class:btn-loading={savingProject}
+						disabled={savingProject}
+						onclick={() => void handleSaveProject()}
+					>
+						💾 {savingProject ? appState.L('Salvando...', 'Saving...', 'Guardando...') : appState.L('Salvar', 'Save', 'Guardar')}
+					</button>
 				</div>
+			</div>
+
+			<div class="social-ratio-row" style="margin-top: 0.55rem;">
+				{#each SOCIAL_FORMATS as fmt}
+					<button
+						type="button"
+						class="btn {canvasW === fmt.w && canvasH === fmt.h ? 'btn-secondary active-fmt' : ''}"
+						onclick={() => switchSize(fmt.w, fmt.h)}
+					>
+						{fmt.label}
+					</button>
+				{/each}
 			</div>
 
 			<!-- SELETOR DE TEMPO TOTAL DA MÍDIA -->
@@ -2661,7 +2856,37 @@
 	}}
 />
 
+<SavedProjectsModal
+	bind:open={savedProjectsModalOpen}
+	title={appState.L('Projetos Salvos — Social Mídia', 'Saved Projects — Social Media', 'Proyectos Guardados — Social Media')}
+	projects={savedProjects}
+	onLoad={handleLoadProject}
+	onDelete={handleDeleteSavedProject}
+/>
+
 <style>
+	.proj-title-field {
+		display: flex;
+		flex-direction: column;
+		gap: 0.3rem;
+		max-width: 460px;
+	}
+	.proj-title-field label {
+		font-size: 0.8rem;
+		font-weight: 700;
+		color: var(--text-muted);
+	}
+	.proj-inline-input {
+		width: 210px;
+		max-width: 100%;
+		padding: 0.42rem 0.68rem;
+		font-size: 0.84rem;
+		font-weight: 700;
+	}
+	.load-project-card-btn {
+		border: 1.5px dashed var(--brand-accent) !important;
+		background: color-mix(in srgb, var(--brand-accent) 12%, var(--surface-2)) !important;
+	}
 	.social-top-actions {
 		position: absolute;
 		top: -34px;

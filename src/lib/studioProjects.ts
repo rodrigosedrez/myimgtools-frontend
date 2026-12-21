@@ -1,0 +1,105 @@
+export type StudioProjectType = 'flyer' | 'social' | 'thumbnail';
+
+export interface SavedStudioProject<TState = unknown> {
+	id: string;
+	studioType: StudioProjectType;
+	userId: string;
+	title: string;
+	width: number;
+	height: number;
+	layerCount: number;
+	createdAt: string;
+	updatedAt: string;
+	state: TState;
+}
+
+const DB_NAME = 'myimgtools_studio_projects_db';
+const DB_VERSION = 1;
+const STORE_NAME = 'projects';
+
+function openProjectsDb(): Promise<IDBDatabase> {
+	return new Promise((resolve, reject) => {
+		if (typeof indexedDB === 'undefined') {
+			reject(new Error('IndexedDB indisponível neste navegador.'));
+			return;
+		}
+		const req = indexedDB.open(DB_NAME, DB_VERSION);
+		req.onupgradeneeded = () => {
+			const db = req.result;
+			if (!db.objectStoreNames.contains(STORE_NAME)) {
+				const store = db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+				store.createIndex('by_studio_user', ['studioType', 'userId'], { unique: false });
+			}
+		};
+		req.onsuccess = () => resolve(req.result);
+		req.onerror = () => reject(req.error ?? new Error('Erro ao abrir banco de projetos.'));
+	});
+}
+
+export function generateStudioProjectId(studioType: StudioProjectType): string {
+	return `${studioType}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export async function listStudioProjects<TState = unknown>(
+	studioType: StudioProjectType,
+	userId: string
+): Promise<SavedStudioProject<TState>[]> {
+	try {
+		const db = await openProjectsDb();
+		return await new Promise((resolve, reject) => {
+			const tx = db.transaction(STORE_NAME, 'readonly');
+			const store = tx.objectStore(STORE_NAME);
+			const idx = store.index('by_studio_user');
+			const req = idx.getAll([studioType, userId || 'guest']);
+			req.onsuccess = () => {
+				const items = (req.result as SavedStudioProject<TState>[]) ?? [];
+				items.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+				resolve(items);
+			};
+			req.onerror = () => reject(req.error ?? new Error('Erro ao listar projetos.'));
+		});
+	} catch {
+		return [];
+	}
+}
+
+export async function saveStudioProject<TState = unknown>(
+	project: SavedStudioProject<TState>
+): Promise<SavedStudioProject<TState>> {
+	const db = await openProjectsDb();
+	return await new Promise((resolve, reject) => {
+		const tx = db.transaction(STORE_NAME, 'readwrite');
+		const store = tx.objectStore(STORE_NAME);
+		const req = store.put(project);
+		req.onsuccess = () => resolve(project);
+		req.onerror = () => reject(req.error ?? new Error('Erro ao salvar projeto.'));
+	});
+}
+
+export async function deleteStudioProject(id: string): Promise<void> {
+	const db = await openProjectsDb();
+	await new Promise<void>((resolve, reject) => {
+		const tx = db.transaction(STORE_NAME, 'readwrite');
+		const store = tx.objectStore(STORE_NAME);
+		const req = store.delete(id);
+		req.onsuccess = () => resolve();
+		req.onerror = () => reject(req.error ?? new Error('Erro ao excluir projeto.'));
+	});
+}
+
+export async function urlToSerializableBlob(url: string | null | undefined): Promise<Blob | null> {
+	if (!url) return null;
+	try {
+		const res = await fetch(url);
+		if (!res.ok) return null;
+		return await res.blob();
+	} catch {
+		return null;
+	}
+}
+
+export function blobToFileSafe(blob: Blob | null | undefined, fileName: string, fallbackMime = 'image/png'): File | null {
+	if (!blob) return null;
+	if (blob instanceof File) return blob;
+	return new File([blob], fileName, { type: blob.type || fallbackMime });
+}

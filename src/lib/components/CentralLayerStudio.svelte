@@ -6,7 +6,17 @@
 	import LibraryImagePickerModal from '$lib/components/LibraryImagePickerModal.svelte';
 	import StockGalleryModal from '$lib/components/StockGalleryModal.svelte';
 	import ImageAndElementsModal, { type ImageElementsTab } from '$lib/components/ImageAndElementsModal.svelte';
+	import SavedProjectsModal from '$lib/components/SavedProjectsModal.svelte';
 	import AutoGrowPromptBox from '$lib/components/AutoGrowPromptBox.svelte';
+	import {
+		blobToFileSafe,
+		deleteStudioProject,
+		generateStudioProjectId,
+		listStudioProjects,
+		saveStudioProject,
+		urlToSerializableBlob,
+		type SavedStudioProject
+	} from '$lib/studioProjects';
 	import { buildToneCssFilter, createAdjustedImageCanvas } from '$lib/imageAdjustments';
 
 	type ReelsPreset = 'impact' | 'pill' | 'translucent' | 'neon' | 'classic';
@@ -336,6 +346,133 @@
 
 	let imageModalOpen = $state(false);
 	let imageModalTab = $state<ImageElementsTab>('local');
+	let currentProjectId = $state<string>(generateStudioProjectId('thumbnail'));
+	let projectTitle = $state<string>('Minha Thumbnail');
+	let savedProjects = $state<SavedStudioProject<any>[]>([]);
+	let savedProjectsModalOpen = $state(false);
+	let savingProject = $state(false);
+
+	async function refreshSavedProjects() {
+		savedProjects = await listStudioProjects('thumbnail', appState.user?.id || 'guest');
+	}
+
+	$effect(() => {
+		const _uid = appState.user?.id || 'guest';
+		void refreshSavedProjects();
+	});
+
+	function handleStartNewThumbnailProject() {
+		currentProjectId = generateStudioProjectId('thumbnail');
+		projectTitle = appState.L('Nova Thumbnail', 'New Thumbnail', 'Nueva Miniatura');
+		bgImageUrl = null;
+		bgBrightness = 100;
+		bgContrast = 100;
+		bgGamma = 1;
+		layers = [];
+		selectedId = 'background';
+		studioError = null;
+		studioInfo = appState.L(
+			'Novo projeto de thumbnail iniciado!',
+			'New thumbnail project started!',
+			'¡Nuevo proyecto de miniatura iniciado!'
+		);
+	}
+
+	async function handleSaveThumbnailProject() {
+		savingProject = true;
+		studioError = null;
+		try {
+			const safeTitle = projectTitle.trim() || appState.L('Projeto Thumbnail', 'Thumbnail Project', 'Proyecto Miniatura');
+			projectTitle = safeTitle;
+			const bgBlob = await urlToSerializableBlob(bgImageUrl);
+			const serializedLayers = await Promise.all(
+				layers.map(async (l) =>
+					l.kind === 'image'
+						? {
+								...l,
+								file: null,
+								originalFile: null,
+								imgUrl: null,
+								imageBlob: l.file ? l.file : await urlToSerializableBlob(l.imgUrl),
+								fileName: l.file?.name || `${l.name}.png`
+							}
+						: { ...l }
+				)
+			);
+			const now = new Date().toISOString();
+			const existing = savedProjects.find((p) => p.id === currentProjectId);
+			await saveStudioProject({
+				id: currentProjectId,
+				studioType: 'thumbnail',
+				userId: appState.user?.id || 'guest',
+				title: safeTitle,
+				width: canvasW,
+				height: canvasH,
+				layerCount: layers.length + 1,
+				createdAt: existing?.createdAt || now,
+				updatedAt: now,
+				state: {
+					canvasW,
+					canvasH,
+					bgGradient,
+					bgBlob,
+					bgBrightness,
+					bgContrast,
+					bgGamma,
+					layers: serializedLayers
+				}
+			});
+			await refreshSavedProjects();
+			studioInfo = appState.L(
+				`Projeto "${safeTitle}" salvo com sucesso!`,
+				`Project "${safeTitle}" saved successfully!`,
+				`¡Proyecto "${safeTitle}" guardado con éxito!`
+			);
+		} catch (err) {
+			studioError = toUserSafeError(err, appState.locale);
+		} finally {
+			savingProject = false;
+		}
+	}
+
+	async function handleLoadThumbnailProject(proj: SavedStudioProject<any>) {
+		studioError = null;
+		const st = proj.state || {};
+		currentProjectId = proj.id;
+		projectTitle = proj.title;
+		canvasW = st.canvasW || proj.width || 1280;
+		canvasH = st.canvasH || proj.height || 720;
+		bgGradient = st.bgGradient || bgGradient;
+		bgImageUrl = st.bgBlob ? URL.createObjectURL(st.bgBlob) : null;
+		bgBrightness = st.bgBrightness ?? 100;
+		bgContrast = st.bgContrast ?? 100;
+		bgGamma = st.bgGamma ?? 1;
+
+		layers = (st.layers || []).map((l: any) => {
+			if (l.kind === 'image') {
+				const file = blobToFileSafe(l.imageBlob, l.fileName || 'imagem.png');
+				return {
+					...l,
+					file,
+					originalFile: file,
+					imgUrl: file ? URL.createObjectURL(file) : null
+				};
+			}
+			return { ...l };
+		});
+
+		selectedId = layers[0]?.id ?? 'background';
+		studioInfo = appState.L(
+			`Projeto "${proj.title}" carregado!`,
+			`Project "${proj.title}" loaded!`,
+			`¡Proyecto "${proj.title}" cargado!`
+		);
+	}
+
+	async function handleDeleteSavedThumbnailProject(id: string) {
+		await deleteStudioProject(id);
+		await refreshSavedProjects();
+	}
 
 	function openImageModal(tab: ImageElementsTab) {
 		imageModalTab = tab;
@@ -859,29 +996,53 @@
 <svelte:window onpointerup={endDragLayer} />
 
 <div class="central-studio">
-	<!-- BARRA SUPERIOR DA GALERIA DE IMAGENS (OCULTA AUTOMATICAMENTE SE API EXTERNA ESTIVER OFFLINE) -->
-	{#if appState.galleryAvailable}
-		<div class="stock-top-bar card">
-			<span class="stock-top-label">🖼️ {appState.t.galleryModalTitle}</span>
-			<button type="button" class="btn btn-accent" onclick={openTopGallery}>
-				{appState.t.galleryButton}
-			</button>
-		</div>
-	{/if}
-
-	<!-- 1. CAIXA DE DIÁLOGO COM A IA (FATORA EM FUNDO + PERSONAGENS + TEXTO) -->
-	<section class="ai-prompt-bar card">
-		<div class="row-between" style="margin-bottom: 0.6rem;">
-			<div>
-				<h3>✨ {appState.L('Criar Thumbnail em Camadas com IA', 'Create Layered Thumbnail with AI', 'Crear Miniatura en Capas con IA')}</h3>
-				<p class="muted" style="font-size: 0.82rem;">
-					{appState.L(
-						'Peça o cenário, personagens e texto — a IA fatora tudo em camadas independentes para você editar livremente.',
-						'Describe the scene, characters and text — AI separates everything into independent layers you can edit freely.',
-						'Describe el escenario, personajes y texto — la IA separa todo en capas independientes para editar libremente.'
-					)}
-				</p>
+	<!-- BOX DE PROJETOS DE THUMBNAIL (ADICIONAR NOVO, TÍTULO EDITÁVEL, SALVAR E CARREGAR EXISTENTE) -->
+	<section class="thumb-projects-bar card">
+		<div class="row-between" style="flex-wrap: wrap; gap: 0.75rem;">
+			<div class="thumb-project-title-wrap">
+				<label for="thumb-project-title" class="thumb-proj-label">
+					📁 {appState.L('Projeto de Thumbnail', 'Thumbnail Project', 'Proyecto de Miniatura')}
+				</label>
+				<input
+					id="thumb-project-title"
+					type="text"
+					class="thumb-proj-input"
+					bind:value={projectTitle}
+					placeholder={appState.L('Digite o título do projeto...', 'Enter project title...', 'Escribe el título del proyecto...')}
+				/>
 			</div>
+
+			<div class="row-gap" style="flex-wrap: wrap;">
+				<button type="button" class="btn btn-secondary" onclick={handleStartNewThumbnailProject}>
+					➕ {appState.L('Novo Projeto', 'New Project', 'Nuevo Proyecto')}
+				</button>
+				<button
+					type="button"
+					class="btn btn-secondary"
+					class:btn-loading={savingProject}
+					disabled={savingProject}
+					onclick={() => void handleSaveThumbnailProject()}
+				>
+					💾 {savingProject ? appState.L('Salvando...', 'Saving...', 'Guardando...') : appState.L('Salvar', 'Save', 'Guardar')}
+				</button>
+				<button
+					type="button"
+					class="btn"
+					style="border: 1.5px dashed var(--brand-accent);"
+					onclick={() => {
+						void refreshSavedProjects();
+						savedProjectsModalOpen = true;
+					}}
+				>
+					📂 {appState.L('Carregar Projeto', 'Load Project', 'Cargar Proyecto')} ({savedProjects.length})
+				</button>
+			</div>
+		</div>
+
+		<div class="row-between" style="flex-wrap: wrap; gap: 0.5rem; margin-top: 0.65rem;">
+			<span class="muted" style="font-size: 0.78rem;">
+				{appState.L('Formato da Thumbnail:', 'Thumbnail Aspect Ratio:', 'Formato de la Miniatura:')}
+			</span>
 			<div class="ratio-group">
 				<button
 					type="button"
@@ -909,38 +1070,6 @@
 				</button>
 			</div>
 		</div>
-
-		<div class="prompt-input-row">
-			<select
-				aria-label={appState.t.aiQualityLabel}
-				class="quality-select"
-				value={isPaidPlan ? aiQualityTier : 'draft'}
-				onchange={(e) => {
-					const v = (e.currentTarget as HTMLSelectElement).value as 'draft' | 'pro';
-					if (v === 'pro' && !isPaidPlan) return;
-					aiQualityTier = v;
-				}}
-			>
-				<option value="draft">{appState.t.aiQualityDraft}</option>
-				<option value="pro" disabled={!isPaidPlan}>
-					{appState.t.aiQualityPro}{!isPaidPlan ? ` (${appState.t.aiQualityProLockedHint})` : ''}
-				</option>
-			</select>
-			<AutoGrowPromptBox
-				bind:value={aiPrompt}
-				placeholder={appState.L(
-					'Descreva a thumbnail desejada com detalhes (cenário, personagens, expressão, cores e texto)...',
-					'Describe your thumbnail in detail (scene, characters, expression, colors and text)...',
-					'Describe la miniatura deseada con detalle (escenario, personajes, expresión, colores y texto)...'
-				)}
-				disabled={planningAi}
-				loading={planningAi}
-				submitLabel={appState.L('✨ Gerar Camadas com IA', '✨ Generate Layers with AI', '✨ Generar Capas con IA')}
-				loadingLabel={appState.L('Fatorando camadas...', 'Separating layers...', 'Separando capas...')}
-				onSubmit={handleGenerateAiLayers}
-			/>
-		</div>
-		<p class="ai-library-note">{appState.t.aiAutoSaveLibraryNote}</p>
 	</section>
 
 	{#if studioError}
@@ -1543,7 +1672,39 @@
 	}}
 />
 
+<SavedProjectsModal
+	bind:open={savedProjectsModalOpen}
+	title={appState.L('Projetos Salvos — Thumbnails', 'Saved Projects — Thumbnails', 'Proyectos Guardados — Miniaturas')}
+	projects={savedProjects}
+	onLoad={handleLoadThumbnailProject}
+	onDelete={handleDeleteSavedThumbnailProject}
+/>
+
 <style>
+	.thumb-projects-bar {
+		padding: 0.95rem 1.1rem;
+	}
+	.thumb-project-title-wrap {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		flex: 1;
+		min-width: 220px;
+		flex-wrap: wrap;
+	}
+	.thumb-proj-label {
+		font-size: 0.86rem;
+		font-weight: 800;
+		white-space: nowrap;
+	}
+	.thumb-proj-input {
+		flex: 1;
+		min-width: 180px;
+		max-width: 340px;
+		padding: 0.45rem 0.72rem;
+		font-size: 0.86rem;
+		font-weight: 700;
+	}
 	.stock-top-bar {
 		display: flex;
 		align-items: center;
