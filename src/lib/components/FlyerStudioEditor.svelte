@@ -75,6 +75,7 @@
 		y: number;
 		rotation: number;
 		opacity: number;
+		cornerRadius: number;
 		visible: boolean;
 	}
 
@@ -90,6 +91,7 @@
 		scale: number;
 		rotation: number;
 		opacity: number;
+		cornerRadius: number;
 		visible: boolean;
 	}
 
@@ -207,6 +209,7 @@
 			y: 16,
 			rotation: 0,
 			opacity: 100,
+			cornerRadius: 16,
 			visible: true
 		},
 		{
@@ -229,6 +232,7 @@
 			y: 86,
 			rotation: 0,
 			opacity: 100,
+			cornerRadius: 20,
 			visible: true
 		}
 	]);
@@ -498,7 +502,10 @@
 					frameChildren: restoreFrameChildren(l.frameChildren, st.frameChildBlobs || {})
 				};
 			}
-			return { ...l };
+			return {
+				...l,
+				cornerRadius: l.cornerRadius ?? (l.kind === 'shape' && (l.shapeType === 'circle' || l.shapeType === 'badge') ? 100 : 18)
+			};
 		});
 
 		selectedId = layers[0]?.id ?? 'background';
@@ -595,6 +602,7 @@
 			y: Math.min(88, 22 + idx * 12),
 			rotation: 0,
 			opacity: 100,
+			cornerRadius: 16,
 			visible: true
 		};
 		layers = [...layers, newLayer];
@@ -608,11 +616,12 @@
 		}
 		studioError = null;
 		const idx = shapeCount + 1;
+		const shapeType = idx % 2 === 0 ? 'ribbon' : 'badge';
 		const newLayer: FlyerShapeLayer = {
 			id: uid('shape'),
 			kind: 'shape',
 			name: `Forma ${idx}`,
-			shapeType: idx % 2 === 0 ? 'ribbon' : 'badge',
+			shapeType,
 			fillColor: primaryColor,
 			strokeColor: '#FFFFFF',
 			x: 74,
@@ -620,6 +629,7 @@
 			scale: 28,
 			rotation: -6,
 			opacity: 92,
+			cornerRadius: shapeType === 'badge' ? 100 : 18,
 			visible: true
 		};
 		layers = [newLayer, ...layers];
@@ -964,26 +974,29 @@
 
 			if (layer.kind === 'shape') {
 				const base = Math.min(canvasW, canvasH) * (layer.scale / 100);
+				const cr = Math.max(0, Math.min(100, layer.cornerRadius ?? (layer.shapeType === 'circle' || layer.shapeType === 'badge' ? 100 : 20)));
 				ctx.fillStyle = layer.fillColor;
 				ctx.strokeStyle = layer.strokeColor;
 				ctx.lineWidth = layer.strokeColor === 'transparent' ? 0 : 6;
-				if (layer.shapeType === 'circle' || layer.shapeType === 'badge') {
+
+				if (cr >= 99) {
 					ctx.beginPath();
 					ctx.arc(0, 0, base * 0.5, 0, Math.PI * 2);
 					ctx.fill();
 					if (ctx.lineWidth > 0) ctx.stroke();
-				} else if (layer.shapeType === 'ribbon') {
-					const rw = canvasW * (layer.scale / 100);
-					const rh = Math.max(70, canvasH * 0.085);
-					ctx.beginPath();
-					ctx.roundRect(-rw / 2, -rh / 2, rw, rh, 14);
-					ctx.fill();
-					if (ctx.lineWidth > 0) ctx.stroke();
 				} else {
-					const cw = base * 1.35;
-					const ch = base * 0.78;
+					let sw = base;
+					let sh = base;
+					if (layer.shapeType === 'ribbon') {
+						sw = canvasW * (layer.scale / 100);
+						sh = Math.max(70, canvasH * 0.085);
+					} else if (layer.shapeType === 'card') {
+						sw = base * 1.35;
+						sh = base * 0.78;
+					}
+					const radius = (Math.min(sw, sh) / 2) * (cr / 100);
 					ctx.beginPath();
-					ctx.roundRect(-cw / 2, -ch / 2, cw, ch, 24);
+					ctx.roundRect(-sw / 2, -sh / 2, sw, sh, radius);
 					ctx.fill();
 					if (ctx.lineWidth > 0) ctx.stroke();
 				}
@@ -1019,9 +1032,14 @@
 				const boxH = layer.fontSize * 1.25 + padY;
 
 				if (layer.bgColor && layer.bgColor !== 'transparent') {
+					const tcr = Math.max(0, Math.min(100, layer.cornerRadius ?? 16));
 					ctx.fillStyle = layer.bgColor;
 					ctx.beginPath();
-					ctx.roundRect(-boxW / 2, -boxH / 2, boxW, boxH, 16);
+					if (tcr >= 99) {
+						ctx.ellipse(0, 0, boxW / 2, boxH / 2, 0, 0, Math.PI * 2);
+					} else {
+						ctx.roundRect(-boxW / 2, -boxH / 2, boxW, boxH, (Math.min(boxW, boxH) / 2) * (tcr / 100));
+					}
 					ctx.fill();
 				}
 
@@ -1330,26 +1348,6 @@
 		</div>
 	</section>
 
-	<!-- 1. BARRA DE CRIAÇÃO DO FLYER POR PROMPT COM IA -->
-	<section class="card flyer-prompt-card">
-		<div class="flyer-prompt-row">
-			<AutoGrowPromptBox
-				bind:value={flyerPrompt}
-				placeholder={appState.L(
-					'Descreva o flyer desejado...',
-					'Describe the flyer you want...',
-					'Describe el flyer que deseas...'
-				)}
-				disabled={planningFlyer}
-				loading={planningFlyer}
-				submitLabel={appState.L('✨ Criar Flyer em Camadas com IA', '✨ Create Layered Flyer with AI', '✨ Crear Flyer en Capas con IA')}
-				loadingLabel={appState.L('Separando camadas...', 'Separating layers...', 'Separando capas...')}
-				onSubmit={handlePlanFlyerWithAi}
-			/>
-		</div>
-		<p class="ai-library-note">{appState.t.aiAutoSaveLibraryNote}</p>
-	</section>
-
 	{#if studioError}
 		<div class="banner-err">⚠️ {studioError}</div>
 	{/if}
@@ -1450,6 +1448,11 @@
 							<input type="range" min="15" max="100" bind:value={selectedLayer.opacity} />
 						</label>
 					</div>
+
+					<label class="f-label">
+						{appState.L('Suavização de Cantos', 'Corner Smoothness', 'Suavizado de Esquinas')}: {selectedLayer.cornerRadius ?? 16}%
+						<input type="range" min="0" max="100" bind:value={selectedLayer.cornerRadius} />
+					</label>
 
 					<div class="f-check-stack-row">
 						<label class="f-check-stack">
@@ -1572,6 +1575,10 @@
 						{appState.L('Opacidade', 'Opacity', 'Opacidad')}: {selectedLayer.opacity}%
 						<input type="range" min="10" max="100" bind:value={selectedLayer.opacity} />
 					</label>
+					<label class="f-label">
+						{appState.L('Suavização de Cantos', 'Corner Smoothness', 'Suavizado de Esquinas')}: {selectedLayer.cornerRadius ?? 20}%
+						<input type="range" min="0" max="100" bind:value={selectedLayer.cornerRadius} />
+					</label>
 					<button type="button" class="btn full" onclick={() => (selectedLayer.flipX = !selectedLayer.flipX)}>
 						↔️ {appState.L('Espelhar Horizontal', 'Flip Horizontal', 'Voltear Horizontal')}
 					</button>
@@ -1606,6 +1613,10 @@
 					<label class="f-label">
 						{appState.L('Opacidade', 'Opacity', 'Opacidad')}: {selectedLayer.opacity}%
 						<input type="range" min="10" max="100" bind:value={selectedLayer.opacity} />
+					</label>
+					<label class="f-label">
+						{appState.L('Suavização de Cantos', 'Corner Smoothness', 'Suavizado de Esquinas')}: {selectedLayer.cornerRadius ?? 20}%
+						<input type="range" min="0" max="100" bind:value={selectedLayer.cornerRadius} />
 					</label>
 
 					<div class="f-label">{appState.L('Cor de Preenchimento', 'Fill Color', 'Color de Relleno')}</div>
@@ -1805,10 +1816,11 @@
 					{#each layers as layer}
 						{#if layer.visible}
 							{#if layer.kind === 'shape'}
+								{@const shapeCr = layer.cornerRadius ?? (layer.shapeType === 'circle' || layer.shapeType === 'badge' ? 100 : 20)}
 								<div
 									class="flyer-item flyer-shape shape-{layer.shapeType}"
 									class:selected={selectedId === layer.id}
-									style="left:{layer.x}%; top:{layer.y}%; width:{layer.shapeType === 'ribbon' ? layer.scale : layer.scale * 0.8}%; height:{layer.shapeType === 'ribbon' ? '9%' : layer.scale * 0.65 + '%'}; background:{layer.fillColor}; border-color:{layer.strokeColor}; opacity:{layer.opacity / 100}; transform: translate(-50%,-50%) rotate({layer.rotation}deg);"
+									style="left:{layer.x}%; top:{layer.y}%; width:{shapeCr >= 100 ? layer.scale * 0.72 : (layer.shapeType === 'ribbon' ? layer.scale : layer.scale * 0.8)}%; height:{shapeCr >= 100 ? 'auto' : (layer.shapeType === 'ribbon' ? '9%' : layer.scale * 0.65 + '%')}; {shapeCr >= 100 ? 'aspect-ratio: 1 / 1;' : ''} border-radius: {shapeCr >= 100 ? '50%' : `${(shapeCr / 2).toFixed(1)}%`}; background:{layer.fillColor}; border-color:{layer.strokeColor}; opacity:{layer.opacity / 100}; transform: translate(-50%,-50%) rotate({layer.rotation}deg);"
 									role="button"
 									tabindex="0"
 									onpointerdown={(e) => startDrag(layer, e)}
@@ -1928,10 +1940,11 @@
 									{/if}
 								</div>
 							{:else}
+								{@const textCr = layer.cornerRadius ?? 16}
 								<div
 									class="flyer-item flyer-text"
 									class:selected={selectedId === layer.id}
-									style="left:{layer.x}%; top:{layer.y}%; opacity:{layer.opacity / 100}; transform: translate(-50%,-50%) rotate({layer.rotation}deg); font-family:'{layer.fontFamily}',sans-serif; font-size: {Math.max(10, Math.round(layer.fontSize * stageScale))}px; font-weight:{layer.fontWeight}; letter-spacing:{(layer.letterSpacing * stageScale).toFixed(1)}px; text-align:{layer.textAlign}; color:{layer.color}; background:{layer.bgColor}; text-shadow:{layer.shadow ? '0 4px 12px rgba(0,0,0,0.65)' : 'none'};"
+									style="left:{layer.x}%; top:{layer.y}%; opacity:{layer.opacity / 100}; transform: translate(-50%,-50%) rotate({layer.rotation}deg); font-family:'{layer.fontFamily}',sans-serif; font-size: {Math.max(10, Math.round(layer.fontSize * stageScale))}px; font-weight:{layer.fontWeight}; letter-spacing:{(layer.letterSpacing * stageScale).toFixed(1)}px; text-align:{layer.textAlign}; color:{layer.color}; background:{layer.bgColor}; border-radius: {textCr >= 100 ? '50%' : `${(textCr / 2).toFixed(1)}%`}; text-shadow:{layer.shadow ? '0 4px 12px rgba(0,0,0,0.65)' : 'none'};"
 									role="button"
 									tabindex="0"
 									onpointerdown={(e) => startDrag(layer, e)}

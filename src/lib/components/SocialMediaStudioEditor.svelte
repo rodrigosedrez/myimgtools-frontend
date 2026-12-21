@@ -61,6 +61,7 @@
 		y: number;
 		rotation: number;
 		opacity: number;
+		cornerRadius: number;
 		visible: boolean;
 	}
 
@@ -160,6 +161,7 @@
 			y: 18,
 			rotation: 0,
 			opacity: 100,
+			cornerRadius: 20,
 			visible: true
 		}
 	]);
@@ -629,6 +631,7 @@
 			y: 78,
 			rotation: 0,
 			opacity: 100,
+			cornerRadius: 20,
 			visible: true
 		};
 		visualLayers = [...visualLayers, layer];
@@ -1398,7 +1401,7 @@
 					frameChildren: restoreFrameChildren(l.frameChildren, st.frameChildBlobs || {})
 				};
 			}
-			return { ...l };
+			return { ...l, cornerRadius: l.cornerRadius ?? 20 };
 		});
 
 		if (st.videoLayer && st.videoLayer.videoBlob) {
@@ -1605,9 +1608,16 @@
 				ctx.textBaseline = 'middle';
 				if (layer.bgColor && layer.bgColor !== 'transparent') {
 					const m = ctx.measureText(content);
+					const bw = m.width + 44;
+					const bh = layer.fontSize * 1.3;
+					const scr = Math.max(0, Math.min(100, layer.cornerRadius ?? 20));
 					ctx.fillStyle = layer.bgColor;
 					ctx.beginPath();
-					ctx.roundRect(-(m.width + 44) / 2, -(layer.fontSize * 1.3) / 2, m.width + 44, layer.fontSize * 1.3, 14);
+					if (scr >= 99) {
+						ctx.ellipse(0, 0, bw / 2, bh / 2, 0, 0, Math.PI * 2);
+					} else {
+						ctx.roundRect(-bw / 2, -bh / 2, bw, bh, (Math.min(bw, bh) / 2) * (scr / 100));
+					}
 					ctx.fill();
 				}
 				if (layer.shadow) {
@@ -1938,6 +1948,10 @@
 							{appState.L('Opacidade', 'Opacity', 'Opacidad')}: {selectedVisual.opacity}%
 							<input type="range" min="10" max="100" bind:value={selectedVisual.opacity} />
 						</label>
+						<label class="tiny-range" style="margin-top: 0.35rem;">
+							{appState.L('Suavização de Cantos', 'Corner Smoothness', 'Suavizado de Esquinas')}: {selectedVisual.cornerRadius ?? 20}%
+							<input type="range" min="0" max="100" bind:value={selectedVisual.cornerRadius} />
+						</label>
 						<div style="margin-top: 0.45rem;">
 							<ColorPalettePicker bind:value={selectedVisual.color} />
 						</div>
@@ -1962,6 +1976,10 @@
 						<label class="tiny-range" style="margin-top: 0.35rem;">
 							{appState.L('Opacidade', 'Opacity', 'Opacidad')}: {selectedVisual.opacity}%
 							<input type="range" min="10" max="100" bind:value={selectedVisual.opacity} />
+						</label>
+						<label class="tiny-range" style="margin-top: 0.35rem;">
+							{appState.L('Suavização de Cantos', 'Corner Smoothness', 'Suavizado de Esquinas')}: {selectedVisual.cornerRadius ?? 20}%
+							<input type="range" min="0" max="100" bind:value={selectedVisual.cornerRadius} />
 						</label>
 						<ToneAdjustmentsPanel
 							bind:brightness={selectedVisual.brightness}
@@ -2074,9 +2092,10 @@
 											/>
 										</div>
 									{:else if layer.kind === 'text'}
+										{@const socCr = layer.cornerRadius ?? 20}
 										<div
 											class="social-text"
-											style="font-family:'{layer.fontFamily}',sans-serif; font-size:{Math.max(10, Math.round(layer.fontSize * stageScale))}px; color:{layer.color}; background:{layer.bgColor}; text-shadow:{layer.shadow ? '0 3px 10px rgba(0,0,0,0.65)' : 'none'};"
+											style="font-family:'{layer.fontFamily}',sans-serif; font-size:{Math.max(10, Math.round(layer.fontSize * stageScale))}px; color:{layer.color}; background:{layer.bgColor}; border-radius: {socCr >= 100 ? '50%' : `${(socCr / 2).toFixed(1)}%`}; text-shadow:{layer.shadow ? '0 3px 10px rgba(0,0,0,0.65)' : 'none'};"
 										>
 											{layer.uppercase ? layer.text.toUpperCase() : layer.text}
 										</div>

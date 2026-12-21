@@ -69,6 +69,7 @@
 		x: number; // %
 		y: number; // %
 		rotation: number;
+		cornerRadius: number;
 		visible: boolean;
 	}
 
@@ -474,7 +475,7 @@
 					frameChildren: restoreFrameChildren(l.frameChildren, st.frameChildBlobs || {})
 				};
 			}
-			return { ...l };
+			return { ...l, cornerRadius: l.cornerRadius ?? 25 };
 		});
 
 		selectedId = layers[0]?.id ?? 'background';
@@ -569,6 +570,7 @@
 			x: 50,
 			y: idx === 1 ? 80 : 18,
 			rotation: 0,
+			cornerRadius: 25,
 			visible: true
 		};
 		layers = [...layers, newLayer];
@@ -939,11 +941,16 @@
 				const boxH = fSize + padY * 2;
 
 				if (layer.preset === 'pill' || layer.preset === 'translucent') {
+					const tcr = Math.max(0, Math.min(100, layer.cornerRadius ?? 25));
 					ctx.save();
 					ctx.fillStyle = layer.bgColor;
 					ctx.globalAlpha = layer.preset === 'translucent' ? 0.65 : 1;
 					ctx.beginPath();
-					ctx.roundRect(-boxW / 2, -boxH / 2, boxW, boxH, fSize * 0.25);
+					if (tcr >= 99) {
+						ctx.ellipse(0, 0, boxW / 2, boxH / 2, 0, 0, Math.PI * 2);
+					} else {
+						ctx.roundRect(-boxW / 2, -boxH / 2, boxW, boxH, (Math.min(boxW, boxH) / 2) * (tcr / 100));
+					}
 					ctx.fill();
 					ctx.restore();
 				}
@@ -1277,6 +1284,11 @@
 						<label>{appState.L('Rotação', 'Rotation', 'Rotación')}: <strong>{selectedLayer.rotation}°</strong></label>
 						<input type="range" min="-180" max="180" bind:value={selectedLayer.rotation} />
 					</div>
+
+					<div class="slider-field">
+						<label>{appState.L('Suavização de Cantos', 'Corner Smoothness', 'Suavizado de Esquinas')}: <strong>{selectedLayer.cornerRadius ?? 25}%</strong></label>
+						<input type="range" min="0" max="100" bind:value={selectedLayer.cornerRadius} />
+					</div>
 					<div class="slider-field">
 						<label>{appState.L('Opacidade', 'Opacity', 'Opacidad')}: <strong>{selectedLayer.opacity}%</strong></label>
 						<input type="range" min="15" max="100" bind:value={selectedLayer.opacity} />
@@ -1346,6 +1358,11 @@
 					<div class="slider-field">
 						<label>{appState.L('Rotação', 'Rotation', 'Rotación')}: <strong>{selectedLayer.rotation}°</strong></label>
 						<input type="range" min="-180" max="180" bind:value={selectedLayer.rotation} />
+					</div>
+
+					<div class="slider-field">
+						<label>{appState.L('Suavização de Cantos', 'Corner Smoothness', 'Suavizado de Esquinas')}: <strong>{selectedLayer.cornerRadius ?? 25}%</strong></label>
+						<input type="range" min="0" max="100" bind:value={selectedLayer.cornerRadius} />
 					</div>
 
 					<button
@@ -1616,11 +1633,12 @@
 								{/if}
 							</div>
 						{:else}
+							{@const thumbCr = layer.cornerRadius ?? 25}
 							<div
 								class="stage-item stage-text-item preset-{layer.preset}"
 								class:selected={selectedId === layer.id}
 								class:is-interacting={interactionMode !== null && activeLayerId === layer.id}
-								style="left:{layer.x}%; top:{layer.y}%; transform: translate(-50%, -50%) rotate({layer.rotation}deg); font-family: '{layer.fontFamily}', sans-serif; font-size: clamp(16px, {layer.fontSize / 16}vw, {layer.fontSize * 0.72}px); color: {layer.color}; --pill-bg: {layer.bgColor}; --stroke-c: {layer.strokeColor};"
+								style="left:{layer.x}%; top:{layer.y}%; transform: translate(-50%, -50%) rotate({layer.rotation}deg); font-family: '{layer.fontFamily}', sans-serif; font-size: clamp(16px, {layer.fontSize / 16}vw, {layer.fontSize * 0.72}px); color: {layer.color}; --pill-bg: {layer.bgColor}; --stroke-c: {layer.strokeColor}; border-radius: {thumbCr >= 100 ? '50%' : `${(thumbCr / 2).toFixed(1)}%`};"
 								role="button"
 								tabindex="0"
 								onpointerdown={(e) => startDragLayer(layer, e)}
