@@ -1447,6 +1447,7 @@ export const api = {
 			perPage?: number;
 			transparentOnly?: boolean;
 			lang?: string;
+			imageType?: 'all' | 'photo' | 'illustration' | 'vector' | 'elements';
 		}
 	): Promise<{
 		provider: string;
@@ -1476,6 +1477,7 @@ export const api = {
 			transparentOnly: String(Boolean(opts.transparentOnly)),
 			lang: opts.lang ?? 'pt'
 		});
+		if (opts.imageType) params.set('imageType', opts.imageType);
 		const res = await fetch(`${API_BASE}/api/v1/gateway/ai/ai/stock-gallery?${params.toString()}`, {
 			headers: authHeaders(token)
 		});

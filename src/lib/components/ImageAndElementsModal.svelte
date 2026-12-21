@@ -5,6 +5,15 @@
 
 	export type ImageElementsTab = 'local' | 'elements' | 'ai';
 
+	interface ElementItem {
+		id: string;
+		title: string;
+		thumbUrl: string;
+		fullUrl: string;
+		width: number;
+		height: number;
+	}
+
 	let {
 		open = $bindable(false),
 		initialTab = 'local',
@@ -26,119 +35,13 @@
 	let localDragging = $state(false);
 	let localAutoCutout = $state(false);
 
-	// --- Aba Elementos (Iconify API) ---
-	const ICONIFY_API = 'https://api.iconify.design';
-	const COLORFUL_PREFIXES = ['fluent-emoji:', 'noto:', 'twemoji:', 'openmoji:', 'flat-color-icons:', 'emojione:', 'fxemoji:'];
-
-	const PT_ES_TO_EN: Record<string, string> = {
-		bigode: 'mustache',
-		bigote: 'mustache',
-		chapeu: 'hat',
-		sombrero: 'hat',
-		bone: 'cap',
-		gorra: 'cap',
-		oculos: 'glasses',
-		gafas: 'glasses',
-		lentes: 'glasses',
-		coroa: 'crown',
-		corona: 'crown',
-		barba: 'beard',
-		fogo: 'fire',
-		fuego: 'fire',
-		estrela: 'star',
-		estrella: 'star',
-		coracao: 'heart',
-		corazon: 'heart',
-		seta: 'arrow',
-		flecha: 'arrow',
-		brilho: 'sparkle',
-		brillo: 'sparkle',
-		raio: 'lightning',
-		rayo: 'lightning',
-		festa: 'party',
-		fiesta: 'party',
-		presente: 'gift',
-		regalo: 'gift',
-		trofeu: 'trophy',
-		trofeo: 'trophy',
-		sol: 'sun',
-		lua: 'moon',
-		luna: 'moon',
-		nuvem: 'cloud',
-		nube: 'cloud',
-		flor: 'flower',
-		palmeira: 'palm',
-		palmera: 'palm',
-		arvore: 'tree',
-		arbol: 'tree',
-		camera: 'camera',
-		camara: 'camera',
-		musica: 'music',
-		microfone: 'microphone',
-		microfono: 'microphone',
-		balao: 'balloon',
-		globo: 'balloon',
-		foguete: 'rocket',
-		cohete: 'rocket',
-		cafe: 'coffee',
-		pizza: 'pizza',
-		hamburguer: 'burger',
-		bolo: 'cake',
-		pastel: 'cake',
-		dinheiro: 'money',
-		dinero: 'money',
-		diamante: 'gem',
-		anel: 'ring',
-		anillo: 'ring',
-		borboleta: 'butterfly',
-		mariposa: 'butterfly',
-		cachorro: 'dog',
-		perro: 'dog',
-		gato: 'cat',
-		carro: 'car',
-		coche: 'car',
-		aviao: 'airplane',
-		avion: 'airplane',
-		selo: 'badge',
-		megafone: 'megaphone',
-		megafono: 'megaphone',
-		desconto: 'sale',
-		oferta: 'sale',
-		gravata: 'necktie',
-		corbata: 'necktie',
-		laco: 'ribbon',
-		fantasma: 'ghost',
-		caveira: 'skull',
-		calavera: 'skull',
-		explosao: 'boom',
-		explosion: 'boom',
-		futebol: 'soccer',
-		futbol: 'soccer',
-		bola: 'ball',
-		pelota: 'ball',
-		medalha: 'medal',
-		medalla: 'medal',
-		celular: 'phone',
-		telefone: 'phone',
-		relogio: 'clock',
-		reloj: 'clock',
-		casa: 'house',
-		loja: 'shop',
-		tienda: 'shop',
-		carrinho: 'cart',
-		estrela_cadente: 'star',
-		sorriso: 'smile',
-		sonrisa: 'smile',
-		beijo: 'kiss',
-		beso: 'kiss'
-	};
-
+	// --- Aba Elementos (Pixabay Vetores & Ilustrações Transparentes) ---
 	interface ElementCategory {
 		id: string;
 		labelPt: string;
 		labelEn: string;
 		labelEs: string;
-		queries: string[];
+		query: string;
 	}
 
 	const ELEMENT_CATEGORIES: ElementCategory[] = [
@@ -147,94 +50,96 @@
 			labelPt: '🎩 Acessórios (Chapéu, Bigode, Óculos, Coroa)',
 			labelEn: '🎩 Accessories (Hat, Mustache, Glasses, Crown)',
 			labelEs: '🎩 Accesorios (Sombrero, Bigote, Gafas, Corona)',
-			queries: ['hat', 'mustache', 'glasses', 'crown']
+			query: 'hat glasses crown mustache'
+		},
+		{
+			id: 'badges',
+			labelPt: '🏷️ Selos, Faixas, Setas & Promoções',
+			labelEn: '🏷️ Badges, Ribbons, Arrows & Promos',
+			labelEs: '🏷️ Sellos, Cintas, Flechas y Promos',
+			query: 'sale badge ribbon arrow'
+		},
+		{
+			id: 'frames',
+			labelPt: '🖼️ Molduras, Bordas & Banners',
+			labelEn: '🖼️ Frames, Borders & Banners',
+			labelEs: '🖼️ Marcos, Bordes y Banners',
+			query: 'frame border banner decoration'
 		},
 		{
 			id: 'effects',
-			labelPt: '✨ Brilhos, Efeitos & Reações',
-			labelEn: '✨ Sparkles, Effects & Reactions',
-			labelEs: '✨ Brillos, Efectos y Reacciones',
-			queries: ['sparkle', 'fire', 'star', 'trophy']
-		},
-		{
-			id: 'arrows',
-			labelPt: '➡️ Setas, Selos & Promoções',
-			labelEn: '➡️ Arrows, Badges & Promos',
-			labelEs: '➡️ Flechas, Sellos y Promos',
-			queries: ['arrow', 'megaphone', 'gift', 'badge']
+			labelPt: '✨ Brilhos, Estrelas, Fogo & Efeitos',
+			labelEn: '✨ Sparkles, Stars, Fire & Effects',
+			labelEs: '✨ Brillos, Estrellas, Fuego y Efectos',
+			query: 'sparkle star fire burst glow'
 		},
 		{
 			id: 'scene',
 			labelPt: '🌴 Objetos de Cenário & Natureza',
 			labelEn: '🌴 Scene Props & Nature',
 			labelEs: '🌴 Objetos de Escenario y Naturaleza',
-			queries: ['sun', 'palm', 'flower', 'cloud']
+			query: 'flower leaf sun cloud palm tree'
 		},
 		{
 			id: 'party',
-			labelPt: '🎉 Festas, Aniversário & Comemoração',
-			labelEn: '🎉 Party, Birthday & Celebration',
-			labelEs: '🎉 Fiestas, Cumpleaños y Celebración',
-			queries: ['party', 'balloon', 'cake', 'confetti']
+			labelPt: '🎉 Festas, Balões & Aniversário',
+			labelEn: '🎉 Party, Balloons & Birthday',
+			labelEs: '🎉 Fiestas, Globos y Cumpleaños',
+			query: 'balloon confetti party cake gift'
 		},
 		{
 			id: 'food',
 			labelPt: '🍔 Comidas, Bebidas & Delivery',
 			labelEn: '🍔 Food, Drinks & Delivery',
 			labelEs: '🍔 Comidas, Bebidas y Delivery',
-			queries: ['pizza', 'burger', 'coffee', 'drink']
+			query: 'pizza burger coffee drink food'
 		},
 		{
 			id: 'animals',
 			labelPt: '🐾 Animais & Pets',
 			labelEn: '🐾 Animals & Pets',
 			labelEs: '🐾 Animales y Mascotas',
-			queries: ['dog', 'cat', 'butterfly', 'lion']
+			query: 'dog cat butterfly bird animal'
 		},
 		{
 			id: 'business',
 			labelPt: '💼 Negócios, Finanças & E-commerce',
 			labelEn: '💼 Business, Finance & E-commerce',
 			labelEs: '💼 Negocios, Finanzas y E-commerce',
-			queries: ['money', 'shopping', 'chart', 'briefcase']
+			query: 'shopping cart money icon megaphone'
 		},
 		{
 			id: 'social',
 			labelPt: '🎵 Música, Vídeo & Redes Sociais',
 			labelEn: '🎵 Music, Video & Social Media',
 			labelEs: '🎵 Música, Video y Redes Sociales',
-			queries: ['music', 'camera', 'microphone', 'video']
+			query: 'music microphone camera social icon'
 		},
 		{
 			id: 'sports',
-			labelPt: '⚽ Esportes, Fitness & Jogos',
-			labelEn: '⚽ Sports, Fitness & Games',
-			labelEs: '⚽ Deportes, Fitness y Juegos',
-			queries: ['soccer', 'basketball', 'medal', 'game']
-		},
-		{
-			id: 'travel',
-			labelPt: '🚗 Transportes & Viagem',
-			labelEn: '🚗 Transport & Travel',
-			labelEs: '🚗 Transportes y Viajes',
-			queries: ['rocket', 'airplane', 'car', 'beach']
+			labelPt: '⚽ Esportes, Troféus & Jogos',
+			labelEn: '⚽ Sports, Trophies & Games',
+			labelEs: '⚽ Deportes, Trofeos y Juegos',
+			query: 'trophy medal soccer ball game'
 		},
 		{
 			id: 'love',
-			labelPt: '❤️ Amor, Família & Emoções',
-			labelEn: '❤️ Love, Family & Emotions',
-			labelEs: '❤️ Amor, Familia y Emociones',
-			queries: ['heart', 'smile', 'kiss', 'ring']
+			labelPt: '❤️ Corações, Emojis & Emoções',
+			labelEn: '❤️ Hearts, Emojis & Emotions',
+			labelEs: '❤️ Corazones, Emojis y Emociones',
+			query: 'heart emoji smile love'
 		}
 	];
 
 	let activeCategory = $state<string>('accessories');
 	let elementQuery = $state('');
-	let iconResults = $state<string[]>([]);
-	let brokenIcons = $state<Record<string, boolean>>({});
+	let elementResults = $state<ElementItem[]>([]);
+	let elementPage = $state(1);
+	let elementTotal = $state(0);
+	let brokenIds = $state<Record<string, boolean>>({});
 	let loadingElements = $state(false);
-	let pickingIconId = $state<string | null>(null);
-	const categoryCache = new Map<string, string[]>();
+	let pickingElementId = $state<string | null>(null);
+	let elementAutoCutout = $state(false);
 
 	// --- Aba IA ---
 	let aiPrompt = $state('');
@@ -244,161 +149,92 @@
 
 	let isPaidPlan = $derived(appState.user?.planTier === 'Paid' || appState.user?.planTier === 'Admin');
 
-	// Só sincroniza a aba inicial quando o modal ABRE (evita resetar aba ao digitar na busca!)
+	function pixabayLang(): string {
+		if (appState.locale === 'pt-BR') return 'pt';
+		if (appState.locale === 'es-419') return 'es';
+		return 'en';
+	}
+
+	// Só sincroniza a aba inicial quando o modal ABRE (nunca reinicia a aba ao digitar na busca!)
 	$effect(() => {
 		if (open && !wasOpen) {
 			wasOpen = true;
 			activeTab = initialTab;
 			modalError = null;
-			if (iconResults.length === 0) {
-				void loadCategoryElements(activeCategory);
+			if (initialTab === 'elements' && elementResults.length === 0) {
+				void fetchPixabayElements(1, false);
 			}
 		} else if (!open && wasOpen) {
 			wasOpen = false;
 		}
 	});
 
-	function normalizeQueryToEnglish(raw: string): string {
-		const cleaned = raw
-			.trim()
-			.toLowerCase()
-			.normalize('NFD')
-			.replace(/[\u0300-\u036f]/g, '');
-		if (!cleaned) return '';
-		const words = cleaned.split(/\s+/).map((w) => PT_ES_TO_EN[w] ?? w);
-		return words.join(' ');
-	}
-
-	function sortColorfulFirst(icons: string[]): string[] {
-		const unique = Array.from(new Set(icons));
-		return unique.sort((a, b) => {
-			const aIdx = COLORFUL_PREFIXES.findIndex((p) => a.startsWith(p));
-			const bIdx = COLORFUL_PREFIXES.findIndex((p) => b.startsWith(p));
-			const aScore = aIdx === -1 ? 99 : aIdx;
-			const bScore = bIdx === -1 ? 99 : bIdx;
-			return aScore - bScore;
-		});
-	}
-
-	async function fetchIconifyQuery(term: string, limit = 24): Promise<string[]> {
-		const prefixes = 'fluent-emoji,noto,twemoji,openmoji,flat-color-icons,game-icons,mdi';
-		const url = `${ICONIFY_API}/search?query=${encodeURIComponent(term)}&limit=${limit}&prefixes=${encodeURIComponent(prefixes)}`;
-		const res = await fetch(url);
-		if (!res.ok) return [];
-		const data = (await res.json()) as { icons?: string[] };
-		return data.icons ?? [];
-	}
-
-	async function loadCategoryElements(catId: string) {
-		activeCategory = catId;
-		modalError = null;
-		brokenIcons = {};
-
-		const cached = categoryCache.get(catId);
-		if (cached && cached.length > 0) {
-			iconResults = cached;
+	async function fetchPixabayElements(page = 1, append = false) {
+		if (!token) {
+			modalError = appState.t.authRequiredBanner;
 			return;
 		}
-
-		const cat = ELEMENT_CATEGORIES.find((c) => c.id === catId) ?? ELEMENT_CATEGORIES[0];
-		loadingElements = true;
-		try {
-			const batches = await Promise.all(cat.queries.map((q) => fetchIconifyQuery(q, 14)));
-			const merged = sortColorfulFirst(batches.flat()).slice(0, 48);
-			categoryCache.set(catId, merged);
-			iconResults = merged;
-		} catch {
-			modalError = appState.L(
-				'Não foi possível carregar os elementos agora. Tente novamente em instantes.',
-				'Could not load elements right now. Please try again shortly.',
-				'No se pudieron cargar los elementos ahora. Inténtalo de nuevo en unos instantes.'
-			);
-		} finally {
-			loadingElements = false;
-		}
-	}
-
-	async function searchIconifyElements() {
-		const q = normalizeQueryToEnglish(elementQuery);
-		if (!q) {
-			await loadCategoryElements(activeCategory);
-			return;
-		}
+		const cat = ELEMENT_CATEGORIES.find((c) => c.id === activeCategory) ?? ELEMENT_CATEGORIES[0];
+		const q = elementQuery.trim() || cat.query;
 		loadingElements = true;
 		modalError = null;
-		brokenIcons = {};
-		try {
-			let icons = await fetchIconifyQuery(q, 48);
-			if (icons.length === 0) {
-				// Fallback sem filtro de prefixos para encontrar qualquer ícone existente no catálogo global
-				const res = await fetch(`${ICONIFY_API}/search?query=${encodeURIComponent(q)}&limit=48`);
-				if (res.ok) {
-					const data = (await res.json()) as { icons?: string[] };
-					icons = data.icons ?? [];
-				}
-			}
-			iconResults = sortColorfulFirst(icons).slice(0, 48);
-		} catch {
-			modalError = appState.L(
-				'Não foi possível buscar novos elementos agora. Tente outra palavra ou escolha uma categoria.',
-				'Could not search elements right now. Try another keyword or pick a category.',
-				'No se pudieron buscar elementos ahora. Intenta otra palabra o elige una categoría.'
-			);
-		} finally {
-			loadingElements = false;
+		if (!append) {
+			brokenIds = {};
 		}
-	}
-
-	function iconPreviewUrl(iconId: string): string {
-		const [prefix, name] = iconId.split(':');
-		return `${ICONIFY_API}/${encodeURIComponent(prefix)}/${encodeURIComponent(name)}.svg?height=128`;
-	}
-
-	async function pickIconifyElement(iconId: string) {
-		pickingIconId = iconId;
-		modalError = null;
 		try {
-			const [prefix, name] = iconId.split(':');
-			const svgUrl = `${ICONIFY_API}/${encodeURIComponent(prefix)}/${encodeURIComponent(name)}.svg?height=512`;
-			const res = await fetch(svgUrl);
-			if (!res.ok) throw new Error('Falha ao baixar elemento');
-			let svgText = await res.text();
-			if (!svgText.includes('xmlns=')) {
-				svgText = svgText.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
-			}
-			const svgBlob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
-			const svgObjUrl = URL.createObjectURL(svgBlob);
-			try {
-				const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-					const el = new Image();
-					el.onload = () => resolve(el);
-					el.onerror = () => reject(new Error('Falha ao carregar elemento'));
-					el.src = svgObjUrl;
-				});
-				const size = 512;
-				const canvas = document.createElement('canvas');
-				canvas.width = size;
-				canvas.height = size;
-				const ctx = canvas.getContext('2d');
-				if (!ctx) throw new Error('Canvas indisponível');
-				const ratio = Math.min(size / Math.max(1, img.naturalWidth || size), size / Math.max(1, img.naturalHeight || size));
-				const dw = (img.naturalWidth || size) * ratio;
-				const dh = (img.naturalHeight || size) * ratio;
-				ctx.clearRect(0, 0, size, size);
-				ctx.drawImage(img, (size - dw) / 2, (size - dh) / 2, dw, dh);
-				const pngBlob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
-				if (!pngBlob) throw new Error('Falha ao preparar imagem');
-				const safeName = `${name.replace(/[^a-z0-9_-]/gi, '_')}.png`;
-				const file = new File([pngBlob], safeName, { type: 'image/png' });
-				await onSelectFile(file, { isElement: true, backgroundRemoved: true, label: name });
-				open = false;
-			} finally {
-				URL.revokeObjectURL(svgObjUrl);
-			}
+			const res = await api.searchStockGallery(token, {
+				query: q,
+				page,
+				perPage: 24,
+				transparentOnly: true,
+				lang: elementQuery.trim() ? pixabayLang() : 'en',
+				imageType: 'elements'
+			});
+			const mapped: ElementItem[] = (res.items ?? []).map((it) => ({
+				id: it.id,
+				title: it.title,
+				thumbUrl: it.thumbUrl,
+				fullUrl: it.fullUrl,
+				width: it.width,
+				height: it.height
+			}));
+			elementPage = page;
+			elementTotal = res.totalResults ?? mapped.length;
+			elementResults = append ? [...elementResults, ...mapped] : mapped;
 		} catch (e) {
 			modalError = toUserSafeError(e, appState.locale);
 		} finally {
-			pickingIconId = null;
+			loadingElements = false;
+		}
+	}
+
+	async function pickPixabayElement(item: ElementItem) {
+		if (!token) {
+			modalError = appState.t.authRequiredBanner;
+			return;
+		}
+		pickingElementId = item.id;
+		modalError = null;
+		try {
+			const safeBase = (item.title.split(',')[0] || 'elemento')
+				.trim()
+				.replace(/[^a-z0-9_-]/gi, '_')
+				.slice(0, 32);
+			const imported = await api.importStockGalleryImage(token, {
+				imageUrl: item.fullUrl,
+				fileName: `${safeBase || 'elemento'}.png`,
+				removeBackground: elementAutoCutout
+			});
+			await onSelectFile(imported.file, {
+				isElement: true,
+				backgroundRemoved: true,
+				label: item.title.split(',')[0]?.trim() || 'Elemento'
+			});
+			open = false;
+		} catch (e) {
+			modalError = toUserSafeError(e, appState.locale);
+		} finally {
+			pickingElementId = null;
 		}
 	}
 
@@ -468,7 +304,7 @@
 				<div>
 					<h3>
 						{#if activeTab === 'elements'}
-							🧩 {appState.L('Elementos & Stickers', 'Elements & Stickers', 'Elementos y Stickers')}
+							🧩 {appState.L('Elementos — Vetores & Ilustrações Transparentes', 'Elements — Transparent Vectors & Illustrations', 'Elementos — Vectores e Ilustraciones Transparentes')}
 						{:else if activeTab === 'ai'}
 							✨ {appState.L('Adicionar Imagem com IA', 'Add Image with AI', 'Agregar Imagen con IA')}
 						{:else}
@@ -477,9 +313,9 @@
 					</h3>
 					<span class="muted" style="font-size: 0.78rem;">
 						{appState.L(
-							'Carregue do dispositivo, escolha stickers prontos ou crie sob medida com IA.',
-							'Upload from device, pick ready-to-use stickers, or generate custom art with AI.',
-							'Sube desde tu dispositivo, elige stickers listos o genera arte a medida con IA.'
+							'Carregue do dispositivo, escolha vetores e ilustrações transparentes ou crie sob medida com IA.',
+							'Upload from device, pick transparent vectors & illustrations, or generate custom art with AI.',
+							'Sube desde tu dispositivo, elige vectores e ilustraciones transparentes o genera arte a medida con IA.'
 						)}
 					</span>
 				</div>
@@ -505,7 +341,7 @@
 					onclick={() => {
 						activeTab = 'elements';
 						modalError = null;
-						if (iconResults.length === 0) void loadCategoryElements(activeCategory);
+						if (elementResults.length === 0) void fetchPixabayElements(1, false);
 					}}
 				>
 					🧩 {appState.L('Elementos', 'Elements', 'Elementos')}
@@ -595,8 +431,9 @@
 							<select
 								value={activeCategory}
 								onchange={(e) => {
+									activeCategory = (e.currentTarget as HTMLSelectElement).value;
 									elementQuery = '';
-									void loadCategoryElements((e.currentTarget as HTMLSelectElement).value);
+									void fetchPixabayElements(1, false);
 								}}
 							>
 								{#each ELEMENT_CATEGORIES as cat}
@@ -611,55 +448,82 @@
 							class="ie-search-row"
 							onsubmit={(e) => {
 								e.preventDefault();
-								void searchIconifyElements();
+								void fetchPixabayElements(1, false);
 							}}
 						>
 							<input
 								type="search"
 								bind:value={elementQuery}
 								placeholder={appState.L(
-									'Buscar: bigode, chapéu, óculos, coroa, seta, fogo, festa...',
-									'Search: mustache, hat, glasses, crown, arrow, fire, party...',
-									'Buscar: bigote, sombrero, gafas, corona, flecha, fuego, fiesta...'
+									'Buscar elementos: bigode, chapéu, óculos, moldura, selo, fogo, festa...',
+									'Search elements: mustache, hat, glasses, frame, badge, fire, party...',
+									'Buscar elementos: bigote, sombrero, gafas, marco, sello, fuego, fiesta...'
 								)}
 							/>
 							<button type="submit" class="btn btn-secondary" class:btn-loading={loadingElements} disabled={loadingElements}>
 								🔍 {appState.L('Buscar', 'Search', 'Buscar')}
 							</button>
 						</form>
+
+						<label class="ie-check">
+							<input type="checkbox" bind:checked={elementAutoCutout} style="width: auto;" />
+							<span>
+								{appState.L(
+									'Forçar recorte de fundo com IA ao importar (use caso o vetor tenha fundo branco)',
+									'Force AI background cutout on import (use if a vector has a white background)',
+									'Forzar recorte de fondo con IA al importar (úsalo si el vector tiene fondo blanco)'
+								)}
+							</span>
+						</label>
 					</div>
 
-					{#if loadingElements}
+					{#if loadingElements && elementResults.length === 0}
 						<div class="muted" style="text-align: center; padding: 2rem;">
-							⏳ {appState.L('Carregando elementos...', 'Loading elements...', 'Cargando elementos...')}
+							⏳ {appState.L('Carregando vetores e ilustrações transparentes...', 'Loading transparent vectors and illustrations...', 'Cargando vectores e ilustraciones transparentes...')}
 						</div>
-					{:else if iconResults.filter((id) => !brokenIcons[id]).length === 0}
+					{:else if elementResults.filter((it) => !brokenIds[it.id]).length === 0}
 						<div class="muted" style="text-align: center; padding: 2rem;">
 							{appState.L('Nenhum elemento encontrado. Tente outro termo ou categoria.', 'No elements found. Try another term or category.', 'No se encontraron elementos. Prueba otro término o categoría.')}
 						</div>
 					{:else}
 						<div class="ie-grid">
-							{#each iconResults as iconId (iconId)}
-								{#if !brokenIcons[iconId]}
+							{#each elementResults as item (item.id)}
+								{#if !brokenIds[item.id]}
 									<button
 										type="button"
 										class="ie-tile"
-										class:btn-loading={pickingIconId === iconId}
-										disabled={pickingIconId !== null}
-										title={iconId.split(':')[1] || iconId}
-										onclick={() => void pickIconifyElement(iconId)}
+										class:btn-loading={pickingElementId === item.id}
+										disabled={pickingElementId !== null}
+										title={item.title}
+										onclick={() => void pickPixabayElement(item)}
 									>
-										<img
-											src={iconPreviewUrl(iconId)}
-											alt={iconId.split(':')[1] || iconId}
-											loading="lazy"
-											onerror={() => (brokenIcons = { ...brokenIcons, [iconId]: true })}
-										/>
-										<span class="ie-tile-name">{(iconId.split(':')[1] || iconId).replace(/-/g, ' ')}</span>
+										<div class="ie-thumb-box checkerboard">
+											<img
+												src={item.thumbUrl}
+												alt={item.title}
+												loading="lazy"
+												onerror={() => (brokenIds = { ...brokenIds, [item.id]: true })}
+											/>
+										</div>
+										<span class="ie-tile-name">{item.title.split(',')[0]?.trim() || 'Elemento'}</span>
 									</button>
 								{/if}
 							{/each}
 						</div>
+
+						{#if elementResults.length < elementTotal}
+							<button
+								type="button"
+								class="btn btn-secondary full"
+								class:btn-loading={loadingElements}
+								disabled={loadingElements}
+								onclick={() => void fetchPixabayElements(elementPage + 1, true)}
+							>
+								{loadingElements
+									? appState.L('Carregando mais...', 'Loading more...', 'Cargando más...')
+									: appState.L('Carregar mais elementos', 'Load more elements', 'Cargar más elementos')}
+							</button>
+						{/if}
 					{/if}
 				</div>
 			{:else}
@@ -725,7 +589,7 @@
 		padding: 1rem;
 	}
 	.ie-modal {
-		width: min(760px, 100%);
+		width: min(820px, 100%);
 		max-height: 88vh;
 		display: flex;
 		flex-direction: column;
@@ -820,17 +684,16 @@
 	}
 	.ie-grid {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-		gap: 0.55rem;
+		grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+		gap: 0.6rem;
 		padding-bottom: 0.25rem;
 	}
 	.ie-tile {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		justify-content: center;
-		gap: 0.35rem;
-		padding: 0.65rem 0.4rem;
+		gap: 0.38rem;
+		padding: 0.45rem;
 		border-radius: 12px;
 		border: 1px solid var(--border);
 		background: var(--surface-2);
@@ -841,16 +704,26 @@
 		transform: translateY(-2px);
 		border-color: var(--brand-accent);
 	}
-	.ie-tile img {
-		width: 48px;
-		height: 48px;
+	.ie-thumb-box {
+		width: 100%;
+		aspect-ratio: 1 / 1;
+		border-radius: 8px;
+		overflow: hidden;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 0.25rem;
+	}
+	.ie-thumb-box img {
+		max-width: 100%;
+		max-height: 100%;
 		object-fit: contain;
 	}
 	.ie-tile-name {
-		font-size: 0.68rem;
+		font-size: 0.7rem;
 		color: var(--text-muted);
 		text-align: center;
-		line-height: 1.2;
+		line-height: 1.25;
 		overflow-wrap: anywhere;
 		word-break: break-word;
 	}
