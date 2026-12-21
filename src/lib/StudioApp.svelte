@@ -534,7 +534,7 @@
 			action: () => {
 				formatosMode = 'single';
 				convFormat = 'webp';
-				navigateTo('formatos');
+				navigateTo('formatos', true);
 			}
 		},
 		{
@@ -551,7 +551,7 @@
 			action: () => {
 				formatosMode = 'single';
 				convFormat = 'ico';
-				navigateTo('formatos');
+				navigateTo('formatos', true);
 			}
 		},
 		{
@@ -567,7 +567,7 @@
 			],
 			action: () => {
 				formatosMode = 'batch';
-				navigateTo('formatos');
+				navigateTo('formatos', true);
 			}
 		},
 		{
@@ -584,7 +584,7 @@
 			],
 			action: () => {
 				formatosMode = 'multi-files';
-				navigateTo('formatos');
+				navigateTo('formatos', true);
 			}
 		},
 		{
@@ -819,9 +819,87 @@
 		}
 	});
 
-	function navigateTo(nextSection: SectionSlug) {
+	// --- Navegação e reset de estado por aba ---
+	let tabResetNonce = $state(0);
+	let lastVisitedSection: SectionSlug | null = null;
+	let skipNextSectionModeReset = false;
+
+	// --- Barra de carregamento interna no botão (ex.: Troca de Formato sem desfoque) ---
+	let buttonLoadProgress = $state(0);
+	let buttonLoadTimer: ReturnType<typeof setInterval> | null = null;
+
+	function startButtonLoadProgress() {
+		if (buttonLoadTimer) {
+			clearInterval(buttonLoadTimer);
+			buttonLoadTimer = null;
+		}
+		buttonLoadProgress = 12;
+		buttonLoadTimer = setInterval(() => {
+			if (buttonLoadProgress < 70) {
+				buttonLoadProgress = Math.min(70, buttonLoadProgress + 10);
+			} else if (buttonLoadProgress < 92) {
+				buttonLoadProgress = Math.min(92, buttonLoadProgress + 3);
+			}
+		}, 260);
+	}
+
+	function stopButtonLoadProgress() {
+		if (buttonLoadTimer) {
+			clearInterval(buttonLoadTimer);
+			buttonLoadTimer = null;
+		}
+		buttonLoadProgress = 100;
+		setTimeout(() => {
+			if (!busy) buttonLoadProgress = 0;
+		}, 220);
+	}
+
+	function resetSectionToInitialState(targetSection: SectionSlug, preservePresetMode = false) {
 		mobileMenuOpen = false;
 		langMenuOpen = false;
+		errorMessage = null;
+		statusMessage = null;
+		convMultiLimitWarning = null;
+		previewFineTuneActive = false;
+		previewFineTuneFile = null;
+		previewFineTuneExporter = null;
+		previewResult = null;
+		activePreviewItem = null;
+		ecomShowFormatsModal = false;
+		createLauncherOpen = false;
+		quickPaletteOpen = false;
+
+		if (!preservePresetMode) {
+			formatosMode = null;
+			aiStudioMode = null;
+			thumbSubTab = 'studio';
+		}
+		if (targetSection === 'inicio') {
+			homeSearch = '';
+		}
+		tabResetNonce += 1;
+	}
+
+	$effect(() => {
+		const current = section;
+		if (lastVisitedSection !== null && lastVisitedSection !== current) {
+			const preserve = skipNextSectionModeReset;
+			skipNextSectionModeReset = false;
+			resetSectionToInitialState(current, preserve);
+		}
+		lastVisitedSection = current;
+	});
+
+	function navigateTo(nextSection: SectionSlug, preservePresetMode = false) {
+		mobileMenuOpen = false;
+		langMenuOpen = false;
+		if (preservePresetMode) {
+			skipNextSectionModeReset = true;
+		}
+		if (nextSection === section) {
+			resetSectionToInitialState(nextSection, preservePresetMode);
+			return;
+		}
 		void goto(buildLocalizedUrl(langSlug, nextSection));
 	}
 
@@ -1110,17 +1188,32 @@
 		statusMessage = okMsg;
 	}
 
-	async function runAction(fn: () => Promise<void>, loadingLabel?: string) {
+	async function runAction(
+		fn: () => Promise<void>,
+		options?: string | { useOverlay?: boolean; loadingLabel?: string }
+	) {
 		clearOutput();
 		busy = true;
-		appState.startGlobalLoading(loadingLabel);
+		const useOverlay = typeof options === 'string' ? true : (options?.useOverlay ?? true);
+		const loadingLabel = typeof options === 'string' ? options : options?.loadingLabel;
+
+		if (useOverlay) {
+			appState.startGlobalLoading(loadingLabel);
+		} else {
+			startButtonLoadProgress();
+		}
+
 		try {
 			await fn();
 		} catch (err) {
 			errorMessage = toUserSafeError(err, appState.locale);
 		} finally {
 			busy = false;
-			appState.stopGlobalLoading();
+			if (useOverlay) {
+				appState.stopGlobalLoading();
+			} else {
+				stopButtonLoadProgress();
+			}
 		}
 	}
 
@@ -1635,7 +1728,7 @@
 					class="brand-rail-btn"
 					href={buildLocalizedUrl(langSlug, 'inicio')}
 					title="MyImgTools — Início"
-					onclick={() => (mobileMenuOpen = false)}
+					onclick={() => resetSectionToInitialState('inicio')}
 				>
 					<img src="/brand-app-icon.png" alt="MyImgTools" class="brand-icon-img" />
 					<div class="brand-text" class:mobile-force-show={true} class:desktop-hidden={!sidebarExpanded}>
@@ -1683,7 +1776,7 @@
 					title={appState.t.railHome}
 					aria-label={appState.t.railHome}
 					href={buildLocalizedUrl(langSlug, 'inicio')}
-					onclick={() => (mobileMenuOpen = false)}
+					onclick={() => resetSectionToInitialState('inicio')}
 				>
 					<span class="rail-ico" aria-hidden="true">🏠</span>
 					<span class="rail-label">{appState.t.railHome}</span>
@@ -1695,7 +1788,7 @@
 					title={appState.t.railLibrary}
 					aria-label={appState.t.railLibrary}
 					href={buildLocalizedUrl(langSlug, 'biblioteca')}
-					onclick={() => (mobileMenuOpen = false)}
+					onclick={() => resetSectionToInitialState('biblioteca')}
 				>
 					<span class="rail-ico" aria-hidden="true">📚</span>
 					<span class="rail-label">{appState.t.railLibrary}</span>
@@ -1707,7 +1800,7 @@
 					title={appState.t.railFormat}
 					aria-label={appState.t.railFormat}
 					href={buildLocalizedUrl(langSlug, 'formatos')}
-					onclick={() => (mobileMenuOpen = false)}
+					onclick={() => resetSectionToInitialState('formatos')}
 				>
 					<span class="rail-ico" aria-hidden="true">🔄</span>
 					<span class="rail-label">{appState.t.railFormat}</span>
@@ -1719,7 +1812,7 @@
 					title={appState.t.railEcommerce}
 					aria-label={appState.t.railEcommerce}
 					href={buildLocalizedUrl(langSlug, 'ecommerce')}
-					onclick={() => (mobileMenuOpen = false)}
+					onclick={() => resetSectionToInitialState('ecommerce')}
 				>
 					<span class="rail-ico" aria-hidden="true">🛒</span>
 					<span class="rail-label">{appState.t.railEcommerce}</span>
@@ -1731,7 +1824,7 @@
 					title={appState.t.railCrop}
 					aria-label={appState.t.railCrop}
 					href={buildLocalizedUrl(langSlug, 'recorte')}
-					onclick={() => (mobileMenuOpen = false)}
+					onclick={() => resetSectionToInitialState('recorte')}
 				>
 					<span class="rail-ico" aria-hidden="true">✂️</span>
 					<span class="rail-label">{appState.t.railCrop}</span>
@@ -1743,7 +1836,7 @@
 					title={appState.t.railAi}
 					aria-label={appState.t.railAi}
 					href={buildLocalizedUrl(langSlug, 'ia-studio')}
-					onclick={() => (mobileMenuOpen = false)}
+					onclick={() => resetSectionToInitialState('ia-studio')}
 				>
 					<span class="rail-ico" aria-hidden="true">✨</span>
 					<span class="rail-label">{appState.t.railAi}</span>
@@ -1755,7 +1848,7 @@
 					title={appState.t.railThumbnails}
 					aria-label={appState.t.railThumbnails}
 					href={buildLocalizedUrl(langSlug, 'thumbnails')}
-					onclick={() => (mobileMenuOpen = false)}
+					onclick={() => resetSectionToInitialState('thumbnails')}
 				>
 					<span class="rail-ico" aria-hidden="true">🎬</span>
 					<span class="rail-label">{appState.t.railThumbnails}</span>
@@ -1767,7 +1860,7 @@
 					title={appState.t.railFlyers}
 					aria-label={appState.t.railFlyers}
 					href={buildLocalizedUrl(langSlug, 'flyers')}
-					onclick={() => (mobileMenuOpen = false)}
+					onclick={() => resetSectionToInitialState('flyers')}
 				>
 					<span class="rail-ico" aria-hidden="true">📰</span>
 					<span class="rail-label">{appState.t.railFlyers}</span>
@@ -1779,7 +1872,7 @@
 					title={appState.t.railSocialMedia}
 					aria-label={appState.t.railSocialMedia}
 					href={buildLocalizedUrl(langSlug, 'social-midia')}
-					onclick={() => (mobileMenuOpen = false)}
+					onclick={() => resetSectionToInitialState('social-midia')}
 				>
 					<span class="rail-ico" aria-hidden="true">📱</span>
 					<span class="rail-label">{appState.t.railSocialMedia}</span>
@@ -1794,7 +1887,7 @@
 					title={appState.t.railBilling}
 					aria-label={appState.t.railBilling}
 					href={buildLocalizedUrl(langSlug, 'planos')}
-					onclick={() => (mobileMenuOpen = false)}
+					onclick={() => resetSectionToInitialState('planos')}
 				>
 					<span class="rail-ico" aria-hidden="true">💳</span>
 					<span class="rail-label">{appState.t.railBilling}</span>
@@ -2376,19 +2469,24 @@
 
 							<button
 								class="btn btn-primary full"
+								class:btn-loading={busy}
+								style={busy ? `--btn-progress: ${buttonLoadProgress}%` : ''}
 								disabled={busy || !convFile}
 								onclick={() =>
-									runAction(async () => {
-										const token = requireToken();
-										const res = await api.convertImage(
-											token,
-											convFile!,
-											convFormat,
-											convQuality,
-											convFormat === 'ico' ? convIcoSizes : undefined
-										);
-										await showPreview(res);
-									})}
+									runAction(
+										async () => {
+											const token = requireToken();
+											const res = await api.convertImage(
+												token,
+												convFile!,
+												convFormat,
+												convQuality,
+												convFormat === 'ico' ? convIcoSizes : undefined
+											);
+											await showPreview(res);
+										},
+										{ useOverlay: false }
+									)}
 							>
 								{busy ? appState.t.processing : appState.t.convertNow}
 							</button>
@@ -2434,19 +2532,24 @@
 
 							<button
 								class="btn btn-primary full"
+								class:btn-loading={busy}
+								style={busy ? `--btn-progress: ${buttonLoadProgress}%` : ''}
 								disabled={busy || !convBatchFile}
 								onclick={() =>
-									runAction(async () => {
-										const token = requireToken();
-										const res = await api.convertBatchZip(
-											token,
-											convBatchFile!,
-											convBatchFormats.join(','),
-											convQuality,
-											convIcoSizes
-										);
-										await showPreview(res);
-									})}
+									runAction(
+										async () => {
+											const token = requireToken();
+											const res = await api.convertBatchZip(
+												token,
+												convBatchFile!,
+												convBatchFormats.join(','),
+												convQuality,
+												convIcoSizes
+											);
+											await showPreview(res);
+										},
+										{ useOverlay: false }
+									)}
 							>
 								{busy ? appState.t.processing : appState.t.convertBatchZip}
 							</button>
@@ -2604,19 +2707,24 @@
 
 							<button
 								class="btn btn-primary full"
+								class:btn-loading={busy}
+								style={busy ? `--btn-progress: ${buttonLoadProgress}%` : ''}
 								disabled={busy || convMultiFiles.length === 0}
 								onclick={() =>
-									runAction(async () => {
-										const token = requireToken();
-										const res = await api.convertMultiFilesZip(
-											token,
-											convMultiFiles,
-											convMultiFormat,
-											convMultiQuality,
-											convMultiFormat === 'ico' ? convIcoSizes : undefined
-										);
-										await showPreview(res, true, getMultiFilesConverterCreditCost(convMultiFiles.length));
-									})}
+									runAction(
+										async () => {
+											const token = requireToken();
+											const res = await api.convertMultiFilesZip(
+												token,
+												convMultiFiles,
+												convMultiFormat,
+												convMultiQuality,
+												convMultiFormat === 'ico' ? convIcoSizes : undefined
+											);
+											await showPreview(res, true, getMultiFilesConverterCreditCost(convMultiFiles.length));
+										},
+										{ useOverlay: false }
+									)}
 							>
 								{busy
 									? appState.t.processing
@@ -3226,12 +3334,14 @@
 						</div>
 
 						{#if thumbSubTab === 'studio'}
-							<CentralLayerStudio
-								token={appState.token}
-								locale={appState.locale}
-								onOpenGimpEditor={(f, cb) => openGlobalEditor(f, cb)}
-								onRenderPreview={(res) => void showPreview(res, false)}
-							/>
+							{#key tabResetNonce}
+								<CentralLayerStudio
+									token={appState.token}
+									locale={appState.locale}
+									onOpenGimpEditor={(f, cb) => openGlobalEditor(f, cb)}
+									onRenderPreview={(res) => void showPreview(res, false)}
+								/>
+							{/key}
 						{:else}
 							<div class="field">
 								<ImageDropzone
@@ -3333,22 +3443,26 @@
 								</p>
 							</div>
 						</div>
-						<FlyerStudioEditor
-							token={appState.token}
-							locale={appState.locale}
-							onRenderPreview={(res) => void showPreview(res, false)}
-						/>
+						{#key tabResetNonce}
+							<FlyerStudioEditor
+								token={appState.token}
+								locale={appState.locale}
+								onRenderPreview={(res) => void showPreview(res, false)}
+							/>
+						{/key}
 					</div>
 				{/if}
 
 				<!-- 5.6 SOCIAL MÍDIA — POSTS, VÍDEO CURTO COM IA, ÁUDIO E MÚSICAS EM CAMADAS (/{lang}/social-midia) -->
 				{#if section === 'social-midia'}
 					<div class="card">
-						<SocialMediaStudioEditor
-							token={appState.token}
-							locale={appState.locale}
-							onRenderPreview={(res) => void showPreview(res, false)}
-						/>
+						{#key tabResetNonce}
+							<SocialMediaStudioEditor
+								token={appState.token}
+								locale={appState.locale}
+								onRenderPreview={(res) => void showPreview(res, false)}
+							/>
+						{/key}
 					</div>
 				{/if}
 
