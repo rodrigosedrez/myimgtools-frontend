@@ -48,6 +48,7 @@
 		AI_CYCLE_CREDIT_COST,
 		AI_EDITS_PER_CYCLE,
 		CONVERTER_EDITS_PER_CYCLE,
+		getMultiFilesConverterCreditCost,
 		NORMAL_CYCLE_CREDIT_COST,
 		NORMAL_EDITS_PER_CYCLE,
 		PROJECT_EDITS_PER_CREDIT,
@@ -989,7 +990,11 @@
 		}
 	}
 
-	async function showPreview(result: ProcessedPreviewResult, countModification = true) {
+	async function showPreview(
+		result: ProcessedPreviewResult,
+		countModification = true,
+		customCreditCost?: number
+	) {
 		let chargeNotice = '';
 		if (countModification) {
 			const kind =
@@ -998,7 +1003,12 @@
 					: section === 'formatos'
 						? 'converter'
 						: 'normal';
-			const charge = await appState.registerProjectModification(result.title, kind);
+			const charge = await appState.registerProjectModification(
+				result.title,
+				kind,
+				undefined,
+				customCreditCost
+			);
 			chargeNotice = ` · ${charge.notice}`;
 		}
 		previewResult = result;
@@ -1100,15 +1110,17 @@
 		statusMessage = okMsg;
 	}
 
-	async function runAction(fn: () => Promise<void>) {
+	async function runAction(fn: () => Promise<void>, loadingLabel?: string) {
 		clearOutput();
 		busy = true;
+		appState.startGlobalLoading(loadingLabel);
 		try {
 			await fn();
 		} catch (err) {
 			errorMessage = toUserSafeError(err, appState.locale);
 		} finally {
 			busy = false;
+			appState.stopGlobalLoading();
 		}
 	}
 
@@ -2273,6 +2285,23 @@
 									</span>
 								</button>
 
+								<button type="button" class="mode-selector-card" onclick={() => (formatosMode = 'multi-files')}>
+									<span class="mode-selector-ico">🗂️</span>
+									<span class="mode-selector-title">
+										{appState.L('Múltiplos Arquivos para 1 Formato (ZIP)', 'Multiple Files to 1 Format (ZIP)', 'Múltiples Archivos a 1 Formato (ZIP)')}
+									</span>
+									<span class="mode-selector-desc">
+										{appState.L(
+											'Envie até 30 imagens por vez, escolha um único formato de saída e receba tudo convertido em um arquivo ZIP final (até 15 arquivos: 2 créditos · até 30 arquivos: 4 créditos).',
+											'Upload up to 30 images at once, choose a single output format, and receive everything converted in one final ZIP file (up to 15 files: 2 credits · up to 30 files: 4 credits).',
+											'Sube hasta 30 imágenes a la vez, elige un único formato de salida y recibe todo convertido en un archivo ZIP final (hasta 15 archivos: 2 créditos · hasta 30 archivos: 4 créditos).'
+										)}
+									</span>
+									<span class="mode-selector-badge">
+										{appState.L('Converter até 30 arquivos →', 'Convert up to 30 files →', 'Convertir hasta 30 archivos →')}
+									</span>
+								</button>
+
 								<button type="button" class="mode-selector-card" onclick={() => (formatosMode = 'batch')}>
 									<span class="mode-selector-ico">📦</span>
 									<span class="mode-selector-title">
@@ -2287,23 +2316,6 @@
 									</span>
 									<span class="mode-selector-badge">
 										{appState.L('Abrir pacote ZIP →', 'Open ZIP bundle →', 'Abrir paquete ZIP →')}
-									</span>
-								</button>
-
-								<button type="button" class="mode-selector-card" onclick={() => (formatosMode = 'multi-files')}>
-									<span class="mode-selector-ico">🗂️</span>
-									<span class="mode-selector-title">
-										{appState.L('Múltiplos Arquivos para 1 Formato (ZIP)', 'Multiple Files to 1 Format (ZIP)', 'Múltiples Archivos a 1 Formato (ZIP)')}
-									</span>
-									<span class="mode-selector-desc">
-										{appState.L(
-											'Envie até 30 imagens por vez, escolha um único formato de saída e receba tudo convertido em um arquivo ZIP final.',
-											'Upload up to 30 images at once, choose a single output format, and receive everything converted in one final ZIP file.',
-											'Sube hasta 30 imágenes a la vez, elige un único formato de salida y recibe todo convertido en un archivo ZIP final.'
-										)}
-									</span>
-									<span class="mode-selector-badge">
-										{appState.L('Converter até 30 arquivos →', 'Convert up to 30 files →', 'Convertir hasta 30 archivos →')}
 									</span>
 								</button>
 							</div>
@@ -2445,17 +2457,22 @@
 								<button type="button" class="btn btn-secondary" onclick={() => (formatosMode = null)}>
 									← {appState.L('Voltar às opções', 'Back to options', 'Volver a las opciones')}
 								</button>
-								<span class="badge mono">
-									{convMultiFiles.length} / {MAX_MULTI_CONV_FILES} {appState.L('arquivos', 'files', 'archivos')}
-								</span>
+								<div class="row-gap">
+									<span class="badge mono">
+										{convMultiFiles.length} / {MAX_MULTI_CONV_FILES} {appState.L('arquivos', 'files', 'archivos')}
+									</span>
+									<span class="badge">
+										🪙 {convMultiFiles.length > 0 ? getMultiFilesConverterCreditCost(convMultiFiles.length) : 2} {appState.t.credits}
+									</span>
+								</div>
 							</div>
 
 							<h2>🗂️ {appState.L('Múltiplos Arquivos para 1 Formato (ZIP)', 'Multiple Files to 1 Format (ZIP)', 'Múltiples Archivos a 1 Formato (ZIP)')}</h2>
 							<p class="muted" style="margin-bottom: 1rem;">
 								{appState.L(
-									'Selecione ou arraste até 30 imagens por vez. Todas serão convertidas diretamente para o formato escolhido e empacotadas em um arquivo ZIP final.',
-									'Select or drag up to 30 images at once. All files will be converted directly to the chosen format and packed into a single final ZIP archive.',
-									'Selecciona o arrastra hasta 30 imágenes a la vez. Todas se convertirán directamente al formato elegido y se empaquetarán en un archivo ZIP final.'
+									'Selecione ou arraste até 30 imagens por vez. Todas serão convertidas diretamente para o formato escolhido e empacotadas em um arquivo ZIP final. Custo: até 15 arquivos = 2 créditos · de 16 a 30 arquivos = 4 créditos.',
+									'Select or drag up to 30 images at once. All files will be converted directly to the chosen format and packed into a single final ZIP archive. Cost: up to 15 files = 2 credits · 16 to 30 files = 4 credits.',
+									'Selecciona o arrastra hasta 30 imágenes a la vez. Todas se convertirán directamente al formato elegido y se empaquetarán en un archivo ZIP final. Costo: hasta 15 archivos = 2 créditos · de 16 a 30 archivos = 4 créditos.'
 								)}
 							</p>
 
@@ -2598,7 +2615,7 @@
 											convMultiQuality,
 											convMultiFormat === 'ico' ? convIcoSizes : undefined
 										);
-										await showPreview(res);
+										await showPreview(res, true, getMultiFilesConverterCreditCost(convMultiFiles.length));
 									})}
 							>
 								{busy
@@ -3684,6 +3701,21 @@
 				{/if}
 			</main>
 		</div>
+
+		<!-- POPUP GLOBAL COM DESFOQUE NO FUNDO E BARRA DE LOAD (ETAPAS FINAIS PARA DOWNLOAD) -->
+		{#if appState.globalLoadingActive}
+			<div class="global-load-backdrop" role="alertdialog" aria-modal="true" aria-live="polite" transition:fade={{ duration: 150 }}>
+				<div class="global-load-modal">
+					<span class="global-load-ico" aria-hidden="true">⚡</span>
+					<h3 class="global-load-title">{appState.globalLoadingLabel}</h3>
+					<p class="global-load-sub">{appState.globalLoadingSublabel}</p>
+					<div class="global-load-bar-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={appState.globalLoadingProgress}>
+						<div class="global-load-bar-fill" style="width: {appState.globalLoadingProgress}%;"></div>
+					</div>
+					<span class="global-load-pct">{appState.globalLoadingProgress}%</span>
+				</div>
+			</div>
+		{/if}
 
 		<!-- MODAL "+ CRIAR" COM ÍCONES GRANDES (THUMBNAILS, FLYER, SOCIAL MÍDIA, E-COMMERCE) -->
 		{#if createLauncherOpen}

@@ -172,6 +172,137 @@ textarea:focus {
 	cursor: not-allowed;
 }
 
+/* Efeito de barra de carregamento direta dentro do botão (ex.: geração de camadas com IA) */
+.btn.btn-loading {
+	position: relative;
+	overflow: hidden;
+	isolation: isolate;
+	opacity: 0.96;
+	cursor: progress;
+}
+
+.btn.btn-loading::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	background: linear-gradient(
+		90deg,
+		color-mix(in srgb, var(--brand-primary) 42%, transparent) 0%,
+		color-mix(in srgb, var(--brand-accent) 62%, transparent) 50%,
+		color-mix(in srgb, var(--brand-primary) 42%, transparent) 100%
+	);
+	background-size: 200% 100%;
+	animation: btnProgressSweep 1.35s ease-in-out infinite;
+}
+
+.btn.btn-loading::after {
+	content: '';
+	position: absolute;
+	left: 0;
+	bottom: 0;
+	height: 3px;
+	width: 100%;
+	background: linear-gradient(90deg, transparent, #ffffff, var(--brand-accent), transparent);
+	background-size: 180% 100%;
+	animation: btnProgressSweep 1.1s linear infinite;
+}
+
+@keyframes btnProgressSweep {
+	0% {
+		background-position: 180% 0;
+	}
+	100% {
+		background-position: -180% 0;
+	}
+}
+
+/* Popup global com desfoque no fundo e barra de load para etapas finais rumo ao download */
+.global-load-backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: 9500;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 1.25rem;
+	background: rgba(8, 12, 24, 0.52);
+	backdrop-filter: blur(10px);
+	-webkit-backdrop-filter: blur(10px);
+}
+
+.global-load-modal {
+	width: min(440px, 100%);
+	padding: 1.65rem 1.5rem;
+	border-radius: 18px;
+	background: var(--surface);
+	border: 1.5px solid color-mix(in srgb, var(--brand-accent) 45%, var(--border));
+	box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	text-align: center;
+	gap: 0.7rem;
+}
+
+.global-load-ico {
+	font-size: 2.15rem;
+	line-height: 1;
+	animation: globalLoadPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes globalLoadPulse {
+	0%, 100% {
+		transform: scale(1);
+		opacity: 0.92;
+	}
+	50% {
+		transform: scale(1.08);
+		opacity: 1;
+	}
+}
+
+.global-load-title {
+	font-family: var(--font-display);
+	font-size: 1.08rem;
+	font-weight: 800;
+	color: var(--text);
+	margin: 0;
+}
+
+.global-load-sub {
+	font-size: 0.84rem;
+	color: var(--text-muted);
+	line-height: 1.45;
+	margin: 0;
+}
+
+.global-load-bar-track {
+	width: 100%;
+	height: 11px;
+	border-radius: 999px;
+	background: var(--surface-2);
+	border: 1px solid var(--border);
+	overflow: hidden;
+	margin-top: 0.25rem;
+}
+
+.global-load-bar-fill {
+	height: 100%;
+	border-radius: 999px;
+	background: var(--brand-gradient);
+	background-size: 200% 100%;
+	transition: width 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+	animation: btnProgressSweep 1.5s linear infinite;
+}
+
+.global-load-pct {
+	font-family: var(--font-mono);
+	font-size: 0.8rem;
+	font-weight: 700;
+	color: var(--brand-accent);
+}
+
 .btn-primary {
 	background: var(--brand-gradient);
 	border: none;

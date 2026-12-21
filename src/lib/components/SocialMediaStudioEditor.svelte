@@ -1370,6 +1370,14 @@
 
 		if (hasMedia && token) {
 			exportingFinal = true;
+			appState.startGlobalLoading(
+				appState.L('Finalizando sua mídia...', 'Finalizing your media...', 'Finalizando tu contenido...'),
+				appState.L(
+					'Mixando vídeo, áudio e camadas para gerar o arquivo final.',
+					'Mixing video, audio, and layers to build the final file.',
+					'Mezclando video, audio y capas para generar el archivo final.'
+				)
+			);
 			try {
 				const overlayBlob = await renderOverlayCanvasBlob(!videoLayer?.visible);
 				const res = await api.composeSocialPostVideo(token, {
@@ -1410,30 +1418,38 @@
 				studioError = toUserSafeError(err, appState.locale);
 			} finally {
 				exportingFinal = false;
+				appState.stopGlobalLoading();
 			}
 			return;
 		}
 
 		// Sem áudio/vídeo -> exporta PNG estático em alta resolução
-		const blob = await renderOverlayCanvasBlob(true);
-		const blobUrl = URL.createObjectURL(blob);
-		const item = {
-			fileName: `social_post_${canvasW}x${canvasH}.png`,
-			contentType: 'image/png',
-			blobUrl,
-			blob,
-			width: canvasW,
-			height: canvasH,
-			format: 'PNG'
-		};
-		onRenderPreview?.({
-			title: appState.L('Post Social Mídia Pronto', 'Social Media Post Ready', 'Post de Redes Sociales Listo'),
-			subtitle: `${canvasW} × ${canvasH} px`,
-			primary: item,
-			gallery: [item],
-			zipDownload: null,
-			rawMeta: {}
-		});
+		appState.startGlobalLoading(
+			appState.L('Finalizando seu post...', 'Finalizing your post...', 'Finalizando tu publicación...')
+		);
+		try {
+			const blob = await renderOverlayCanvasBlob(true);
+			const blobUrl = URL.createObjectURL(blob);
+			const item = {
+				fileName: `social_post_${canvasW}x${canvasH}.png`,
+				contentType: 'image/png',
+				blobUrl,
+				blob,
+				width: canvasW,
+				height: canvasH,
+				format: 'PNG'
+			};
+			onRenderPreview?.({
+				title: appState.L('Post Social Mídia Pronto', 'Social Media Post Ready', 'Post de Redes Sociales Listo'),
+				subtitle: `${canvasW} × ${canvasH} px`,
+				primary: item,
+				gallery: [item],
+				zipDownload: null,
+				rawMeta: {}
+			});
+		} finally {
+			appState.stopGlobalLoading();
+		}
 	}
 </script>
 
@@ -1641,7 +1657,7 @@
 							placeholder={appState.L('Descreva o fundo do post...', 'Describe the post background...', 'Describe el fondo del post...')}
 							bind:value={bgPrompt}
 						/>
-						<button type="button" class="btn btn-secondary full" style="margin-top: 0.45rem;" disabled={generatingBg} onclick={handleGenerateBgWithAi}>
+						<button type="button" class="btn btn-secondary full" class:btn-loading={generatingBg} style="margin-top: 0.45rem;" disabled={generatingBg} onclick={handleGenerateBgWithAi}>
 							{generatingBg ? appState.t.processing : '✨ ' + appState.L('Gerar Fundo com IA', 'Generate Background with AI', 'Generar Fondo con IA')}
 						</button>
 						<p class="ai-library-note">{appState.t.aiAutoSaveLibraryNote}</p>
@@ -2262,7 +2278,7 @@
 									{appState.L('Velocidade da fala', 'Speech speed', 'Velocidad de habla')}: {ttsSpeed.toFixed(1)}x
 									<input type="range" min="0.8" max="1.2" step="0.1" bind:value={ttsSpeed} />
 								</label>
-								<button type="button" class="btn btn-primary" disabled={generatingTts || !ttsVoice} onclick={handleGenerateTtsWithAi}>
+								<button type="button" class="btn btn-primary" class:btn-loading={generatingTts} disabled={generatingTts || !ttsVoice} onclick={handleGenerateTtsWithAi}>
 									{generatingTts
 										? appState.t.processing
 										: `✨ ${appState.L('Gerar Narração com IA', 'Generate Narration with AI', 'Generar Narración con IA')}`}
@@ -2458,7 +2474,7 @@
 									{appState.L('Duração do clipe', 'Clip duration', 'Duración del clip')}: {videoGenDuration}s
 									<input type="range" min="5" max="10" step="5" bind:value={videoGenDuration} />
 								</label>
-								<button type="button" class="btn btn-primary" disabled={generatingVideo} onclick={handleGenerateShortVideoWithAi}>
+								<button type="button" class="btn btn-primary" class:btn-loading={generatingVideo} disabled={generatingVideo} onclick={handleGenerateShortVideoWithAi}>
 									{generatingVideo
 										? appState.t.processing
 										: `✨ ${appState.L('Gerar Vídeo Cinema com IA', 'Generate Cinema Video with AI', 'Generar Video Cine con IA')} (${PRO_VIDEO_CREDITS} ${appState.t.credits})`}

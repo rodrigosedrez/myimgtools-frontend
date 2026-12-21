@@ -25,6 +25,10 @@ export const CONVERTER_CYCLE_CREDIT_COST = 1;
 export const AI_EDITS_PER_CYCLE = 4;
 export const AI_CYCLE_CREDIT_COST = 2;
 
+export function getMultiFilesConverterCreditCost(fileCount: number): number {
+	return fileCount > 15 ? 4 : 2;
+}
+
 export type ModificationKind = 'normal' | 'ai' | 'converter';
 
 export interface ProjectEditChargeResult {
@@ -65,12 +69,63 @@ class AppState {
 	// - Elementos/camadas com IA: 4 alterações por camada = 2 créditos
 	projectId = $state<string>('proj_default');
 	projectEditCount = $state<number>(0); // 0..7 (normais -> 1 cr na 8ª)
-	converterEditCount = $state<number>(0); // 0..1 (troca de formato -> 1 cr na 2ª ou ao baixar)
+	converterEditCount = $state<number>(0); // 0..1 (troca de formato -> cobra na 2ª ou ao baixar)
 	converterPendingDownloadCharge = $state<boolean>(false);
+	converterPendingCreditCost = $state<number>(CONVERTER_CYCLE_CREDIT_COST);
 	projectAiEditCount = $state<number>(0); // 0..3 (IA -> 2 cr na 4ª)
 	layerAiEditCounts = $state<Record<string, number>>({});
 	projectTotalEdits = $state<number>(0);
 	projectCreditsSpent = $state<number>(0);
+
+	// Overlay global de carregamento com fundo desfocado para etapas finais que levam ao download
+	globalLoadingActive = $state<boolean>(false);
+	globalLoadingLabel = $state<string>('');
+	globalLoadingSublabel = $state<string>('');
+	globalLoadingProgress = $state<number>(0);
+	private globalLoadingTimer: ReturnType<typeof setInterval> | null = null;
+
+	startGlobalLoading(label?: string, sublabel?: string) {
+		if (this.globalLoadingTimer) {
+			clearInterval(this.globalLoadingTimer);
+			this.globalLoadingTimer = null;
+		}
+		this.globalLoadingActive = true;
+		this.globalLoadingLabel =
+			label ||
+			this.L(
+				'Processando seu arquivo...',
+				'Processing your file...',
+				'Procesando tu archivo...'
+			);
+		this.globalLoadingSublabel =
+			sublabel ||
+			this.L(
+				'Preparando o resultado final para download. Aguarde alguns instantes.',
+				'Preparing your final result for download. Please wait a moment.',
+				'Preparando el resultado final para descargar. Espera unos instantes.'
+			);
+		this.globalLoadingProgress = 12;
+		this.globalLoadingTimer = setInterval(() => {
+			if (this.globalLoadingProgress < 72) {
+				this.globalLoadingProgress = Math.min(72, this.globalLoadingProgress + 8);
+			} else if (this.globalLoadingProgress < 92) {
+				this.globalLoadingProgress = Math.min(92, this.globalLoadingProgress + 2);
+			}
+		}, 380);
+	}
+
+	stopGlobalLoading() {
+		if (this.globalLoadingTimer) {
+			clearInterval(this.globalLoadingTimer);
+			this.globalLoadingTimer = null;
+		}
+		if (!this.globalLoadingActive) return;
+		this.globalLoadingProgress = 100;
+		setTimeout(() => {
+			this.globalLoadingActive = false;
+			this.globalLoadingProgress = 0;
+		}, 180);
+	}
 
 	t = $derived(DICTIONARIES[this.locale]);
 
@@ -249,6 +304,7 @@ class AppState {
 					projectEditCount?: number;
 					converterEditCount?: number;
 					converterPendingDownloadCharge?: boolean;
+					converterPendingCreditCost?: number;
 					projectAiEditCount?: number;
 					layerAiEditCounts?: Record<string, number>;
 					projectTotalEdits?: number;
@@ -258,6 +314,7 @@ class AppState {
 				this.projectEditCount = Math.max(0, Math.min(NORMAL_EDITS_PER_CYCLE - 1, Number(parsed.projectEditCount) || 0));
 				this.converterEditCount = Math.max(0, Math.min(CONVERTER_EDITS_PER_CYCLE - 1, Number(parsed.converterEditCount) || 0));
 				this.converterPendingDownloadCharge = Boolean(parsed.converterPendingDownloadCharge);
+				this.converterPendingCreditCost = Math.max(1, Number(parsed.converterPendingCreditCost) || CONVERTER_CYCLE_CREDIT_COST);
 				this.projectAiEditCount = Math.max(0, Math.min(AI_EDITS_PER_CYCLE - 1, Number(parsed.projectAiEditCount) || 0));
 				this.layerAiEditCounts = parsed.layerAiEditCounts ?? {};
 				this.projectTotalEdits = Math.max(0, Number(parsed.projectTotalEdits) || 0);
@@ -285,6 +342,7 @@ class AppState {
 					projectEditCount: this.projectEditCount,
 					converterEditCount: this.converterEditCount,
 					converterPendingDownloadCharge: this.converterPendingDownloadCharge,
+					converterPendingCreditCost: this.converterPendingCreditCost,
 					projectAiEditCount: this.projectAiEditCount,
 					layerAiEditCounts: this.layerAiEditCounts,
 					projectTotalEdits: this.projectTotalEdits,
@@ -301,6 +359,7 @@ class AppState {
 		this.projectEditCount = 0;
 		this.converterEditCount = 0;
 		this.converterPendingDownloadCharge = false;
+		this.converterPendingCreditCost = CONVERTER_CYCLE_CREDIT_COST;
 		this.projectAiEditCount = 0;
 		this.layerAiEditCounts = {};
 		this.projectTotalEdits = 0;
@@ -310,14 +369,15 @@ class AppState {
 
 	/**
 	 * Filtro de tentativas até acertar (antes do botão Baixar):
-	 * - Troca de formato: até 2 tentativas -> 1 crédito na 2ª (ou 1 crédito ao baixar e reseta as tentativas).
+	 * - Troca de formato: até 2 tentativas -> cobra o custo da operação (1, 2 ou 4 créditos) na 2ª ou ao baixar e reseta.
 	 * - Elementos que usam IA (por camada): até 4 alterações -> 2 créditos na 4ª.
 	 * - Elementos normais de processamento: até 8 alterações -> 1 crédito na 8ª.
 	 */
 	async registerProjectModification(
 		reason: string,
 		kind: ModificationKind = 'normal',
-		layerKey?: string
+		layerKey?: string,
+		customCreditCost?: number
 	): Promise<ProjectEditChargeResult> {
 		const isAi = kind === 'ai';
 		const isConverter = kind === 'converter';
@@ -329,7 +389,7 @@ class AppState {
 		const creditCost = isAi
 			? AI_CYCLE_CREDIT_COST
 			: isConverter
-				? CONVERTER_CYCLE_CREDIT_COST
+				? Math.max(1, customCreditCost ?? CONVERTER_CYCLE_CREDIT_COST)
 				: NORMAL_CYCLE_CREDIT_COST;
 
 		const currentCount = isAi
@@ -352,6 +412,7 @@ class AppState {
 			} else if (isConverter) {
 				this.converterEditCount = nextCount;
 				this.converterPendingDownloadCharge = true;
+				this.converterPendingCreditCost = creditCost;
 			} else {
 				this.projectEditCount = nextCount;
 			}
@@ -369,11 +430,11 @@ class AppState {
 				creditsSpentInProject: this.projectCreditsSpent,
 				notice: isAi
 					? `Tentativa IA ${nextCount}/${cycleLimit} (0 créditos gastos · faltam ${remaining} ajuste(s) para ${creditCost} créditos).`
-					: `Tentativa ${nextCount}/${cycleLimit} (0 créditos gastos · faltam ${remaining} ajuste(s) para ${creditCost} crédito).`
+					: `Tentativa ${nextCount}/${cycleLimit} (0 créditos gastos · faltam ${remaining} ajuste(s) para ${creditCost} crédito(s)).`
 			};
 		}
 
-		// Atingiu o limite do ciclo (2ª tentativa formato = 1 cr | 4ª tentativa IA = 2 cr | 8ª tentativa normal = 1 cr) -> debita via MainApi
+		// Atingiu o limite do ciclo (2ª tentativa formato = 1/2/4 cr | 4ª tentativa IA = 2 cr | 8ª tentativa normal = 1 cr) -> debita via MainApi
 		if (this.token) {
 			const cycleNumber = this.projectCreditsSpent + 1;
 			const safeLayer = layerKey ? `:${layerKey}` : '';
@@ -384,7 +445,7 @@ class AppState {
 				isAi
 					? `IA (${cycleLimit} tentativas · ${creditCost} créditos): ${reason}`
 					: isConverter
-						? `Troca de formato (${cycleLimit} tentativas · ${creditCost} crédito): ${reason}`
+						? `Troca de formato (${cycleLimit} tentativas · ${creditCost} crédito(s)): ${reason}`
 						: `Processamento (${cycleLimit} tentativas · ${creditCost} créditos): ${reason}`,
 				extRef
 			);
@@ -410,6 +471,7 @@ class AppState {
 		} else if (isConverter) {
 			this.converterEditCount = 0;
 			this.converterPendingDownloadCharge = false;
+			this.converterPendingCreditCost = CONVERTER_CYCLE_CREDIT_COST;
 		} else {
 			this.projectEditCount = 0;
 		}
@@ -431,19 +493,20 @@ class AppState {
 	}
 
 	/**
-	 * Ao baixar na aba Troca de Formato: desconta 1 crédito (caso a tentativa atual ainda não tenha sido cobrada)
-	 * e reseta o contador de tentativas para 0.
+	 * Ao baixar na aba Troca de Formato: desconta o custo da conversão (1 cr individual/lote formatos,
+	 * 2 cr até 15 arquivos, 4 cr de 16 a 30 arquivos) caso ainda não tenha sido cobrado, e reseta as tentativas para 0.
 	 */
-	async chargeConverterOnDownload(reason: string): Promise<void> {
+	async chargeConverterOnDownload(reason: string, customCreditCost?: number): Promise<void> {
 		if (!this.converterPendingDownloadCharge && this.converterEditCount === 0) {
 			return;
 		}
+		const cost = Math.max(1, customCreditCost ?? this.converterPendingCreditCost ?? CONVERTER_CYCLE_CREDIT_COST);
 		if (this.token) {
 			const extRef = `project:${this.projectId}:converter:download:${Date.now()}`;
 			const tx = await api.consumeMyCredits(
 				this.token,
-				CONVERTER_CYCLE_CREDIT_COST,
-				`Troca de formato (download · ${CONVERTER_CYCLE_CREDIT_COST} crédito): ${reason}`,
+				cost,
+				`Troca de formato (download · ${cost} crédito(s)): ${reason}`,
 				extRef
 			);
 			if (this.user) {
@@ -457,10 +520,11 @@ class AppState {
 					recentTransactions: [tx, ...this.creditsSummary.recentTransactions].slice(0, 50)
 				};
 			}
-			this.projectCreditsSpent += CONVERTER_CYCLE_CREDIT_COST;
+			this.projectCreditsSpent += cost;
 		}
 		this.converterEditCount = 0;
 		this.converterPendingDownloadCharge = false;
+		this.converterPendingCreditCost = CONVERTER_CYCLE_CREDIT_COST;
 		this.persistOpenProjectState();
 	}
 

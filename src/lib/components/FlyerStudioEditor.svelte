@@ -891,7 +891,15 @@
 				.catch(() => {});
 		}
 
-		const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png', 0.96));
+		const blob = await new Promise<Blob | null>((resolve) => {
+			appState.startGlobalLoading(
+				appState.L('Finalizando seu Flyer...', 'Finalizing your Flyer...', 'Finalizando tu Flyer...')
+			);
+			canvas.toBlob((b) => {
+				appState.stopGlobalLoading();
+				resolve(b);
+			}, 'image/png', 0.96);
+		});
 		if (!blob) return;
 
 		const blobUrl = URL.createObjectURL(blob);
@@ -1243,6 +1251,7 @@
 					<button
 						type="button"
 						class="btn btn-secondary full"
+						class:btn-loading={generatingLayerId === selectedLayer.id}
 						disabled={generatingLayerId === selectedLayer.id}
 						onclick={() => generateImageLayerWithAi(selectedLayer)}
 					>
@@ -1400,6 +1409,7 @@
 					<button
 						type="button"
 						class="btn btn-secondary full"
+						class:btn-loading={generatingBg}
 						disabled={generatingBg}
 						onclick={generateBackgroundWithAi}
 					>
