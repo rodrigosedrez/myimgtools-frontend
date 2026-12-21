@@ -46,92 +46,120 @@
 
 	const ELEMENT_CATEGORIES: ElementCategory[] = [
 		{
-			id: 'accessories',
-			labelPt: '🎩 Acessórios (Chapéu, Bigode, Óculos, Coroa)',
-			labelEn: '🎩 Accessories (Hat, Mustache, Glasses, Crown)',
-			labelEs: '🎩 Accesorios (Sombrero, Bigote, Gafas, Corona)',
-			query: 'hat glasses crown mustache'
+			id: 'hats',
+			labelPt: '🎩 Chapéus & Acessórios',
+			labelEn: '🎩 Hats & Accessories',
+			labelEs: '🎩 Sombreros y Accesorios',
+			query: 'hat'
+		},
+		{
+			id: 'glasses',
+			labelPt: '🕶️ Óculos & Estilo',
+			labelEn: '🕶️ Glasses & Style',
+			labelEs: '🕶️ Gafas y Estilo',
+			query: 'glasses'
+		},
+		{
+			id: 'crown',
+			labelPt: '👑 Coroas & Realeza',
+			labelEn: '👑 Crowns & Royalty',
+			labelEs: '👑 Coronas y Realeza',
+			query: 'crown'
 		},
 		{
 			id: 'badges',
-			labelPt: '🏷️ Selos, Faixas, Setas & Promoções',
-			labelEn: '🏷️ Badges, Ribbons, Arrows & Promos',
-			labelEs: '🏷️ Sellos, Cintas, Flechas y Promos',
-			query: 'sale badge ribbon arrow'
+			labelPt: '🏷️ Selos, Ofertas & Promoções',
+			labelEn: '🏷️ Badges, Offers & Promos',
+			labelEs: '🏷️ Sellos, Ofertas y Promos',
+			query: 'sale'
+		},
+		{
+			id: 'arrows',
+			labelPt: '➡️ Setas & Ponteiros',
+			labelEn: '➡️ Arrows & Pointers',
+			labelEs: '➡️ Flechas y Punteros',
+			query: 'arrow'
 		},
 		{
 			id: 'frames',
 			labelPt: '🖼️ Molduras, Bordas & Banners',
 			labelEn: '🖼️ Frames, Borders & Banners',
 			labelEs: '🖼️ Marcos, Bordes y Banners',
-			query: 'frame border banner decoration'
+			query: 'frame'
 		},
 		{
 			id: 'effects',
-			labelPt: '✨ Brilhos, Estrelas, Fogo & Efeitos',
-			labelEn: '✨ Sparkles, Stars, Fire & Effects',
-			labelEs: '✨ Brillos, Estrellas, Fuego y Efectos',
-			query: 'sparkle star fire burst glow'
+			labelPt: '✨ Estrelas, Brilhos & Efeitos',
+			labelEn: '✨ Stars, Sparkles & Effects',
+			labelEs: '✨ Estrellas, Brillos y Efectos',
+			query: 'star'
+		},
+		{
+			id: 'fire',
+			labelPt: '🔥 Fogo, Raios & Energia',
+			labelEn: '🔥 Fire, Lightning & Energy',
+			labelEs: '🔥 Fuego, Rayos y Energía',
+			query: 'fire'
 		},
 		{
 			id: 'scene',
-			labelPt: '🌴 Objetos de Cenário & Natureza',
-			labelEn: '🌴 Scene Props & Nature',
-			labelEs: '🌴 Objetos de Escenario y Naturaleza',
-			query: 'flower leaf sun cloud palm tree'
+			labelPt: '🌴 Flores, Natureza & Cenário',
+			labelEn: '🌴 Flowers, Nature & Scene',
+			labelEs: '🌴 Flores, Naturaleza y Escenario',
+			query: 'flower'
 		},
 		{
 			id: 'party',
-			labelPt: '🎉 Festas, Balões & Aniversário',
-			labelEn: '🎉 Party, Balloons & Birthday',
-			labelEs: '🎉 Fiestas, Globos y Cumpleaños',
-			query: 'balloon confetti party cake gift'
+			labelPt: '🎉 Festas, Balões & Presentes',
+			labelEn: '🎉 Party, Balloons & Gifts',
+			labelEs: '🎉 Fiestas, Globos y Regalos',
+			query: 'balloon'
 		},
 		{
 			id: 'food',
 			labelPt: '🍔 Comidas, Bebidas & Delivery',
 			labelEn: '🍔 Food, Drinks & Delivery',
 			labelEs: '🍔 Comidas, Bebidas y Delivery',
-			query: 'pizza burger coffee drink food'
+			query: 'food'
 		},
 		{
 			id: 'animals',
 			labelPt: '🐾 Animais & Pets',
 			labelEn: '🐾 Animals & Pets',
 			labelEs: '🐾 Animales y Mascotas',
-			query: 'dog cat butterfly bird animal'
+			query: 'animal'
 		},
 		{
 			id: 'business',
 			labelPt: '💼 Negócios, Finanças & E-commerce',
 			labelEn: '💼 Business, Finance & E-commerce',
 			labelEs: '💼 Negocios, Finanzas y E-commerce',
-			query: 'shopping cart money icon megaphone'
+			query: 'business'
 		},
 		{
 			id: 'social',
 			labelPt: '🎵 Música, Vídeo & Redes Sociais',
 			labelEn: '🎵 Music, Video & Social Media',
 			labelEs: '🎵 Música, Video y Redes Sociales',
-			query: 'music microphone camera social icon'
+			query: 'music'
 		},
 		{
 			id: 'sports',
 			labelPt: '⚽ Esportes, Troféus & Jogos',
 			labelEn: '⚽ Sports, Trophies & Games',
 			labelEs: '⚽ Deportes, Trofeos y Juegos',
-			query: 'trophy medal soccer ball game'
+			query: 'trophy'
 		},
 		{
 			id: 'love',
-			labelPt: '❤️ Corações, Emojis & Emoções',
-			labelEn: '❤️ Hearts, Emojis & Emotions',
-			labelEs: '❤️ Corazones, Emojis y Emociones',
-			query: 'heart emoji smile love'
+			labelPt: '❤️ Corações & Emoções',
+			labelEn: '❤️ Hearts & Emotions',
+			labelEs: '❤️ Corazones y Emociones',
+			query: 'heart'
 		}
 	];
 
-	let activeCategory = $state<string>('accessories');
+	let activeCategory = $state<string>('hats');
 	let elementQuery = $state('');
 	let elementResults = $state<ElementItem[]>([]);
 	let elementPage = $state(1);
@@ -497,7 +525,7 @@
 										title={item.title}
 										onclick={() => void pickPixabayElement(item)}
 									>
-										<div class="ie-thumb-box checkerboard">
+										<div class="ie-thumb-box">
 											<img
 												src={item.thumbUrl}
 												alt={item.title}
@@ -707,12 +735,18 @@
 	.ie-thumb-box {
 		width: 100%;
 		aspect-ratio: 1 / 1;
-		border-radius: 8px;
+		border-radius: 10px;
 		overflow: hidden;
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		padding: 0.25rem;
+		padding: 0.35rem;
+		background: linear-gradient(
+			145deg,
+			color-mix(in srgb, var(--brand-primary) 18%, var(--surface)) 0%,
+			color-mix(in srgb, var(--brand-accent) 22%, var(--surface-2)) 100%
+		);
+		border: 1px solid color-mix(in srgb, var(--brand-accent) 28%, var(--border));
 	}
 	.ie-thumb-box img {
 		max-width: 100%;
