@@ -1639,9 +1639,12 @@
 	}
 
 	.layer-name {
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
+		white-space: normal;
+		overflow-wrap: anywhere;
+		word-break: break-word;
+		line-height: 1.28;
+		text-align: left;
+		min-width: 0;
 	}
 
 	.layer-mini-actions {

@@ -1886,9 +1886,12 @@
 	}
 
 	.truncate {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		white-space: normal;
+		overflow-wrap: anywhere;
+		word-break: break-word;
+		line-height: 1.28;
+		text-align: left;
+		min-width: 0;
 	}
 
 	.flyer-layer-btns {

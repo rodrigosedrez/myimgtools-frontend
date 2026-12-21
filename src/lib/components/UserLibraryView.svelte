@@ -1166,6 +1166,7 @@
 	.tree-leaf-btn {
 		flex: 1;
 		min-width: 0;
+		align-items: flex-start;
 		padding: 0.4rem 0.45rem;
 		background: transparent;
 		border: none;
@@ -1247,9 +1248,12 @@
 	}
 
 	.leaf-title {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		white-space: normal;
+		overflow-wrap: anywhere;
+		word-break: break-word;
+		line-height: 1.3;
+		text-align: left;
+		min-width: 0;
 	}
 
 	.library-viewer-pane {
@@ -1257,6 +1261,8 @@
 		flex-direction: column;
 		gap: 0.9rem;
 		min-height: 480px;
+		min-width: 0;
+		max-width: 100%;
 	}
 
 	.viewer-empty {
@@ -1276,6 +1282,21 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.75rem;
+		min-width: 0;
+		max-width: 100%;
+	}
+
+	.viewer-head > div {
+		min-width: 0;
+		max-width: 100%;
+	}
+
+	.viewer-head h3,
+	.viewer-head .muted {
+		overflow-wrap: anywhere;
+		word-break: break-word;
+		white-space: normal;
+		line-height: 1.35;
 	}
 
 	.viewer-actions {
@@ -1357,6 +1378,8 @@
 		font-size: 0.86rem;
 		color: var(--text);
 		line-height: 1.45;
+		overflow-wrap: anywhere;
+		word-break: break-word;
 	}
 
 	.details-grid {
@@ -1440,9 +1463,10 @@
 	}
 	.player-track-title {
 		font-size: 0.92rem;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
+		white-space: normal;
+		overflow-wrap: anywhere;
+		word-break: break-word;
+		line-height: 1.32;
 		max-width: 100%;
 	}
 	.player-controls-bar {

@@ -289,6 +289,7 @@
 
 	.dropzone {
 		width: 100%;
+		max-width: 100%;
 		min-height: 172px;
 		border: 2px dashed color-mix(in srgb, var(--brand-primary) 42%, var(--border));
 		border-radius: 16px;
@@ -297,6 +298,7 @@
 		align-items: center;
 		justify-content: center;
 		padding: 1rem;
+		overflow: hidden;
 		transition: border-color 0.16s ease, background 0.16s ease;
 	}
 
@@ -371,6 +373,9 @@
 
 	.dz-empty,
 	.dz-selected {
+		width: 100%;
+		max-width: 100%;
+		min-width: 0;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
@@ -395,11 +400,21 @@
 		font-weight: 700;
 		font-size: 0.98rem;
 		color: var(--text);
+		max-width: 100%;
+		overflow-wrap: anywhere;
+		word-break: break-word;
+		white-space: normal;
+		line-height: 1.35;
 	}
 
 	.dz-hint {
 		font-size: 0.8rem;
 		color: var(--text-muted);
+		max-width: 100%;
+		overflow-wrap: anywhere;
+		word-break: break-word;
+		white-space: normal;
+		line-height: 1.38;
 	}
 
 	.dz-pill {
@@ -418,6 +433,8 @@
 		align-items: center;
 		gap: 1rem;
 		width: 100%;
+		max-width: 100%;
+		min-width: 0;
 	}
 
 	.dz-thumb {
@@ -460,11 +477,21 @@
 	}
 
 	.dz-file-info {
-		flex: 1;
-		min-width: 190px;
+		flex: 1 1 200px;
+		min-width: 0;
+		max-width: 100%;
 		display: flex;
 		flex-direction: column;
 		gap: 0.35rem;
+	}
+
+	.dz-file-info strong {
+		display: block;
+		max-width: 100%;
+		overflow-wrap: anywhere;
+		word-break: break-word;
+		white-space: normal;
+		line-height: 1.35;
 	}
 
 	.dz-actions {

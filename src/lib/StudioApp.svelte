@@ -3689,6 +3689,23 @@
 		gap: 0.85rem;
 		padding-bottom: 0.9rem;
 		border-bottom: 1px solid var(--border);
+		min-width: 0;
+		max-width: 100%;
+	}
+
+	.preview-header > *,
+	.preview-header .row-gap > * {
+		min-width: 0;
+		max-width: 100%;
+	}
+
+	.preview-header h2,
+	.preview-header .muted,
+	.preview-header .btn {
+		overflow-wrap: anywhere;
+		word-break: break-word;
+		white-space: normal;
+		line-height: 1.35;
 	}
 
 	.preview-meta-bar {
