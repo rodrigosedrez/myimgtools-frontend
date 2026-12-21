@@ -31,6 +31,7 @@
 	let previewMediaUrl = $state<string | null>(null);
 	let previewMediaError = $state(false);
 	let loadingPreview = $state(false);
+	let showTransparentBg = $state(false);
 	let downloadingAsset = $state(false);
 	let reuseMenuOpen = $state(false);
 
@@ -696,8 +697,18 @@
 				</div>
 
 				<!-- VISUALIZADOR PROTEGIDO (BLOQUEIA BOTÃO DIREITO / NOVA GUIA) -->
+				{#if itemMediaKind(selectedItem) === 'image'}
+					<div class="lib-transp-bar">
+						<label class="lib-transp-toggle">
+							<input type="checkbox" bind:checked={showTransparentBg} />
+							<span>{appState.L('Ver fundo transparente', 'Show transparent background', 'Ver fondo transparente')}</span>
+						</label>
+					</div>
+				{/if}
 				<div
-					class="viewer-stage checkerboard"
+					class="viewer-stage"
+					class:checkerboard={showTransparentBg && itemMediaKind(selectedItem) === 'image'}
+					class:white-stage-bg={!showTransparentBg && itemMediaKind(selectedItem) === 'image'}
 					oncontextmenu={(e) => e.preventDefault()}
 					ondragstart={(e) => e.preventDefault()}
 				>
@@ -977,6 +988,30 @@
 </div>
 
 <style>
+	.lib-transp-bar {
+		display: flex;
+		justify-content: flex-end;
+		margin-bottom: 0.35rem;
+	}
+	.lib-transp-toggle {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+		font-size: 0.78rem;
+		font-weight: 600;
+		color: var(--text-muted);
+		cursor: pointer;
+		user-select: none;
+	}
+	.lib-transp-toggle input[type='checkbox'] {
+		width: 14px;
+		height: 14px;
+		margin: 0;
+		cursor: pointer;
+	}
+	.white-stage-bg {
+		background: #ffffff !important;
+	}
 	.hidden-file {
 		display: none;
 	}

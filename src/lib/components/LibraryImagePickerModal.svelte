@@ -16,6 +16,7 @@
 	let loading = $state(true);
 	let selectingId = $state<string | null>(null);
 	let search = $state('');
+	let showTransparentBg = $state(false);
 	let errorMsg = $state<string | null>(null);
 
 	let filtered = $derived.by(() => {
@@ -116,7 +117,13 @@
 				<h3>📚 {appState.t.libraryTitle}</h3>
 				<span class="muted" style="font-size: 0.8rem;">{appState.t.pickLibraryHint}</span>
 			</div>
-			<button type="button" class="btn" onclick={onClose}>✕</button>
+			<div style="display:flex; align-items:center; gap:0.65rem;">
+				<label class="picker-transp-toggle">
+					<input type="checkbox" bind:checked={showTransparentBg} />
+					<span>{appState.L('Ver fundo transparente', 'Show transparent background', 'Ver fondo transparente')}</span>
+				</label>
+				<button type="button" class="btn" onclick={onClose}>✕</button>
+			</div>
 		</div>
 
 		<input
@@ -147,7 +154,11 @@
 						disabled={selectingId !== null}
 						onclick={() => pickItem(item)}
 					>
-						<div class="lib-picker-thumb checkerboard">
+						<div
+							class="lib-picker-thumb"
+							class:checkerboard={showTransparentBg}
+							class:white-stage-bg={!showTransparentBg}
+						>
 							{#if thumbBlobs[item.id]}
 								<ProtectedPreviewCanvas blob={thumbBlobs[item.id]} alt={item.title} compact={true} />
 							{:else}
@@ -166,6 +177,25 @@
 </div>
 
 <style>
+	.picker-transp-toggle {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+		font-size: 0.76rem;
+		font-weight: 600;
+		color: var(--text-muted);
+		cursor: pointer;
+		white-space: nowrap;
+	}
+	.picker-transp-toggle input[type='checkbox'] {
+		width: 14px;
+		height: 14px;
+		margin: 0;
+		cursor: pointer;
+	}
+	.white-stage-bg {
+		background: #ffffff !important;
+	}
 	.lib-picker-backdrop {
 		position: fixed;
 		inset: 0;

@@ -66,6 +66,7 @@
 	let brightness = $state(100);
 	let contrast = $state(100);
 	let gamma = $state(1);
+	let showTransparentBg = $state(false);
 	const toneFilterId = `editor-gamma-${Math.random().toString(36).slice(2, 9)}`;
 	let toneCssFilter = $derived(buildToneCssFilter({ brightness, contrast, gamma }, toneFilterId));
 
@@ -322,7 +323,7 @@
 <div class="gimp-editor" class:is-modal={mode === 'modal'}>
 	<div class="gimp-toolbar">
 		<div class="gimp-title">
-			<span>✂️ Editor de Imagem</span>
+			<span>✂️ {appState.L('Editor de Imagem', 'Image Editor', 'Editor de Imagen')}</span>
 			<span class="badge mono">{naturalW} × {naturalH} px → {cropW} × {cropH} px</span>
 			{#if cursorX !== null && cursorY !== null}
 				<span class="badge mono">X: {cursorX}px · Y: {cursorY}px</span>
@@ -330,12 +331,16 @@
 		</div>
 
 		<div class="ratio-pills">
+			<label class="gimp-transp-toggle">
+				<input type="checkbox" bind:checked={showTransparentBg} />
+				<span>{appState.L('Ver fundo transparente', 'Show transparent background', 'Ver fondo transparente')}</span>
+			</label>
 			<button type="button" class="pill-btn" onclick={resetCrop}>Original</button>
 			<button type="button" class="pill-btn" onclick={() => applyAspectRatio(1, 1)}>1:1</button>
 			<button type="button" class="pill-btn" onclick={() => applyAspectRatio(4, 5)}>4:5</button>
 			<button type="button" class="pill-btn" onclick={() => applyAspectRatio(16, 9)}>16:9</button>
 			{#if onClose}
-				<button type="button" class="pill-btn close-btn" onclick={onClose}>✕ Fechar</button>
+				<button type="button" class="pill-btn close-btn" onclick={onClose}>✕ {appState.L('Fechar', 'Close', 'Cerrar')}</button>
 			{/if}
 		</div>
 	</div>
@@ -376,7 +381,9 @@
 			<!-- Área da Imagem + Seleção de Corte Interativa -->
 			<div
 				bind:this={stageEl}
-				class="gimp-stage checkerboard"
+				class="gimp-stage"
+				class:checkerboard={showTransparentBg}
+				class:white-stage-bg={!showTransparentBg}
 				onpointermove={onPointerMoveStage}
 				onpointerleave={() => {
 					cursorX = null;
@@ -505,6 +512,26 @@
 </div>
 
 <style>
+	.gimp-transp-toggle {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+		font-size: 0.76rem;
+		font-weight: 600;
+		color: var(--text-muted);
+		cursor: pointer;
+		white-space: nowrap;
+		margin-right: 0.35rem;
+	}
+	.gimp-transp-toggle input[type='checkbox'] {
+		width: 14px;
+		height: 14px;
+		margin: 0;
+		cursor: pointer;
+	}
+	.white-stage-bg {
+		background: #ffffff !important;
+	}
 	.gimp-editor {
 		background: var(--surface);
 		border: 1px solid var(--border);

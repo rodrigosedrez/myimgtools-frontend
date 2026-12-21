@@ -110,6 +110,7 @@
 	let activePreviewItem = $state<ProcessedPreviewItem | null>(null);
 	let previewFineTuneActive = $state(false);
 	let previewFineTuneFile = $state<File | null>(null);
+	let previewShowTransparent = $state(false);
 	let previewFineTuneExporter = $state<(() => Promise<File>) | null>(null);
 	let lastJson = $state<unknown>(null);
 
@@ -2420,8 +2421,24 @@
 									</div>
 								</div>
 							{:else}
+								{#if activePreviewItem.contentType.startsWith('image/') || activePreviewItem.fileName.endsWith('.ico')}
+									<div class="transparent-toggle-bar">
+										<label class="transparent-toggle-label">
+											<input type="checkbox" bind:checked={previewShowTransparent} />
+											<span>
+												{appState.L(
+													'Ver fundo transparente',
+													'Show transparent background',
+													'Ver fondo transparente'
+												)}
+											</span>
+										</label>
+									</div>
+								{/if}
 								<div
-									class="preview-canvas checkerboard"
+									class="preview-canvas"
+									class:checkerboard={previewShowTransparent}
+									class:white-stage-bg={!previewShowTransparent}
 									oncontextmenu={(e) => e.preventDefault()}
 									ondragstart={(e) => e.preventDefault()}
 								>
@@ -4267,6 +4284,30 @@
 		white-space: nowrap;
 		word-break: keep-all;
 		flex-shrink: 0;
+	}
+	.transparent-toggle-bar {
+		display: flex;
+		justify-content: flex-end;
+		margin-bottom: 0.45rem;
+	}
+	.transparent-toggle-label {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		font-size: 0.8rem;
+		font-weight: 600;
+		color: var(--text-muted);
+		cursor: pointer;
+		user-select: none;
+	}
+	.transparent-toggle-label input[type='checkbox'] {
+		width: 15px;
+		height: 15px;
+		margin: 0;
+		cursor: pointer;
+	}
+	.white-stage-bg {
+		background: #ffffff !important;
 	}
 	.global-footer {
 		margin-top: 2rem;
