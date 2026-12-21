@@ -5,6 +5,14 @@
 	import ImageAndElementsModal, { type ImageElementsTab } from '$lib/components/ImageAndElementsModal.svelte';
 	import SavedProjectsModal from '$lib/components/SavedProjectsModal.svelte';
 	import ToneAdjustmentsPanel from '$lib/components/ToneAdjustmentsPanel.svelte';
+	import FrameChildrenInspector from '$lib/components/FrameChildrenInspector.svelte';
+	import FlyerPrintPreviewModal from '$lib/components/FlyerPrintPreviewModal.svelte';
+	import {
+		drawClippedFrameChildren,
+		restoreFrameChildren,
+		serializeFrameChildren,
+		type FrameChildLayer
+	} from '$lib/frameClipping';
 	import {
 		blobToFileSafe,
 		deleteStudioProject,
@@ -42,6 +50,8 @@
 		brightness: number;
 		contrast: number;
 		gamma: number;
+		isFrame: boolean;
+		frameChildren: FrameChildLayer[];
 	}
 
 	interface FlyerTextLayer {
@@ -266,7 +276,7 @@
 
 		planningFlyer = true;
 		try {
-			const plan = await api.planAiFlyerLayers(token, flyerPrompt, canvasW, canvasH, locale, selectedPlanner);
+			const plan = await api.planAiFlyerLayers(token, flyerPrompt, canvasW, canvasH, locale, 'gemini');
 			lastPlan = plan;
 			flyerCategory = plan.category || 'promocional';
 			primaryColor = plan.background.primaryColorHex || '#4F46E5';
@@ -320,7 +330,9 @@
 					visible: true,
 					brightness: 100,
 					contrast: 100,
-					gamma: 1
+					gamma: 1,
+					isFrame: false,
+					frameChildren: []
 				});
 			}
 
@@ -365,6 +377,8 @@
 
 	let imageModalOpen = $state(false);
 	let imageModalTab = $state<ImageElementsTab>('local');
+	let selectedFrameChildId = $state<string | null>(null);
+	let printModalOpen = $state(false);
 	let currentProjectId = $state<string>(generateStudioProjectId('flyer'));
 	let projectTitle = $state<string>('Meu Projeto Flyer');
 	let savedProjects = $state<SavedStudioProject<any>[]>([]);
@@ -387,14 +401,16 @@
 			const safeTitle = projectTitle.trim() || appState.L('Projeto Flyer', 'Flyer Project', 'Proyecto Flyer');
 			projectTitle = safeTitle;
 			const bgBlob = await urlToSerializableBlob(bgImageUrl);
+			const frameChildBlobs: Record<string, Blob> = {};
 			const serializedLayers = await Promise.all(
-				layers.map(async (l) =>
+				layers.map(async (l, idx) =>
 					l.kind === 'image'
 						? {
 								...l,
 								file: null,
 								originalFile: null,
 								imgUrl: null,
+								frameChildren: serializeFrameChildren(l.frameChildren, `fl_${idx}`, frameChildBlobs),
 								imageBlob: l.file ? l.file : await urlToSerializableBlob(l.imgUrl),
 								fileName: l.file?.name || `${l.name}.png`
 							}
@@ -424,6 +440,7 @@
 					primaryColor,
 					secondaryColor,
 					flyerPrompt,
+					frameChildBlobs,
 					layers: serializedLayers
 				}
 			});
@@ -463,7 +480,9 @@
 					...l,
 					file,
 					originalFile: file,
-					imgUrl: file ? URL.createObjectURL(file) : null
+					imgUrl: file ? URL.createObjectURL(file) : null,
+					isFrame: Boolean(l.isFrame),
+					frameChildren: restoreFrameChildren(l.frameChildren, st.frameChildBlobs || {})
 				};
 			}
 			return { ...l };
@@ -488,7 +507,7 @@
 		imageModalOpen = true;
 	}
 
-	async function addImageLayer(file?: File, skipAutoCutout = false) {
+	async function addImageLayer(file?: File, skipAutoCutout = false, isFrame = false) {
 		if (imageCount >= 12) {
 			studioError = appState.L(
 				'Limite máximo de 12 imagens/elementos atingido.',
@@ -524,7 +543,9 @@
 			visible: true,
 			brightness: 100,
 			contrast: 100,
-			gamma: 1
+			gamma: 1,
+			isFrame,
+			frameChildren: []
 		};
 		layers = [...layers, newLayer];
 		selectedId = newLayer.id;
@@ -831,36 +852,50 @@
 		});
 	}
 
-	async function renderAndExportFlyer() {
-		studioError = null;
-		const canvas = document.createElement('canvas');
-		canvas.width = canvasW;
-		canvas.height = canvasH;
-		const ctx = canvas.getContext('2d');
-		if (!ctx) return;
+	async function composeFlyerCanvas(opts?: {
+		targetW?: number;
+		targetH?: number;
+		marginPct?: number;
+		whiteBackground?: boolean;
+	}): Promise<HTMLCanvasElement | null> {
+		const outW = opts?.targetW ?? canvasW;
+		const outH = opts?.targetH ?? canvasH;
+		const whiteBackground = opts?.whiteBackground ?? false;
+		const marginPct = opts?.marginPct ?? 0;
+
+		const srcCanvas = document.createElement('canvas');
+		srcCanvas.width = canvasW;
+		srcCanvas.height = canvasH;
+		const ctx = srcCanvas.getContext('2d');
+		if (!ctx) return null;
 
 		// 1. Fundo
-		const grad = ctx.createLinearGradient(0, 0, canvasW, canvasH);
-		grad.addColorStop(0, '#0b0f19');
-		grad.addColorStop(0.55, primaryColor);
-		grad.addColorStop(1, secondaryColor);
-		ctx.fillStyle = grad;
-		ctx.fillRect(0, 0, canvasW, canvasH);
+		if (whiteBackground) {
+			ctx.fillStyle = '#FFFFFF';
+			ctx.fillRect(0, 0, canvasW, canvasH);
+		} else {
+			const grad = ctx.createLinearGradient(0, 0, canvasW, canvasH);
+			grad.addColorStop(0, '#0b0f19');
+			grad.addColorStop(0.55, primaryColor);
+			grad.addColorStop(1, secondaryColor);
+			ctx.fillStyle = grad;
+			ctx.fillRect(0, 0, canvasW, canvasH);
 
-		if (bgImageUrl) {
-			try {
-				const bg = await loadHtmlImg(bgImageUrl);
-				const adjBg = createAdjustedImageCanvas(bg, {
-					brightness: bgBrightness,
-					contrast: bgContrast,
-					gamma: bgGamma
-				});
-				const ratio = Math.max(canvasW / bg.naturalWidth, canvasH / bg.naturalHeight);
-				const dw = bg.naturalWidth * ratio;
-				const dh = bg.naturalHeight * ratio;
-				ctx.drawImage(adjBg, (canvasW - dw) / 2, (canvasH - dh) / 2, dw, dh);
-			} catch {
-				// mantém gradiente
+			if (bgImageUrl) {
+				try {
+					const bg = await loadHtmlImg(bgImageUrl);
+					const adjBg = createAdjustedImageCanvas(bg, {
+						brightness: bgBrightness,
+						contrast: bgContrast,
+						gamma: bgGamma
+					});
+					const ratio = Math.max(canvasW / bg.naturalWidth, canvasH / bg.naturalHeight);
+					const dw = bg.naturalWidth * ratio;
+					const dh = bg.naturalHeight * ratio;
+					ctx.drawImage(adjBg, (canvasW - dw) / 2, (canvasH - dh) / 2, dw, dh);
+				} catch {
+					// mantém gradiente
+				}
 			}
 		}
 
@@ -912,6 +947,9 @@
 					const dw = img.naturalWidth * ratio;
 					const dh = img.naturalHeight * ratio;
 					if (layer.flipX) ctx.scale(-1, 1);
+					if (layer.isFrame && layer.frameChildren?.length) {
+						await drawClippedFrameChildren(ctx, dw, dh, layer.frameChildren, loadHtmlImg);
+					}
 					ctx.drawImage(adjImg, -dw / 2, -dh / 2, dw, dh);
 				} catch {
 					// ignora
@@ -950,6 +988,34 @@
 			}
 			ctx.restore();
 		}
+
+		if (outW === canvasW && outH === canvasH && marginPct === 0) {
+			return srcCanvas;
+		}
+
+		const paperCanvas = document.createElement('canvas');
+		paperCanvas.width = outW;
+		paperCanvas.height = outH;
+		const pctx = paperCanvas.getContext('2d');
+		if (!pctx) return srcCanvas;
+		pctx.fillStyle = '#FFFFFF';
+		pctx.fillRect(0, 0, outW, outH);
+
+		const padX = (outW * marginPct) / 100;
+		const padY = (outH * marginPct) / 100;
+		const availW = Math.max(1, outW - padX * 2);
+		const availH = Math.max(1, outH - padY * 2);
+		const fitRatio = Math.min(availW / canvasW, availH / canvasH);
+		const drawW = canvasW * fitRatio;
+		const drawH = canvasH * fitRatio;
+		pctx.drawImage(srcCanvas, (outW - drawW) / 2, (outH - drawH) / 2, drawW, drawH);
+		return paperCanvas;
+	}
+
+	async function renderAndExportFlyer() {
+		studioError = null;
+		const canvas = await composeFlyerCanvas();
+		if (!canvas) return;
 
 		// Captura silenciosa do modelo ANONIMIZADO no banco oculto de Flyers (remove dados do usuário e troca publicidade por aleatória)
 		if (token) {
@@ -1043,6 +1109,62 @@
 			zipDownload: null,
 			rawMeta: {}
 		});
+	}
+
+	async function exportPrintVersion(opts: {
+		targetW: number;
+		targetH: number;
+		marginPct: number;
+		paperName: string;
+	}) {
+		studioError = null;
+		appState.startGlobalLoading(
+			appState.L(
+				'Preparando versão para impressão...',
+				'Preparing print version...',
+				'Preparando versión para impresión...'
+			)
+		);
+		try {
+			const canvas = await composeFlyerCanvas({
+				targetW: opts.targetW,
+				targetH: opts.targetH,
+				marginPct: opts.marginPct,
+				whiteBackground: true
+			});
+			if (!canvas) return;
+			const blob = await new Promise<Blob | null>((resolve) =>
+				canvas.toBlob((b) => resolve(b), 'image/png', 0.98)
+			);
+			if (!blob) return;
+
+			const blobUrl = URL.createObjectURL(blob);
+			const fileName = `myimgtools_flyer_print_${opts.paperName}_${opts.targetW}x${opts.targetH}.png`;
+			const item = {
+				fileName,
+				contentType: 'image/png',
+				blobUrl,
+				blob,
+				width: opts.targetW,
+				height: opts.targetH,
+				format: 'PNG'
+			};
+
+			onRenderPreview?.({
+				title: appState.L(
+					'Flyer — Versão para Impressão Pronta',
+					'Flyer — Print Version Ready',
+					'Flyer — Versión para Impresión Lista'
+				),
+				subtitle: `${opts.paperName} · ${opts.targetW} × ${opts.targetH} px · ${appState.L('Fundo Branco', 'White Background', 'Fondo Blanco')}`,
+				primary: item,
+				gallery: [item],
+				zipDownload: null,
+				rawMeta: {}
+			});
+		} finally {
+			appState.stopGlobalLoading();
+		}
 	}
 </script>
 
@@ -1197,9 +1319,6 @@
 				<div class="flyer-add-grid">
 					<button type="button" class="btn btn-secondary" disabled={imageCount >= 12} onclick={() => openImageModal('local')}>
 						🖼️ + {appState.L('Imagem', 'Image', 'Imagen')} ({imageCount}/12)
-					</button>
-					<button type="button" class="btn btn-secondary" disabled={imageCount >= 12} onclick={() => openImageModal('elements')}>
-						🧩 {appState.L('Elementos', 'Elements', 'Elementos')}
 					</button>
 					<button type="button" class="btn btn-secondary" disabled={textCount >= 6} onclick={addTextLayer}>
 						🔤 + {appState.L('Texto', 'Text', 'Texto')} ({textCount}/6)
@@ -1387,6 +1506,12 @@
 						{/if}
 					</div>
 
+					<FrameChildrenInspector
+						bind:isFrame={selectedLayer.isFrame}
+						bind:children={selectedLayer.frameChildren}
+						bind:selectedChildId={selectedFrameChildId}
+					/>
+
 					{#if selectedLayer.originalFile}
 						<button
 							type="button"
@@ -1543,6 +1668,10 @@
 				{/if}
 			</div>
 
+			<button type="button" class="btn print-version-btn full" onclick={() => (printModalOpen = true)}>
+				🖨️ {appState.L('Versão para Impressão', 'Print Version', 'Versión para Impresión')}
+			</button>
+
 			<button type="button" class="btn btn-primary full" style="padding: 0.85rem;" onclick={renderAndExportFlyer}>
 				✨ {appState.L('Finalizar & Pré-visualizar Flyer', 'Finish & Preview Flyer', 'Finalizar y Previsualizar Flyer')}
 			</button>
@@ -1651,14 +1780,38 @@
 									onclick={(e) => e.stopPropagation()}
 								>
 									{#if layer.imgUrl}
-										<img
-											src={layer.imgUrl}
-											alt={layer.name}
-											class="flyer-img-el"
-											class:flip-x={layer.flipX}
-											style="max-width: {Math.max(80, Math.round(Math.min(canvasW, canvasH) * 0.52 * stageScale))}px; max-height: {Math.max(80, Math.round(Math.min(canvasW, canvasH) * 0.52 * stageScale))}px; filter: {buildToneCssFilter({ brightness: layer.brightness, contrast: layer.contrast, gamma: layer.gamma }, `flyer-gamma-${layer.id}`)};"
-											draggable="false"
-										/>
+										<div class="flyer-frame-shell">
+											{#if layer.isFrame && layer.frameChildren?.length}
+												<div class="frame-clip-viewport">
+													{#each layer.frameChildren as fc (fc.id)}
+														{#if fc.kind === 'image' && fc.imgUrl}
+															<img
+																src={fc.imgUrl}
+																alt={fc.name}
+																class="frame-child-img"
+																style="left:{fc.x}%; top:{fc.y}%; width:{fc.scale}%; opacity:{(fc.opacity ?? 100) / 100}; transform: translate(-50%,-50%) rotate({fc.rotation ?? 0}deg);"
+																draggable="false"
+															/>
+														{:else if fc.kind === 'text' && fc.text}
+															<div
+																class="frame-child-text"
+																style="left:{fc.x}%; top:{fc.y}%; color:{fc.color || '#FFFFFF'}; font-family:'{fc.fontFamily || 'Plus Jakarta Sans'}',sans-serif; font-size:{Math.max(10, Math.round(((fc.fontSize ?? 16) / 100) * Math.max(80, Math.round(Math.min(canvasW, canvasH) * 0.52 * stageScale))))}px; opacity:{(fc.opacity ?? 100) / 100}; transform: translate(-50%,-50%) rotate({fc.rotation ?? 0}deg) scale({(fc.scale ?? 100) / 100});"
+															>
+																{fc.text}
+															</div>
+														{/if}
+													{/each}
+												</div>
+											{/if}
+											<img
+												src={layer.imgUrl}
+												alt={layer.name}
+												class="flyer-img-el"
+												class:flip-x={layer.flipX}
+												style="position: relative; z-index: 2; max-width: {Math.max(80, Math.round(Math.min(canvasW, canvasH) * 0.52 * stageScale))}px; max-height: {Math.max(80, Math.round(Math.min(canvasW, canvasH) * 0.52 * stageScale))}px; filter: {buildToneCssFilter({ brightness: layer.brightness, contrast: layer.contrast, gamma: layer.gamma }, `flyer-gamma-${layer.id}`)};"
+												draggable="false"
+											/>
+										</div>
 									{:else}
 										<div class="flyer-placeholder">
 											<span>🖼️</span>
@@ -1750,9 +1903,14 @@
 			<!-- RODAPÉ DO PALCO: DIMENSÕES E FINALIZAÇÃO -->
 			<div class="flyer-stage-footer">
 				<span class="badge mono">{canvasW} × {canvasH} px</span>
-				<button type="button" class="btn btn-primary" onclick={renderAndExportFlyer}>
-					✨ {appState.L('Finalizar & Pré-visualizar', 'Finish & Preview', 'Finalizar y Previsualizar')}
-				</button>
+				<div class="flyer-footer-actions">
+					<button type="button" class="btn print-version-btn" onclick={() => (printModalOpen = true)}>
+						🖨️ {appState.L('Versão para Impressão', 'Print Version', 'Versión para Impresión')}
+					</button>
+					<button type="button" class="btn btn-primary" onclick={renderAndExportFlyer}>
+						✨ {appState.L('Finalizar & Pré-visualizar', 'Finish & Preview', 'Finalizar y Previsualizar')}
+					</button>
+				</div>
 			</div>
 		</section>
 	</div>
@@ -1789,8 +1947,21 @@
 	initialTab={imageModalTab}
 	{token}
 	onSelectFile={async (file, meta) => {
-		await addImageLayer(file, meta?.backgroundRemoved ?? true);
+		await addImageLayer(file, meta?.backgroundRemoved ?? true, Boolean(meta?.isFrame));
 	}}
+/>
+
+<FlyerPrintPreviewModal
+	bind:open={printModalOpen}
+	renderPreviewCanvas={composeFlyerCanvas}
+	onApplyPaperToEditor={(w, h) => {
+		canvasW = w;
+		canvasH = h;
+		bgImageUrl = null;
+		primaryColor = '#FFFFFF';
+		secondaryColor = '#FFFFFF';
+	}}
+	onExportPrint={exportPrintVersion}
 />
 
 <SavedProjectsModal
@@ -1802,6 +1973,54 @@
 />
 
 <style>
+	.print-version-btn {
+		background: #ffffff !important;
+		color: #0f172a !important;
+		border: 1.5px solid #cbd5e1 !important;
+		font-size: 0.8rem !important;
+		font-weight: 700 !important;
+		padding: 0.45rem 0.75rem !important;
+		box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+	}
+	.print-version-btn:hover {
+		background: #f8fafc !important;
+		border-color: #6366f1 !important;
+	}
+	.flyer-footer-actions {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+	}
+	.flyer-frame-shell {
+		position: relative;
+		display: inline-block;
+		line-height: 0;
+	}
+	.frame-clip-viewport {
+		position: absolute;
+		inset: 0;
+		overflow: hidden;
+		z-index: 1;
+		pointer-events: none;
+	}
+	.frame-child-img {
+		position: absolute;
+		height: auto;
+		max-width: none;
+		pointer-events: none;
+		user-select: none;
+	}
+	.frame-child-text {
+		position: absolute;
+		font-weight: 800;
+		line-height: 1.15;
+		text-align: center;
+		white-space: pre-wrap;
+		text-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+		pointer-events: none;
+		user-select: none;
+	}
 	.proj-title-field {
 		display: flex;
 		flex-direction: column;

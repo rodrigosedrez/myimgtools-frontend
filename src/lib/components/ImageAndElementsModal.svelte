@@ -25,7 +25,7 @@
 		token: string | null;
 		onSelectFile: (
 			file: File,
-			meta?: { isElement?: boolean; backgroundRemoved?: boolean; label?: string }
+			meta?: { isElement?: boolean; isFrame?: boolean; backgroundRemoved?: boolean; label?: string }
 		) => void | Promise<void>;
 	} = $props();
 
@@ -253,8 +253,12 @@
 				fileName: `${safeBase || 'elemento'}.png`,
 				removeBackground: elementAutoCutout
 			});
+			const detectedFrame =
+				activeCategory === 'frames' ||
+				/\b(frame|frames|moldura|molduras|border|borders|marco|marcos)\b/i.test(item.title);
 			await onSelectFile(imported.file, {
 				isElement: true,
+				isFrame: detectedFrame,
 				backgroundRemoved: true,
 				label: item.title.split(',')[0]?.trim() || 'Elemento'
 			});

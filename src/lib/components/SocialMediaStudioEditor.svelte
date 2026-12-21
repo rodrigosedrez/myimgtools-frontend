@@ -5,6 +5,13 @@
 	import ImageAndElementsModal, { type ImageElementsTab } from '$lib/components/ImageAndElementsModal.svelte';
 	import SavedProjectsModal from '$lib/components/SavedProjectsModal.svelte';
 	import ToneAdjustmentsPanel from '$lib/components/ToneAdjustmentsPanel.svelte';
+	import FrameChildrenInspector from '$lib/components/FrameChildrenInspector.svelte';
+	import {
+		drawClippedFrameChildren,
+		restoreFrameChildren,
+		serializeFrameChildren,
+		type FrameChildLayer
+	} from '$lib/frameClipping';
 	import {
 		blobToFileSafe,
 		deleteStudioProject,
@@ -34,6 +41,8 @@
 		brightness: number;
 		contrast: number;
 		gamma: number;
+		isFrame: boolean;
+		frameChildren: FrameChildLayer[];
 	}
 
 	interface SocialTextLayer {
@@ -72,6 +81,8 @@
 		brightness: number;
 		contrast: number;
 		gamma: number;
+		isFrame: boolean;
+		frameChildren: FrameChildLayer[];
 	}
 
 	interface SocialAudioLayer {
@@ -571,7 +582,7 @@
 		canvasH = h;
 	}
 
-	async function addImageLayer(file?: File) {
+	async function addImageLayer(file?: File, isFrame = false) {
 		studioError = null;
 		let url: string | null = null;
 		if (file) {
@@ -593,7 +604,9 @@
 			visible: true,
 			brightness: 100,
 			contrast: 100,
-			gamma: 1
+			gamma: 1,
+			isFrame,
+			frameChildren: []
 		};
 		visualLayers = [...visualLayers, layer];
 		selectedId = layer.id;
@@ -1266,6 +1279,7 @@
 
 	let imageModalOpen = $state(false);
 	let imageModalTab = $state<ImageElementsTab>('local');
+	let selectedFrameChildId = $state<string | null>(null);
 	let currentProjectId = $state<string>(generateStudioProjectId('social'));
 	let projectTitle = $state<string>('Meu Projeto Social Mídia');
 	let savedProjects = $state<SavedStudioProject<any>[]>([]);
@@ -1288,13 +1302,15 @@
 			const safeTitle = projectTitle.trim() || appState.L('Projeto Social Mídia', 'Social Media Project', 'Proyecto Social Media');
 			projectTitle = safeTitle;
 			const bgBlob = await urlToSerializableBlob(bgImageUrl);
+			const frameChildBlobs: Record<string, Blob> = {};
 			const serializedVisuals = await Promise.all(
-				visualLayers.map(async (l) =>
+				visualLayers.map(async (l, idx) =>
 					l.kind === 'image'
 						? {
 								...l,
 								file: null,
 								imgUrl: null,
+								frameChildren: serializeFrameChildren(l.frameChildren, `sm_${idx}`, frameChildBlobs),
 								imageBlob: l.file ? l.file : await urlToSerializableBlob(l.imgUrl),
 								fileName: l.file?.name || `${l.name}.png`
 							}
@@ -1338,6 +1354,7 @@
 					bgGradient,
 					bgPrompt,
 					bgBlob,
+					frameChildBlobs,
 					visualLayers: serializedVisuals,
 					videoLayer: serializedVideo,
 					audioLayers: serializedAudios
@@ -1375,7 +1392,9 @@
 				return {
 					...l,
 					file,
-					imgUrl: file ? URL.createObjectURL(file) : null
+					imgUrl: file ? URL.createObjectURL(file) : null,
+					isFrame: Boolean(l.isFrame),
+					frameChildren: restoreFrameChildren(l.frameChildren, st.frameChildBlobs || {})
 				};
 			}
 			return { ...l };
@@ -1569,7 +1588,12 @@
 					});
 					const maxBox = Math.min(canvasW, canvasH) * 0.6 * (layer.scale / 100);
 					const r = Math.min(maxBox / img.naturalWidth, maxBox / img.naturalHeight);
-					ctx.drawImage(adj, (-img.naturalWidth * r) / 2, (-img.naturalHeight * r) / 2, img.naturalWidth * r, img.naturalHeight * r);
+					const dw = img.naturalWidth * r;
+					const dh = img.naturalHeight * r;
+					if (layer.isFrame && layer.frameChildren?.length) {
+						await drawClippedFrameChildren(ctx, dw, dh, layer.frameChildren, loadHtmlImg);
+					}
+					ctx.drawImage(adj, -dw / 2, -dh / 2, dw, dh);
 				} catch {
 					// ignora
 				}
@@ -1823,9 +1847,6 @@
 						<button type="button" class="btn btn-secondary" onclick={() => openImageModal('local')}>
 							🖼️ + {appState.L('Imagem', 'Image', 'Imagen')}
 						</button>
-						<button type="button" class="btn btn-secondary" onclick={() => openImageModal('elements')}>
-							🧩 {appState.L('Elementos', 'Elements', 'Elementos')}
-						</button>
 						<button type="button" class="btn btn-secondary" onclick={addTextLayer}>
 							🔤 + {appState.L('Texto', 'Text', 'Texto')}
 						</button>
@@ -1949,6 +1970,11 @@
 							bind:gamma={selectedVisual.gamma}
 							compact
 						/>
+						<FrameChildrenInspector
+							bind:isFrame={selectedVisual.isFrame}
+							bind:children={selectedVisual.frameChildren}
+							bind:selectedChildId={selectedFrameChildId}
+						/>
 						<button
 							type="button"
 							class="btn full"
@@ -2018,12 +2044,36 @@
 									onclick={(e) => e.stopPropagation()}
 								>
 									{#if layer.kind === 'image' && layer.imgUrl}
-										<img
-											src={layer.imgUrl}
-											alt={layer.name}
-											style="max-width: {Math.max(70, Math.round(Math.min(canvasW, canvasH) * 0.5 * (layer.scale / 100) * stageScale))}px; display:block; pointer-events:none; filter: brightness({layer.brightness}%) contrast({layer.contrast}%);"
-											draggable="false"
-										/>
+										<div class="social-frame-shell">
+											{#if layer.isFrame && layer.frameChildren?.length}
+												<div class="frame-clip-viewport">
+													{#each layer.frameChildren as fc (fc.id)}
+														{#if fc.kind === 'image' && fc.imgUrl}
+															<img
+																src={fc.imgUrl}
+																alt={fc.name}
+																class="frame-child-img"
+																style="left:{fc.x}%; top:{fc.y}%; width:{fc.scale}%; opacity:{(fc.opacity ?? 100) / 100}; transform: translate(-50%,-50%) rotate({fc.rotation ?? 0}deg);"
+																draggable="false"
+															/>
+														{:else if fc.kind === 'text' && fc.text}
+															<div
+																class="frame-child-text"
+																style="left:{fc.x}%; top:{fc.y}%; color:{fc.color || '#FFFFFF'}; font-family:'{fc.fontFamily || 'Plus Jakarta Sans'}',sans-serif; font-size:{Math.max(10, Math.round(((fc.fontSize ?? 16) / 100) * Math.max(70, Math.round(Math.min(canvasW, canvasH) * 0.5 * (layer.scale / 100) * stageScale))))}px; opacity:{(fc.opacity ?? 100) / 100}; transform: translate(-50%,-50%) rotate({fc.rotation ?? 0}deg) scale({(fc.scale ?? 100) / 100});"
+															>
+																{fc.text}
+															</div>
+														{/if}
+													{/each}
+												</div>
+											{/if}
+											<img
+												src={layer.imgUrl}
+												alt={layer.name}
+												style="position: relative; z-index: 2; max-width: {Math.max(70, Math.round(Math.min(canvasW, canvasH) * 0.5 * (layer.scale / 100) * stageScale))}px; display:block; pointer-events:none; filter: brightness({layer.brightness}%) contrast({layer.contrast}%);"
+												draggable="false"
+											/>
+										</div>
 									{:else if layer.kind === 'text'}
 										<div
 											class="social-text"
@@ -2851,8 +2901,8 @@
 	bind:open={imageModalOpen}
 	initialTab={imageModalTab}
 	{token}
-	onSelectFile={async (file) => {
-		await addImageLayer(file);
+	onSelectFile={async (file, meta) => {
+		await addImageLayer(file, Boolean(meta?.isFrame));
 	}}
 />
 
@@ -2865,6 +2915,35 @@
 />
 
 <style>
+	.social-frame-shell {
+		position: relative;
+		display: inline-block;
+		line-height: 0;
+	}
+	.frame-clip-viewport {
+		position: absolute;
+		inset: 0;
+		overflow: hidden;
+		z-index: 1;
+		pointer-events: none;
+	}
+	.frame-child-img {
+		position: absolute;
+		height: auto;
+		max-width: none;
+		pointer-events: none;
+		user-select: none;
+	}
+	.frame-child-text {
+		position: absolute;
+		font-weight: 800;
+		line-height: 1.15;
+		text-align: center;
+		white-space: pre-wrap;
+		text-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+		pointer-events: none;
+		user-select: none;
+	}
 	.proj-title-field {
 		display: flex;
 		flex-direction: column;

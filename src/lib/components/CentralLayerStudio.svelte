@@ -8,6 +8,13 @@
 	import ImageAndElementsModal, { type ImageElementsTab } from '$lib/components/ImageAndElementsModal.svelte';
 	import SavedProjectsModal from '$lib/components/SavedProjectsModal.svelte';
 	import AutoGrowPromptBox from '$lib/components/AutoGrowPromptBox.svelte';
+	import FrameChildrenInspector from '$lib/components/FrameChildrenInspector.svelte';
+	import {
+		drawClippedFrameChildren,
+		restoreFrameChildren,
+		serializeFrameChildren,
+		type FrameChildLayer
+	} from '$lib/frameClipping';
 	import {
 		blobToFileSafe,
 		deleteStudioProject,
@@ -42,6 +49,8 @@
 		brightness: number;
 		contrast: number;
 		gamma: number;
+		isFrame: boolean;
+		frameChildren: FrameChildLayer[];
 	}
 
 	interface StudioTextLayer {
@@ -346,6 +355,7 @@
 
 	let imageModalOpen = $state(false);
 	let imageModalTab = $state<ImageElementsTab>('local');
+	let selectedFrameChildId = $state<string | null>(null);
 	let currentProjectId = $state<string>(generateStudioProjectId('thumbnail'));
 	let projectTitle = $state<string>('Minha Thumbnail');
 	let savedProjects = $state<SavedStudioProject<any>[]>([]);
@@ -385,14 +395,16 @@
 			const safeTitle = projectTitle.trim() || appState.L('Projeto Thumbnail', 'Thumbnail Project', 'Proyecto Miniatura');
 			projectTitle = safeTitle;
 			const bgBlob = await urlToSerializableBlob(bgImageUrl);
+			const frameChildBlobs: Record<string, Blob> = {};
 			const serializedLayers = await Promise.all(
-				layers.map(async (l) =>
+				layers.map(async (l, idx) =>
 					l.kind === 'image'
 						? {
 								...l,
 								file: null,
 								originalFile: null,
 								imgUrl: null,
+								frameChildren: serializeFrameChildren(l.frameChildren, `th_${idx}`, frameChildBlobs),
 								imageBlob: l.file ? l.file : await urlToSerializableBlob(l.imgUrl),
 								fileName: l.file?.name || `${l.name}.png`
 							}
@@ -419,6 +431,7 @@
 					bgBrightness,
 					bgContrast,
 					bgGamma,
+					frameChildBlobs,
 					layers: serializedLayers
 				}
 			});
@@ -455,7 +468,9 @@
 					...l,
 					file,
 					originalFile: file,
-					imgUrl: file ? URL.createObjectURL(file) : null
+					imgUrl: file ? URL.createObjectURL(file) : null,
+					isFrame: Boolean(l.isFrame),
+					frameChildren: restoreFrameChildren(l.frameChildren, st.frameChildBlobs || {})
 				};
 			}
 			return { ...l };
@@ -479,7 +494,7 @@
 		imageModalOpen = true;
 	}
 
-	async function addImageLayer(file?: File, skipAutoCutout = false) {
+	async function addImageLayer(file?: File, skipAutoCutout = false, isFrame = false) {
 		if (imageCount >= 10) {
 			studioError = appState.L(
 				'Limite máximo de 10 imagens/elementos atingido.',
@@ -515,7 +530,9 @@
 			visible: true,
 			brightness: 100,
 			contrast: 100,
-			gamma: 1
+			gamma: 1,
+			isFrame,
+			frameChildren: []
 		};
 		layers = [...layers, newLayer];
 		selectedId = newLayer.id;
@@ -900,6 +917,9 @@
 					const drawH = im.naturalHeight * ratio * (layer.scale / 100);
 					ctx.globalAlpha = layer.opacity / 100;
 					if (layer.flipX) ctx.scale(-1, 1);
+					if (layer.isFrame && layer.frameChildren?.length) {
+						await drawClippedFrameChildren(ctx, drawW, drawH, layer.frameChildren, loadImgElement);
+					}
 					ctx.drawImage(adjIm, -drawW / 2, -drawH / 2, drawW, drawH);
 				} catch {
 					// ignora imagem inválida
@@ -1090,9 +1110,6 @@
 					<button type="button" class="btn btn-secondary add-btn" disabled={imageCount >= 10} onclick={() => openImageModal('local')}>
 						🖼️ + {appState.L('Imagem', 'Image', 'Imagen')} ({imageCount}/10)
 					</button>
-					<button type="button" class="btn btn-secondary add-btn" disabled={imageCount >= 10} onclick={() => openImageModal('elements')}>
-						🧩 {appState.L('Elementos', 'Elements', 'Elementos')}
-					</button>
 					<button type="button" class="btn btn-secondary add-btn" disabled={textCount >= 4} onclick={addTextLayer}>
 						🔤 + {appState.L('Texto', 'Text', 'Texto')} ({textCount}/4)
 					</button>
@@ -1204,6 +1221,12 @@
 							</button>
 						{/if}
 					</div>
+
+					<FrameChildrenInspector
+						bind:isFrame={selectedLayer.isFrame}
+						bind:children={selectedLayer.frameChildren}
+						bind:selectedChildId={selectedFrameChildId}
+					/>
 
 					<div class="row-gap" style="margin-bottom: 0.65rem;">
 						<button
@@ -1538,14 +1561,38 @@
 								onclick={(e) => e.stopPropagation()}
 							>
 								{#if layer.imgUrl}
-									<img
-										src={layer.imgUrl}
-										alt={layer.name}
-										class="layer-img-el"
-										class:flip-x={layer.flipX}
-										style="filter: {buildToneCssFilter({ brightness: layer.brightness, contrast: layer.contrast, gamma: layer.gamma }, `thumb-gamma-${layer.id}`)};"
-										draggable="false"
-									/>
+									<div class="thumb-frame-shell">
+										{#if layer.isFrame && layer.frameChildren?.length}
+											<div class="frame-clip-viewport">
+												{#each layer.frameChildren as fc (fc.id)}
+													{#if fc.kind === 'image' && fc.imgUrl}
+														<img
+															src={fc.imgUrl}
+															alt={fc.name}
+															class="frame-child-img"
+															style="left:{fc.x}%; top:{fc.y}%; width:{fc.scale}%; opacity:{(fc.opacity ?? 100) / 100}; transform: translate(-50%,-50%) rotate({fc.rotation ?? 0}deg);"
+															draggable="false"
+														/>
+													{:else if fc.kind === 'text' && fc.text}
+														<div
+															class="frame-child-text"
+															style="left:{fc.x}%; top:{fc.y}%; color:{fc.color || '#FFFFFF'}; font-family:'{fc.fontFamily || 'Plus Jakarta Sans'}',sans-serif; font-size: clamp(10px, {(fc.fontSize ?? 16) * 0.14}vw, 32px); opacity:{(fc.opacity ?? 100) / 100}; transform: translate(-50%,-50%) rotate({fc.rotation ?? 0}deg) scale({(fc.scale ?? 100) / 100});"
+														>
+															{fc.text}
+														</div>
+													{/if}
+												{/each}
+											</div>
+										{/if}
+										<img
+											src={layer.imgUrl}
+											alt={layer.name}
+											class="layer-img-el"
+											class:flip-x={layer.flipX}
+											style="position: relative; z-index: 2; filter: {buildToneCssFilter({ brightness: layer.brightness, contrast: layer.contrast, gamma: layer.gamma }, `thumb-gamma-${layer.id}`)};"
+											draggable="false"
+										/>
+									</div>
 								{:else}
 									<div class="placeholder-slot">
 										<span>🖼️</span>
@@ -1668,7 +1715,7 @@
 	initialTab={imageModalTab}
 	{token}
 	onSelectFile={async (file, meta) => {
-		await addImageLayer(file, meta?.backgroundRemoved ?? true);
+		await addImageLayer(file, meta?.backgroundRemoved ?? true, Boolean(meta?.isFrame));
 	}}
 />
 
@@ -1681,6 +1728,35 @@
 />
 
 <style>
+	.thumb-frame-shell {
+		position: relative;
+		display: inline-block;
+		line-height: 0;
+	}
+	.frame-clip-viewport {
+		position: absolute;
+		inset: 0;
+		overflow: hidden;
+		z-index: 1;
+		pointer-events: none;
+	}
+	.frame-child-img {
+		position: absolute;
+		height: auto;
+		max-width: none;
+		pointer-events: none;
+		user-select: none;
+	}
+	.frame-child-text {
+		position: absolute;
+		font-weight: 800;
+		line-height: 1.15;
+		text-align: center;
+		white-space: pre-wrap;
+		text-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+		pointer-events: none;
+		user-select: none;
+	}
 	.thumb-projects-bar {
 		padding: 0.95rem 1.1rem;
 	}
