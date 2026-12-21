@@ -141,18 +141,7 @@
 
 	// Prompt inicial sem texto prévio de exemplo + seletor temporário de IA principal para testes
 	let flyerPrompt = $state('');
-	let selectedPlanner = $state<
-		| 'openai'
-		| 'gemini'
-		| 'cloudflare'
-		| 'local'
-		| 'fal-flux-dev'
-		| 'fal-ideogram'
-		| 'fal-flux-pro'
-		| 'fal-recraft'
-		| 'cloudflare-flux'
-		| 'cloudflare-flux-hq'
-	>('openai');
+	let selectedPlanner = $state<string>('gemini');
 	let planningFlyer = $state(false);
 	let lastPlan = $state<FlyerLayerPlan | null>(null);
 	let flyerCategory = $state('promocional');
@@ -175,19 +164,7 @@
 	// Seletor de qualidade (Rascunho econômico vs Alta Qualidade Pro) + motor comparativo em Flyers
 	let aiQualityTier = $state<'draft' | 'pro'>('draft');
 	let isPaidPlan = $derived(appState.user?.planTier === 'Paid' || Boolean(appState.user?.isAdmin));
-	let imageQualityProvider = $state<
-		| 'auto'
-		| 'cloudflare-flux'
-		| 'cloudflare-flux-hq'
-		| 'fal-flux-dev'
-		| 'fal-ideogram'
-		| 'fal-flux-pro'
-		| 'fal-recraft'
-		| 'cloudflare-sdxl'
-		| 'cloudflare-sdxl-lightning'
-		| 'pollinations'
-		| 'openai'
-	>('auto');
+	let imageQualityProvider = $state<string>('gemini');
 
 	// Seletor da Biblioteca e da Galeria para camada ou fundo
 	let libraryPickerTarget = $state<'background' | string | null>(null);
@@ -1186,50 +1163,6 @@
 			{/each}
 		</div>
 
-		<!-- SELETOR TEMPORÁRIO DE IA PRINCIPAL PARA TESTE COMPARATIVO (REMOVÍVEL DEPOIS) -->
-		<div class="planner-test-row">
-			<label for="flyer-planner-select">🧪 IA Principal (modo teste comparativo):</label>
-			<select
-				id="flyer-planner-select"
-				bind:value={selectedPlanner}
-				onchange={() => {
-					if (selectedPlanner === 'cloudflare-flux') {
-						imageQualityProvider = 'cloudflare-flux';
-						aiQualityTier = 'draft';
-					} else if (
-						selectedPlanner === 'fal-flux-dev' ||
-						selectedPlanner === 'fal-ideogram' ||
-						selectedPlanner === 'fal-flux-pro' ||
-						selectedPlanner === 'fal-recraft' ||
-						selectedPlanner === 'cloudflare-flux-hq'
-					) {
-						imageQualityProvider = selectedPlanner;
-						if (isPaidPlan) aiQualityTier = 'pro';
-					}
-				}}
-			>
-				<optgroup label="🧠 Planejamento de Camadas (LLM)">
-					<option value="openai">OpenAI GPT (gpt-4o-mini)</option>
-					<option value="gemini">Google Gemini 2.5 Flash</option>
-					<option value="cloudflare">Cloudflare AI (Llama 3.1)</option>
-					<option value="local">Analisador Local Estruturado</option>
-				</optgroup>
-				<optgroup label="🎨 Geração de Arte / Imagem (Novos Modelos)">
-					<option value="cloudflare-flux">⚡ Cloudflare FLUX.1 [schnell] (Rascunho 4 steps · ~$0.003)</option>
-					<option value="cloudflare-flux-hq" disabled={!isPaidPlan}>✨ Cloudflare FLUX.1 HQ (8 steps · ~$0.0055)</option>
-					<option value="fal-ideogram" disabled={!isPaidPlan}>🏆 fal.ai · Ideogram 2a Turbo (Flyers & Design · ~$0.025)</option>
-					<option value="fal-flux-dev" disabled={!isPaidPlan}>🏆 fal.ai · FLUX.1 [dev] (Fotorrealismo Pro · ~$0.025)</option>
-					<option value="fal-flux-pro" disabled={!isPaidPlan}>💎 fal.ai · FLUX 1.1 Pro (Estúdio Premium · ~$0.04)</option>
-					<option value="fal-recraft" disabled={!isPaidPlan}>🎯 fal.ai · Recraft V3 (Design & Vetor · ~$0.04)</option>
-				</optgroup>
-			</select>
-			{#if lastPlan}
-				<span class="badge badge-ok">
-					Usado: {lastPlan.plannerUsed}{#if lastPlan.imageEngineUsed} · 🎨 {lastPlan.imageEngineUsed}{/if}
-				</span>
-			{/if}
-		</div>
-
 		<div class="flyer-prompt-row">
 			<AutoGrowPromptBox
 				bind:value={flyerPrompt}
@@ -1417,23 +1350,6 @@
 						</select>
 					</label>
 
-					<label class="f-label">
-						🧪 Motor / Qualidade IA (teste comparativo)
-						<select bind:value={imageQualityProvider}>
-							<option value="auto">🤖 Automático (Rascunho → Rápido | Pro → Alta Qualidade)</option>
-							<option value="cloudflare-flux">⚡ FLUX.1 Schnell (4 passos — Econômico)</option>
-							<option value="cloudflare-flux-hq" disabled={!isPaidPlan}>💎 FLUX.1 Schnell HQ (8 passos)</option>
-							<option value="fal-flux-dev" disabled={!isPaidPlan}>💎 FLUX.1 [dev] (Pro — Fotorealismo)</option>
-							<option value="fal-ideogram" disabled={!isPaidPlan}>🎨 Ideogram 2a Turbo (Pro — Flyers & Design)</option>
-							<option value="fal-flux-pro" disabled={!isPaidPlan}>🏆 FLUX 1.1 Pro (Pro — Qualidade Agência)</option>
-							<option value="fal-recraft" disabled={!isPaidPlan}>✨ Recraft V3 (Pro — Ilustração Comercial)</option>
-							<option value="cloudflare-sdxl">🎨 SDXL Base 1.0 (Artístico)</option>
-							<option value="cloudflare-sdxl-lightning">⚡ SDXL Lightning (Ultra Rápido)</option>
-							<option value="pollinations">🌐 Pollinations (Externo Gratuito)</option>
-							<option value="openai" disabled={!isPaidPlan}>🧠 OpenAI DALL-E 3 (Pro)</option>
-						</select>
-					</label>
-
 					<button
 						type="button"
 						class="btn btn-secondary full"
@@ -1572,23 +1488,6 @@
 							<option value="pro" disabled={!isPaidPlan}>
 								{appState.t.aiQualityPro}{!isPaidPlan ? ` (${appState.t.aiQualityProLockedHint})` : ''}
 							</option>
-						</select>
-					</label>
-
-					<label class="f-label">
-						🧪 Motor / Qualidade IA (teste comparativo)
-						<select bind:value={imageQualityProvider}>
-							<option value="auto">🤖 Automático (Rascunho → Rápido | Pro → Alta Qualidade)</option>
-							<option value="cloudflare-flux">⚡ FLUX.1 Schnell (4 passos — Econômico)</option>
-							<option value="cloudflare-flux-hq" disabled={!isPaidPlan}>💎 FLUX.1 Schnell HQ (8 passos)</option>
-							<option value="fal-flux-dev" disabled={!isPaidPlan}>💎 FLUX.1 [dev] (Pro — Fotorealismo)</option>
-							<option value="fal-ideogram" disabled={!isPaidPlan}>🎨 Ideogram 2a Turbo (Pro — Flyers & Design)</option>
-							<option value="fal-flux-pro" disabled={!isPaidPlan}>🏆 FLUX 1.1 Pro (Pro — Qualidade Agência)</option>
-							<option value="fal-recraft" disabled={!isPaidPlan}>✨ Recraft V3 (Pro — Ilustração Comercial)</option>
-							<option value="cloudflare-sdxl">🎨 SDXL Base 1.0 (Artístico)</option>
-							<option value="cloudflare-sdxl-lightning">⚡ SDXL Lightning (Ultra Rápido)</option>
-							<option value="pollinations">🌐 Pollinations (Externo Gratuito)</option>
-							<option value="openai" disabled={!isPaidPlan}>🧠 OpenAI DALL-E 3 (Pro)</option>
 						</select>
 					</label>
 

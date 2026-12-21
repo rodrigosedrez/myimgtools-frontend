@@ -239,7 +239,6 @@
 	// --- Aba IA ---
 	let aiPrompt = $state('');
 	let aiRemoveBg = $state(true);
-	let aiProvider = $state('auto');
 	let generatingAi = $state(false);
 	let modalError = $state<string | null>(null);
 
@@ -433,7 +432,7 @@
 				width: 768,
 				height: 768,
 				removeBackground: aiRemoveBg,
-				imageProvider: aiProvider,
+				imageProvider: 'gemini',
 				qualityTier: isPaidPlan ? 'pro' : 'draft'
 			});
 			const file = new File([res.blob], res.fileName || 'elemento_ia.png', {
@@ -683,20 +682,6 @@
 							bind:value={aiPrompt}
 						/>
 					</div>
-
-					<label class="ie-select-wrap">
-						<span class="ie-small-label">
-							🧪 {appState.L('Motor de IA', 'AI Engine', 'Motor de IA')}
-						</span>
-						<select bind:value={aiProvider}>
-							<option value="auto">⚡ {appState.L('Automático (Recomendado)', 'Automatic (Recommended)', 'Automático (Recomendado)')}</option>
-							<option value="cloudflare">☁️ FLUX.1 Schnell (Rápido)</option>
-							<option value="pollinations">🌐 Pollinations (Alternativo)</option>
-							<option value="fal-flux-pro" disabled={!isPaidPlan}>🏆 FLUX Pro 1.1 (Pro)</option>
-							<option value="fal-ideogram" disabled={!isPaidPlan}>🔤 Ideogram v2a (Pro)</option>
-							<option value="fal-recraft" disabled={!isPaidPlan}>🎨 Recraft v3 (Pro)</option>
-						</select>
-					</label>
 
 					<label class="ie-check">
 						<input type="checkbox" bind:checked={aiRemoveBg} style="width: auto;" />
