@@ -47,6 +47,7 @@
 		appState,
 		AI_CYCLE_CREDIT_COST,
 		AI_EDITS_PER_CYCLE,
+		CONVERTER_EDITS_PER_CYCLE,
 		NORMAL_CYCLE_CREDIT_COST,
 		NORMAL_EDITS_PER_CYCLE,
 		PROJECT_EDITS_PER_CREDIT,
@@ -145,14 +146,63 @@
 	let adminGrantAmount = $state(100);
 
 	// --- Converter ---
+	const MAX_MULTI_CONV_FILES = 30;
 	let convFile = $state<File | null>(null);
 	let convBatchFile = $state<File | null>(null);
 	let convBatchFormats = $state<string[]>(['webp', 'png', 'jpg', 'ico']);
+	let convMultiFiles = $state<File[]>([]);
+	let convMultiFormat = $state('webp');
+	let convMultiQuality = $state(88);
+	let convMultiLimitWarning = $state<string | null>(null);
+	let convMultiDragging = $state(false);
+	let convMultiInputEl = $state<HTMLInputElement | null>(null);
 	let convFormat = $state('webp');
 	let convQuality = $state(88);
 	let convIcoSizes = $state('16,32,48,64,128,256');
-	let formatosMode = $state<'single' | 'batch' | null>(null);
+	let formatosMode = $state<'single' | 'batch' | 'multi-files' | null>(null);
 	let aiStudioMode = $state<'remove-bg' | 'contextual' | null>(null);
+
+	function addMultiConvFiles(incoming: FileList | File[] | null) {
+		if (!incoming) return;
+		const arr = Array.from(incoming).filter((f) => f.size > 0);
+		if (arr.length === 0) return;
+
+		const existingKeys = new Set(convMultiFiles.map((f) => `${f.name}:${f.size}:${f.lastModified}`));
+		const merged = [...convMultiFiles];
+		let exceeded = false;
+
+		for (const file of arr) {
+			const key = `${file.name}:${file.size}:${file.lastModified}`;
+			if (existingKeys.has(key)) continue;
+			if (merged.length >= MAX_MULTI_CONV_FILES) {
+				exceeded = true;
+				break;
+			}
+			merged.push(file);
+			existingKeys.add(key);
+		}
+
+		convMultiFiles = merged;
+		convMultiLimitWarning = exceeded
+			? appState.L(
+					`Limite máximo de ${MAX_MULTI_CONV_FILES} arquivos por vez atingido. Apenas os ${MAX_MULTI_CONV_FILES} primeiros foram mantidos.`,
+					`Maximum limit of ${MAX_MULTI_CONV_FILES} files at once reached. Only the first ${MAX_MULTI_CONV_FILES} were kept.`,
+					`Se alcanzó el límite máximo de ${MAX_MULTI_CONV_FILES} archivos a la vez. Solo se mantuvieron los primeros ${MAX_MULTI_CONV_FILES}.`
+				)
+			: null;
+	}
+
+	function removeMultiConvFile(index: number) {
+		convMultiFiles = convMultiFiles.filter((_, idx) => idx !== index);
+		if (convMultiFiles.length < MAX_MULTI_CONV_FILES) {
+			convMultiLimitWarning = null;
+		}
+	}
+
+	function clearMultiConvFiles() {
+		convMultiFiles = [];
+		convMultiLimitWarning = null;
+	}
 
 	// --- E-Commerce dinâmico (modelo PresetsCatalogApi/wwwroot) ---
 	let ecomSummary = $state<PlatformSummaryResponse | null>(null);
@@ -520,6 +570,23 @@
 			}
 		},
 		{
+			id: 'conv-multi-files',
+			category: 'converter',
+			title: appState.L('Múltiplos Arquivos para 1 Formato (ZIP)', 'Multiple Files to 1 Format (ZIP)', 'Múltiples Archivos a 1 Formato (ZIP)'),
+			subtitle: appState.L('Até 30 imagens convertidas em 1 ZIP', 'Up to 30 images converted into 1 ZIP', 'Hasta 30 imágenes convertidas en 1 ZIP'),
+			icon: '🗂️',
+			accent: 'tile-cyan',
+			credits: 1,
+			keywords: [
+				'multiplos arquivos', 'varias imagens', '30 arquivos', 'lote', 'massa', 'zip', 'converter varias',
+				'multiple files', 'bulk convert', 'batch files', 'multiples archivos', 'varias imagenes'
+			],
+			action: () => {
+				formatosMode = 'multi-files';
+				navigateTo('formatos');
+			}
+		},
+		{
 			id: 'ecom-ml',
 			category: 'ecommerce',
 			title: appState.L('E-commerce · Mercado Livre', 'E-commerce · Mercado Libre', 'E-commerce · Mercado Libre'),
@@ -833,6 +900,33 @@
 				return;
 			}
 
+			// Conversão de múltiplos arquivos para 1 formato (ZIP final)
+			if (
+				section === 'formatos' &&
+				result.multiFilesSummary &&
+				result.zipDownload &&
+				typeof meta.zipArchiveStorageKey === 'string' &&
+				meta.zipArchiveStorageKey
+			) {
+				await api.saveLibraryItem(token, {
+					category: 'formatos',
+					folderName: 'Formatos',
+					subFolder: String(meta.targetFormat || 'ZIP').toUpperCase(),
+					title: result.zipDownload.fileName,
+					operationType: 'converter-multi-files-zip',
+					changeDetails: `${result.title} · ${result.subtitle}`,
+					sourceService: 'converter',
+					thumbnailStorageKey: meta.zipArchiveStorageKey,
+					assetStorageKey: meta.zipArchiveStorageKey,
+					assetFileName: result.zipDownload.fileName,
+					assetContentType: 'application/zip',
+					isEcommerceKit: false,
+					width: null,
+					height: null
+				});
+				return;
+			}
+
 			// Demais operações (Formatos, Recorte, Estúdio IA, Thumbnails)
 			const directKey =
 				(typeof meta.storageKey === 'string' && meta.storageKey) ||
@@ -898,18 +992,31 @@
 	async function showPreview(result: ProcessedPreviewResult, countModification = true) {
 		let chargeNotice = '';
 		if (countModification) {
-			const kind = section === 'ia-studio' || section === 'thumbnails' ? 'ai' : 'normal';
+			const kind =
+				section === 'ia-studio' || section === 'thumbnails'
+					? 'ai'
+					: section === 'formatos'
+						? 'converter'
+						: 'normal';
 			const charge = await appState.registerProjectModification(result.title, kind);
 			chargeNotice = ` · ${charge.notice}`;
 		}
 		previewResult = result;
 		activePreviewItem = result.primary;
 		lastJson = result.rawMeta;
-		statusMessage = `${result.title}${chargeNotice}`;
+		statusMessage = section === 'formatos' ? null : `${result.title}${chargeNotice}`;
 		void saveResultToLibraryAsync(result);
 	}
 
-	function triggerProtectedDownload(blob: Blob, fileName: string) {
+	async function triggerProtectedDownload(blob: Blob, fileName: string) {
+		if (section === 'formatos') {
+			try {
+				await appState.chargeConverterOnDownload(fileName);
+			} catch (e) {
+				errorMessage = toUserSafeError(e);
+				return;
+			}
+		}
 		const url = URL.createObjectURL(blob);
 		const a = document.createElement('a');
 		a.href = url;
@@ -924,7 +1031,7 @@
 	async function triggerProtectedZipDownload(zipUrl: string, fileName: string) {
 		const res = await fetch(zipUrl);
 		const blob = await res.blob();
-		triggerProtectedDownload(blob, fileName);
+		await triggerProtectedDownload(blob, fileName);
 	}
 
 	function backToEditor() {
@@ -1687,6 +1794,7 @@
 				{#if appState.user}
 					<div class="mobile-drawer-stats">
 						<span class="badge">🪙 {appState.user.creditBalance} {appState.t.credits}</span>
+						<span class="badge">🔄 {appState.converterEditCount}/{CONVERTER_EDITS_PER_CYCLE}</span>
 						<span class="badge">⚙️ {appState.projectEditCount}/{NORMAL_EDITS_PER_CYCLE}</span>
 						<span class="badge">✨ {appState.projectAiEditCount}/{AI_EDITS_PER_CYCLE}</span>
 					</div>
@@ -1972,18 +2080,31 @@
 										class="btn btn-primary"
 										onclick={() =>
 											activePreviewItem &&
-											triggerProtectedDownload(activePreviewItem.blob, activePreviewItem.fileName)}
+											void triggerProtectedDownload(activePreviewItem.blob, activePreviewItem.fileName)}
 									>
-										⬇️ {appState.t.downloadResult} ({activePreviewItem.fileName})
+										⬇️ {appState.t.downloadResult}
 									</button>
-								{/if}
-								{#if previewResult.zipDownload}
+								{:else if previewResult.zipDownload}
 									<button
 										type="button"
-										class="btn btn-accent"
+										class="btn btn-primary"
 										onclick={() =>
 											previewResult?.zipDownload &&
-											triggerProtectedZipDownload(
+											void triggerProtectedZipDownload(
+												previewResult.zipDownload.blobUrl,
+												previewResult.zipDownload.fileName
+											)}
+									>
+										⬇️ {appState.t.downloadResult}
+									</button>
+								{/if}
+								{#if activePreviewItem && previewResult.zipDownload}
+									<button
+										type="button"
+										class="btn btn-secondary"
+										onclick={() =>
+											previewResult?.zipDownload &&
+											void triggerProtectedZipDownload(
 												previewResult.zipDownload.blobUrl,
 												previewResult.zipDownload.fileName
 											)}
@@ -2069,6 +2190,33 @@
 							{/if}
 						{/if}
 
+						{#if previewResult.multiFilesSummary && previewResult.multiFilesSummary.length > 0}
+							<div class="preview-meta-bar">
+								<span class="badge mono">📦 {previewResult.multiFilesSummary.length} {appState.L('arquivos no ZIP', 'files in ZIP', 'archivos en el ZIP')}</span>
+								{#if previewResult.zipDownload?.sizeBytes}
+									<span class="badge mono">{(previewResult.zipDownload.sizeBytes / 1024).toFixed(1)} KB</span>
+								{/if}
+								{#if previewResult.elapsedMs}
+									<span class="badge mono">⚡ {previewResult.elapsedMs} ms</span>
+								{/if}
+							</div>
+
+							<div class="multi-result-list">
+								{#each previewResult.multiFilesSummary as item, idx}
+									<div class="multi-result-row">
+										<span class="multi-result-idx mono">{idx + 1}.</span>
+										<div class="multi-result-names">
+											<strong>{item.outputFileName}</strong>
+											<span class="muted">
+												{item.outputWidth} × {item.outputHeight} px · {(item.outputSizeBytes / 1024).toFixed(1)} KB
+											</span>
+										</div>
+										<span class="badge mono">.{item.targetFormat.toUpperCase()}</span>
+									</div>
+								{/each}
+							</div>
+						{/if}
+
 						{#if previewResult.gallery.length > 1}
 							<div
 								class="preview-gallery"
@@ -2096,28 +2244,28 @@
 				{:else}
 					<!-- 0. INÍCIO (/{lang}/inicio) — Busca centralizada exclusiva para serviços internos (sem ícones de atalho) -->
 
-				<!-- 1. FORMATOS (/{lang}/formatos) — SELETOR INICIAL + BOTÃO DE RETORNO -->
+				<!-- 1. FORMATOS (/{lang}/formatos) — SELETOR INICIAL EM 3 ELEMENTOS + BOTÃO DE RETORNO -->
 				{#if section === 'formatos'}
 					{#if formatosMode === null}
 						<div class="card">
 							<h2>🔄 {appState.t.tabConverter}</h2>
 							<p class="muted" style="margin-top: 0.35rem;">
 								{appState.L(
-									'Escolha abaixo se deseja converter uma imagem para um único formato ou gerar um pacote ZIP com vários formatos de uma vez.',
-									'Choose below whether you want to convert one image to a single format or generate a ZIP bundle with multiple formats at once.',
-									'Elige abajo si deseas convertir una imagen a un solo formato o generar un paquete ZIP con varios formatos a la vez.'
+									'Escolha abaixo o modo de conversão ideal: uma imagem para um formato, uma imagem em vários formatos (ZIP) ou até 30 imagens convertidas para um único formato (ZIP).',
+									'Choose your conversion mode below: one image to one format, one image into multiple formats (ZIP), or up to 30 images converted to a single format (ZIP).',
+									'Elige abajo el modo de conversión ideal: una imagen a un formato, una imagen en varios formatos (ZIP) o hasta 30 imágenes convertidas a un solo formato (ZIP).'
 								)}
 							</p>
 
-							<div class="mode-selector-grid">
+							<div class="mode-selector-grid mode-selector-grid-3">
 								<button type="button" class="mode-selector-card" onclick={() => (formatosMode = 'single')}>
 									<span class="mode-selector-ico">🔄</span>
 									<span class="mode-selector-title">{appState.t.primaryActionConverter}</span>
 									<span class="mode-selector-desc">
 										{appState.L(
-											'Converta rapidamente entre WebP, AVIF, PNG, JPG, BMP, GIF, TIFF, TGA e ícones Windows .ICO.',
-											'Quickly convert between WebP, AVIF, PNG, JPG, BMP, GIF, TIFF, TGA and Windows .ICO icons.',
-											'Convierte rápidamente entre WebP, AVIF, PNG, JPG, BMP, GIF, TIFF, TGA e íconos Windows .ICO.'
+											'Converta rapidamente uma imagem entre WebP, AVIF, PNG, JPG, BMP, GIF, TIFF, TGA e ícones Windows .ICO.',
+											'Quickly convert one image between WebP, AVIF, PNG, JPG, BMP, GIF, TIFF, TGA and Windows .ICO icons.',
+											'Convierte rápidamente una imagen entre WebP, AVIF, PNG, JPG, BMP, GIF, TIFF, TGA e íconos Windows .ICO.'
 										)}
 									</span>
 									<span class="mode-selector-badge">
@@ -2139,6 +2287,23 @@
 									</span>
 									<span class="mode-selector-badge">
 										{appState.L('Abrir pacote ZIP →', 'Open ZIP bundle →', 'Abrir paquete ZIP →')}
+									</span>
+								</button>
+
+								<button type="button" class="mode-selector-card" onclick={() => (formatosMode = 'multi-files')}>
+									<span class="mode-selector-ico">🗂️</span>
+									<span class="mode-selector-title">
+										{appState.L('Múltiplos Arquivos para 1 Formato (ZIP)', 'Multiple Files to 1 Format (ZIP)', 'Múltiples Archivos a 1 Formato (ZIP)')}
+									</span>
+									<span class="mode-selector-desc">
+										{appState.L(
+											'Envie até 30 imagens por vez, escolha um único formato de saída e receba tudo convertido em um arquivo ZIP final.',
+											'Upload up to 30 images at once, choose a single output format, and receive everything converted in one final ZIP file.',
+											'Sube hasta 30 imágenes a la vez, elige un único formato de salida y recibe todo convertido en un archivo ZIP final.'
+										)}
+									</span>
+									<span class="mode-selector-badge">
+										{appState.L('Converter até 30 arquivos →', 'Convert up to 30 files →', 'Convertir hasta 30 archivos →')}
 									</span>
 								</button>
 							</div>
@@ -2216,7 +2381,7 @@
 								{busy ? appState.t.processing : appState.t.convertNow}
 							</button>
 						</div>
-					{:else}
+					{:else if formatosMode === 'batch'}
 						<div class="card">
 							<div class="row-between" style="margin-bottom: 0.85rem; flex-wrap: wrap; gap: 0.5rem;">
 								<button type="button" class="btn btn-secondary" onclick={() => (formatosMode = null)}>
@@ -2272,6 +2437,177 @@
 									})}
 							>
 								{busy ? appState.t.processing : appState.t.convertBatchZip}
+							</button>
+						</div>
+					{:else}
+						<div class="card">
+							<div class="row-between" style="margin-bottom: 0.85rem; flex-wrap: wrap; gap: 0.5rem;">
+								<button type="button" class="btn btn-secondary" onclick={() => (formatosMode = null)}>
+									← {appState.L('Voltar às opções', 'Back to options', 'Volver a las opciones')}
+								</button>
+								<span class="badge mono">
+									{convMultiFiles.length} / {MAX_MULTI_CONV_FILES} {appState.L('arquivos', 'files', 'archivos')}
+								</span>
+							</div>
+
+							<h2>🗂️ {appState.L('Múltiplos Arquivos para 1 Formato (ZIP)', 'Multiple Files to 1 Format (ZIP)', 'Múltiples Archivos a 1 Formato (ZIP)')}</h2>
+							<p class="muted" style="margin-bottom: 1rem;">
+								{appState.L(
+									'Selecione ou arraste até 30 imagens por vez. Todas serão convertidas diretamente para o formato escolhido e empacotadas em um arquivo ZIP final.',
+									'Select or drag up to 30 images at once. All files will be converted directly to the chosen format and packed into a single final ZIP archive.',
+									'Selecciona o arrastra hasta 30 imágenes a la vez. Todas se convertirán directamente al formato elegido y se empaquetarán en un archivo ZIP final.'
+								)}
+							</p>
+
+							<div class="field">
+								<input
+									bind:this={convMultiInputEl}
+									type="file"
+									accept="image/*"
+									multiple
+									style="display: none;"
+									onchange={(e) => {
+										const input = e.currentTarget as HTMLInputElement;
+										addMultiConvFiles(input.files);
+										input.value = '';
+									}}
+								/>
+
+								<div
+									class="multi-dropzone"
+									class:dragging={convMultiDragging}
+									role="button"
+									tabindex="0"
+									ondragover={(e) => {
+										e.preventDefault();
+										convMultiDragging = true;
+									}}
+									ondragleave={() => (convMultiDragging = false)}
+									ondrop={(e) => {
+										e.preventDefault();
+										convMultiDragging = false;
+										addMultiConvFiles(e.dataTransfer?.files ?? null);
+									}}
+									onclick={() => convMultiInputEl?.click()}
+									onkeydown={(e) => {
+										if (e.key === 'Enter' || e.key === ' ') {
+											e.preventDefault();
+											convMultiInputEl?.click();
+										}
+									}}
+								>
+									<span class="multi-dz-ico">🗂️</span>
+									<strong>
+										{appState.L(
+											'Clique ou arraste até 30 imagens aqui',
+											'Click or drag up to 30 images here',
+											'Haz clic o arrastra hasta 30 imágenes aquí'
+										)}
+									</strong>
+									<span class="muted">
+										{appState.L(
+											'PNG, JPG, WebP, GIF, BMP, TIFF, AVIF · Limite máximo de 30 arquivos por lote',
+											'PNG, JPG, WebP, GIF, BMP, TIFF, AVIF · Maximum limit of 30 files per batch',
+											'PNG, JPG, WebP, GIF, BMP, TIFF, AVIF · Límite máximo de 30 archivos por lote'
+										)}
+									</span>
+								</div>
+
+								{#if convMultiLimitWarning}
+									<div class="banner-err" style="margin-top: 0.6rem;">⚠️ {convMultiLimitWarning}</div>
+								{/if}
+
+								{#if convMultiFiles.length > 0}
+									<div class="multi-files-box">
+										<div class="row-between" style="margin-bottom: 0.5rem; gap: 0.5rem; flex-wrap: wrap;">
+											<span class="muted">
+												{convMultiFiles.length} {appState.L('arquivo(s) pronto(s)', 'file(s) ready', 'archivo(s) listo(s)')}
+											</span>
+											<div class="row-gap">
+												{#if convMultiFiles.length < MAX_MULTI_CONV_FILES}
+													<button type="button" class="btn btn-secondary" onclick={() => convMultiInputEl?.click()}>
+														+ {appState.L('Adicionar mais', 'Add more', 'Agregar más')}
+													</button>
+												{/if}
+												<button type="button" class="btn" onclick={clearMultiConvFiles}>
+													{appState.L('Limpar lista', 'Clear list', 'Limpiar lista')}
+												</button>
+											</div>
+										</div>
+										<div class="multi-files-list">
+											{#each convMultiFiles as f, idx (`${f.name}-${f.size}-${f.lastModified}-${idx}`)}
+												<div class="multi-file-chip">
+													<span class="multi-file-idx mono">{idx + 1}.</span>
+													<div class="multi-file-meta">
+														<strong>{f.name}</strong>
+														<span class="muted">{(f.size / 1024).toFixed(1)} KB</span>
+													</div>
+													<button
+														type="button"
+														class="multi-file-remove"
+														aria-label={appState.L('Remover arquivo', 'Remove file', 'Quitar archivo')}
+														onclick={() => removeMultiConvFile(idx)}
+													>
+														✕
+													</button>
+												</div>
+											{/each}
+										</div>
+									</div>
+								{/if}
+							</div>
+
+							<div class="grid-2">
+								<div class="field">
+									<label for="conv-multi-fmt">{appState.t.targetFormat}</label>
+									<select id="conv-multi-fmt" bind:value={convMultiFormat}>
+										<option value="webp">WebP ({appState.L('Leve para Web', 'Lightweight for Web', 'Ligero para Web')})</option>
+										<option value="avif">AVIF ({appState.L('Máxima compressão', 'Maximum compression', 'Máxima compresión')})</option>
+										<option value="png">PNG ({appState.L('Transparência', 'Transparency', 'Transparencia')})</option>
+										<option value="jpg">JPG ({appState.L('Compatibilidade', 'Compatibility', 'Compatibilidad')})</option>
+										<option value="ico">.ICO ({appState.L('Ícone Windows Multi-size', 'Windows Multi-size Icon', 'Ícono Windows Multitamaño')})</option>
+										<option value="bmp">BMP</option>
+										<option value="gif">GIF</option>
+										<option value="tiff">TIFF</option>
+										<option value="tga">TGA</option>
+									</select>
+								</div>
+								<div class="field">
+									<label for="conv-multi-q">{appState.t.quality}: <strong>{convMultiQuality}%</strong></label>
+									<input id="conv-multi-q" type="range" min="10" max="100" bind:value={convMultiQuality} />
+								</div>
+							</div>
+
+							{#if convMultiFormat === 'ico'}
+								<div class="field">
+									<label for="conv-multi-ico-sizes">{appState.L('Tamanhos inclusos no .ICO (px)', 'Sizes included in .ICO (px)', 'Tamaños incluidos en .ICO (px)')}</label>
+									<input id="conv-multi-ico-sizes" type="text" bind:value={convIcoSizes} />
+								</div>
+							{/if}
+
+							<button
+								class="btn btn-primary full"
+								disabled={busy || convMultiFiles.length === 0}
+								onclick={() =>
+									runAction(async () => {
+										const token = requireToken();
+										const res = await api.convertMultiFilesZip(
+											token,
+											convMultiFiles,
+											convMultiFormat,
+											convMultiQuality,
+											convMultiFormat === 'ico' ? convIcoSizes : undefined
+										);
+										await showPreview(res);
+									})}
+							>
+								{busy
+									? appState.t.processing
+									: appState.L(
+											`Converter ${convMultiFiles.length || ''} arquivo(s) para .${convMultiFormat.toUpperCase()} (ZIP)`.replace(/\s+/g, ' ').trim(),
+											`Convert ${convMultiFiles.length || ''} file(s) to .${convMultiFormat.toUpperCase()} (ZIP)`.replace(/\s+/g, ' ').trim(),
+											`Convertir ${convMultiFiles.length || ''} archivo(s) a .${convMultiFormat.toUpperCase()} (ZIP)`.replace(/\s+/g, ' ').trim()
+										)}
 							</button>
 						</div>
 					{/if}
@@ -5558,6 +5894,91 @@
 		border-radius: 12px;
 		background: #000;
 		box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+	}
+	.multi-dropzone {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		text-align: center;
+		gap: 0.35rem;
+		padding: 1.5rem 1rem;
+		border: 2px dashed var(--border);
+		border-radius: 14px;
+		background: var(--input-bg);
+		cursor: pointer;
+		transition: border-color 0.16s ease, background 0.16s ease;
+	}
+	.multi-dropzone:hover,
+	.multi-dropzone.dragging {
+		border-color: var(--brand-primary);
+		background: color-mix(in srgb, var(--brand-primary) 10%, var(--input-bg));
+	}
+	.multi-dz-ico {
+		font-size: 2rem;
+		line-height: 1;
+	}
+	.multi-files-box {
+		margin-top: 0.85rem;
+		padding: 0.85rem;
+		border-radius: 12px;
+		border: 1px solid var(--border);
+		background: var(--surface-2);
+	}
+	.multi-files-list,
+	.multi-result-list {
+		display: flex;
+		flex-direction: column;
+		gap: 0.45rem;
+		max-height: 320px;
+		overflow-y: auto;
+	}
+	.multi-file-chip,
+	.multi-result-row {
+		display: flex;
+		align-items: flex-start;
+		gap: 0.6rem;
+		padding: 0.55rem 0.7rem;
+		border-radius: 10px;
+		border: 1px solid var(--border);
+		background: var(--surface);
+		min-width: 0;
+	}
+	.multi-file-idx,
+	.multi-result-idx {
+		font-size: 0.78rem;
+		color: var(--text-muted);
+		flex-shrink: 0;
+		padding-top: 0.12rem;
+	}
+	.multi-file-meta,
+	.multi-result-names {
+		display: flex;
+		flex-direction: column;
+		gap: 0.15rem;
+		flex: 1;
+		min-width: 0;
+	}
+	.multi-file-meta strong,
+	.multi-result-names strong {
+		font-size: 0.85rem;
+		line-height: 1.3;
+		overflow-wrap: anywhere;
+		word-break: break-word;
+		white-space: normal;
+	}
+	.multi-file-remove {
+		border: 1px solid var(--border);
+		background: transparent;
+		color: var(--text-muted);
+		border-radius: 8px;
+		padding: 0.2rem 0.5rem;
+		font-size: 0.78rem;
+		flex-shrink: 0;
+	}
+	.multi-file-remove:hover {
+		border-color: var(--danger);
+		color: var(--danger);
 	}
 	@media (max-width: 600px) {
 		.create-launcher-grid {

@@ -294,12 +294,23 @@ export interface UserLibraryOverview {
 	items: UserLibraryItemDto[];
 }
 
+export interface MultiFileConvertedSummary {
+	originalFileName: string;
+	outputFileName: string;
+	targetFormat: string;
+	outputWidth: number;
+	outputHeight: number;
+	originalSizeBytes: number;
+	outputSizeBytes: number;
+}
+
 export interface ProcessedPreviewResult {
 	title: string;
 	subtitle: string;
 	elapsedMs?: number;
 	primary: ProcessedPreviewItem | null;
 	gallery: ProcessedPreviewItem[];
+	multiFilesSummary?: MultiFileConvertedSummary[] | null;
 	zipDownload?: {
 		fileName: string;
 		blobUrl: string;
@@ -802,6 +813,85 @@ export const api = {
 			elapsedMs: meta.elapsedMs,
 			primary: gallery[0] ?? null,
 			gallery,
+			zipDownload: zipFetched
+				? { fileName: zipFetched.fileName, blobUrl: zipFetched.blobUrl, sizeBytes: meta.zipArchiveSizeBytes }
+				: null,
+			rawMeta: meta
+		};
+	},
+
+	async convertMultiFilesZip(
+		token: string,
+		files: File[],
+		format: string,
+		quality: number,
+		icoSizes?: string
+	): Promise<ProcessedPreviewResult> {
+		const limited = files.slice(0, 30);
+		const form = new FormData();
+		for (const f of limited) {
+			form.append('files', f, f.name);
+		}
+		form.append('targetFormat', format);
+		form.append('quality', String(quality));
+		if (icoSizes) form.append('icoSizes', icoSizes);
+
+		const res = await fetch(`${API_BASE}/api/v1/gateway/converter/convert/multi-files`, {
+			method: 'POST',
+			headers: authHeaders(token),
+			body: form
+		});
+		const meta = await parseJsonOrThrow<{
+			fileCount: number;
+			targetFormat: string;
+			zipFileName: string;
+			zipArchiveStorageKey: string;
+			zipArchiveSizeBytes: number;
+			storageBucket?: string;
+			storedInCloudflareR2?: boolean;
+			elapsedMs?: number;
+			outputs: Array<{
+				originalFileName: string;
+				outputFileName: string;
+				targetFormat: string;
+				contentType: string;
+				sourceWidth: number;
+				sourceHeight: number;
+				outputWidth: number;
+				outputHeight: number;
+				originalSizeBytes: number;
+				outputSizeBytes: number;
+				note?: string | null;
+			}>;
+		}>(res);
+
+		const zipFetched = meta.zipArchiveStorageKey
+			? await fetchAuthenticatedFile(
+					'converter',
+					meta.zipArchiveStorageKey,
+					token,
+					meta.zipFileName || `convertidos_${meta.targetFormat}.zip`,
+					'application/zip'
+				)
+			: null;
+
+		const summary: MultiFileConvertedSummary[] = (meta.outputs ?? []).map((o) => ({
+			originalFileName: o.originalFileName,
+			outputFileName: o.outputFileName,
+			targetFormat: o.targetFormat,
+			outputWidth: o.outputWidth,
+			outputHeight: o.outputHeight,
+			originalSizeBytes: o.originalSizeBytes,
+			outputSizeBytes: o.outputSizeBytes
+		}));
+
+		return {
+			title: `${meta.fileCount} arquivo(s) convertido(s) para .${meta.targetFormat.toUpperCase()} (ZIP)`,
+			subtitle: `ZIP · ${(meta.zipArchiveSizeBytes / 1024).toFixed(1)} KB`,
+			elapsedMs: meta.elapsedMs,
+			primary: null,
+			gallery: [],
+			multiFilesSummary: summary,
 			zipDownload: zipFetched
 				? { fileName: zipFetched.fileName, blobUrl: zipFetched.blobUrl, sizeBytes: meta.zipArchiveSizeBytes }
 				: null,
