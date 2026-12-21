@@ -3433,12 +3433,12 @@
 					<div class="card">
 						<div class="row-between" style="margin-bottom: 1rem;">
 							<div>
-								<h2>📰 {appState.L('Estúdio de Flyers & Cartazes em Camadas com IA', 'Layered Flyers & Posters Studio with AI', 'Estudio de Flyers y Carteles en Capas con IA')}</h2>
+								<h2>📰 {appState.L('Estúdio de Flyers', 'Flyers Studio', 'Estudio de Flyers')}</h2>
 								<p class="muted">
 									{appState.L(
-										'Descreva o flyer desejado para a IA separar automaticamente fundo, imagens, selos e textos em camadas editáveis com 12 fontes profissionais.',
-										'Describe the flyer you want so AI automatically separates background, images, badges, and text into editable layers with 12 professional fonts.',
-										'Describe el flyer que deseas para que la IA separe automáticamente fondo, imágenes, sellos y textos en capas editables con 12 fuentes profesionales.'
+										'Crie seu flyer com auxílio de IA separando tudo em camadas para facilitar o processo.',
+										'Create your flyer with AI assistance, separating everything into layers to make the process easier.',
+										'Crea tu flyer con ayuda de IA separando todo en capas para facilitar el proceso.'
 									)}
 								</p>
 							</div>

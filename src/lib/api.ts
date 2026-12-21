@@ -1440,7 +1440,7 @@ export const api = {
 	},
 
 	async searchStockGallery(
-		token: string,
+		token: string | null,
 		opts: {
 			query?: string;
 			page?: number;
@@ -1479,7 +1479,7 @@ export const api = {
 		});
 		if (opts.imageType) params.set('imageType', opts.imageType);
 		const res = await fetch(`${API_BASE}/api/v1/gateway/ai/ai/stock-gallery?${params.toString()}`, {
-			headers: authHeaders(token)
+			headers: token ? authHeaders(token) : undefined
 		});
 		return parseJsonOrThrow(res);
 	},

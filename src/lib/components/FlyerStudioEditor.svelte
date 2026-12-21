@@ -166,6 +166,10 @@
 	let bgBrightness = $state(100);
 	let bgContrast = $state(100);
 	let bgGamma = $state(1);
+	let bgX = $state(50);
+	let bgY = $state(50);
+	let bgScale = $state(100);
+	let bgLocked = $state(true);
 	let bgGradient = $state('linear-gradient(155deg, #0b0f19 0%, #312e81 55%, #0e7490 100%)');
 	let bgSearchPrompt = $state('');
 	let generatingBg = $state(false);
@@ -437,6 +441,10 @@
 					bgBrightness,
 					bgContrast,
 					bgGamma,
+					bgX,
+					bgY,
+					bgScale,
+					bgLocked,
 					primaryColor,
 					secondaryColor,
 					flyerPrompt,
@@ -469,6 +477,10 @@
 		bgBrightness = st.bgBrightness ?? 100;
 		bgContrast = st.bgContrast ?? 100;
 		bgGamma = st.bgGamma ?? 1;
+		bgX = st.bgX ?? 50;
+		bgY = st.bgY ?? 50;
+		bgScale = st.bgScale ?? 100;
+		bgLocked = st.bgLocked ?? true;
 		primaryColor = st.primaryColor || primaryColor;
 		secondaryColor = st.secondaryColor || secondaryColor;
 		flyerPrompt = st.flyerPrompt || '';
@@ -656,9 +668,21 @@
 		}
 	}
 
-	async function replaceBackgroundFile(file: File) {
+	async function replaceBackgroundFile(file: File, unlockForAdjust = false) {
 		const safe = await resolveBrowserSafePreview(file, { maxDim: 1920, token });
 		bgImageUrl = safe?.url ?? URL.createObjectURL(file);
+		bgX = 50;
+		bgY = 50;
+		bgScale = 100;
+		bgLocked = !unlockForAdjust;
+		if (unlockForAdjust) {
+			selectedId = 'background';
+			studioInfo = appState.L(
+				'Arraste e redimensione o fundo no palco e clique em "Fixar Fundo" quando estiver pronto.',
+				'Drag and resize the background on the stage and click "Lock Background" when ready.',
+				'Arrastra y redimensiona el fondo en el escenario y haz clic en "Fijar Fondo" cuando esté listo.'
+			);
+		}
 	}
 
 	function openTopGallery() {
@@ -699,10 +723,14 @@
 				width: canvasW,
 				height: canvasH,
 				removeBackground: false,
-				imageProvider: imageQualityProvider,
-				qualityTier: isPaidPlan ? aiQualityTier : 'draft'
+				imageProvider: 'gemini',
+				qualityTier: isPaidPlan ? 'pro' : 'draft'
 			});
 			bgImageUrl = res.blobUrl;
+			bgX = 50;
+			bgY = 50;
+			bgScale = 100;
+			bgLocked = true;
 			const charge = await appState.registerProjectModification('Fundo de Flyer IA', 'ai', 'flyer_bg');
 			studioInfo = `Fundo gerado (${res.providerUsed})! · ${charge.notice}`;
 		} catch (err) {
@@ -772,6 +800,18 @@
 		}
 	}
 
+	function startDragBackground(e: PointerEvent) {
+		if (bgLocked || !bgImageUrl) return;
+		e.stopPropagation();
+		selectedId = 'background';
+		interactionMode = 'move';
+		activeLayerId = '__bg__';
+		dragStartX = e.clientX;
+		dragStartY = e.clientY;
+		dragOrigX = bgX;
+		dragOrigY = bgY;
+	}
+
 	function startDrag(layer: FlyerLayer, e: PointerEvent) {
 		e.stopPropagation();
 		selectedId = layer.id;
@@ -813,6 +853,16 @@
 
 	function onPointerMoveStage(e: PointerEvent) {
 		if (!interactionMode || !activeLayerId || !stageEl) return;
+
+		if (activeLayerId === '__bg__' && interactionMode === 'move') {
+			const rect = stageEl.getBoundingClientRect();
+			const dx = ((e.clientX - dragStartX) / Math.max(1, rect.width)) * 100;
+			const dy = ((e.clientY - dragStartY) / Math.max(1, rect.height)) * 100;
+			bgX = Math.round(Math.max(-60, Math.min(160, dragOrigX + dx)) * 10) / 10;
+			bgY = Math.round(Math.max(-60, Math.min(160, dragOrigY + dy)) * 10) / 10;
+			return;
+		}
+
 		const layer = layers.find((l) => l.id === activeLayerId);
 		if (!layer) return;
 
@@ -889,10 +939,12 @@
 						contrast: bgContrast,
 						gamma: bgGamma
 					});
-					const ratio = Math.max(canvasW / bg.naturalWidth, canvasH / bg.naturalHeight);
+					const ratio = Math.max(canvasW / bg.naturalWidth, canvasH / bg.naturalHeight) * (bgScale / 100);
 					const dw = bg.naturalWidth * ratio;
 					const dh = bg.naturalHeight * ratio;
-					ctx.drawImage(adjBg, (canvasW - dw) / 2, (canvasH - dh) / 2, dw, dh);
+					const cx = (bgX / 100) * canvasW;
+					const cy = (bgY / 100) * canvasH;
+					ctx.drawImage(adjBg, cx - dw / 2, cy - dh / 2, dw, dh);
 				} catch {
 					// mantém gradiente
 				}
@@ -1224,36 +1276,11 @@
 			</div>
 		</section>
 	{:else}
-	<!-- BARRA SUPERIOR DA GALERIA DE IMAGENS (OCULTA AUTOMATICAMENTE SE API EXTERNA ESTIVER OFFLINE) -->
-	{#if appState.galleryAvailable}
-		<div class="stock-top-bar card">
-			<span class="stock-top-label">🖼️ {appState.t.galleryModalTitle}</span>
-			<button type="button" class="btn btn-secondary" onclick={openTopGallery}>
-				{appState.t.galleryButton}
-			</button>
-		</div>
-	{/if}
-
-	<!-- 1. BARRA DE CRIAÇÃO DO FLYER POR PROMPT + SELETOR TEMPORÁRIO DE IA PRINCIPAL -->
-	<section class="card flyer-prompt-card">
-		<div class="row-between" style="flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.7rem;">
-			<div style="flex: 1; min-width: 0;">
-				<div class="row-gap" style="margin-bottom: 0.35rem; flex-wrap: wrap;">
-					<button type="button" class="btn btn-secondary" style="padding: 0.35rem 0.7rem; font-size: 0.8rem;" onclick={() => (formatChosen = false)}>
-						← {appState.L('Formatos', 'Formats', 'Formatos')}
-					</button>
-					<h2>📰 {appState.L('Estúdio de Flyers em Camadas com IA', 'Layered Flyers Studio with AI', 'Estudio de Flyers en Capas con IA')}</h2>
-				</div>
-				<p class="muted" style="font-size: 0.84rem;">
-					{appState.L(
-						'Descreva seu flyer e a IA separa automaticamente fundo, formas, imagens e textos em camadas independentes.',
-						'Describe your flyer and AI automatically separates background, shapes, images and text into independent layers.',
-						'Describe tu flyer y la IA separa automáticamente fondo, formas, imágenes y textos en capas independientes.'
-					)}
-				</p>
-			</div>
-
-			<div class="row-gap" style="flex-wrap: wrap;">
+	<!-- BOX SUPERIOR: SALVAMENTO DO PROJETO + FORMATO / TAMANHO DO FLYER -->
+	<section class="card flyer-project-format-bar">
+		<div class="flyer-pf-row">
+			<div class="flyer-pf-project">
+				<span class="flyer-pf-label">💾 {appState.L('Projeto', 'Project', 'Proyecto')}</span>
 				<input
 					type="text"
 					class="proj-inline-input"
@@ -1270,21 +1297,40 @@
 				>
 					💾 {savingProject ? appState.L('Salvando...', 'Saving...', 'Guardando...') : appState.L('Salvar', 'Save', 'Guardar')}
 				</button>
-			</div>
-		</div>
-
-		<div class="flyer-ratio-pills" style="margin-bottom: 0.7rem;">
-			{#each FLYER_PRESETS as pr}
 				<button
 					type="button"
-					class="btn {canvasW === pr.w && canvasH === pr.h ? 'btn-secondary active-format-btn' : ''}"
-					onclick={() => switchFlyerSize(pr.w, pr.h)}
+					class="btn"
+					onclick={() => {
+						void refreshSavedProjects();
+						savedProjectsModalOpen = true;
+					}}
 				>
-					{pr.label}
+					📂 {appState.L('Projetos Salvos', 'Saved Projects', 'Proyectos Guardados')} ({savedProjects.length})
 				</button>
-			{/each}
-		</div>
+			</div>
 
+			<div class="flyer-pf-format">
+				<button type="button" class="btn btn-secondary" style="padding: 0.38rem 0.7rem; font-size: 0.8rem;" onclick={() => (formatChosen = false)}>
+					← {appState.L('Formatos', 'Formats', 'Formatos')}
+				</button>
+				<div class="flyer-ratio-pills">
+					{#each FLYER_PRESETS as pr}
+						<button
+							type="button"
+							class="btn {canvasW === pr.w && canvasH === pr.h ? 'btn-secondary active-format-btn' : ''}"
+							onclick={() => switchFlyerSize(pr.w, pr.h)}
+						>
+							{pr.label}
+						</button>
+					{/each}
+				</div>
+				<span class="badge mono">{canvasW} × {canvasH} px</span>
+			</div>
+		</div>
+	</section>
+
+	<!-- 1. BARRA DE CRIAÇÃO DO FLYER POR PROMPT COM IA -->
+	<section class="card flyer-prompt-card">
 		<div class="flyer-prompt-row">
 			<AutoGrowPromptBox
 				bind:value={flyerPrompt}
@@ -1599,22 +1645,6 @@
 							bind:value={bgSearchPrompt}
 						/>
 					</div>
-					<label class="f-label">
-						{appState.t.aiQualityLabel}
-						<select
-							value={isPaidPlan ? aiQualityTier : 'draft'}
-							onchange={(e) => {
-								const v = (e.currentTarget as HTMLSelectElement).value as 'draft' | 'pro';
-								if (v === 'pro' && !isPaidPlan) return;
-								aiQualityTier = v;
-							}}
-						>
-							<option value="draft">{appState.t.aiQualityDraft}</option>
-							<option value="pro" disabled={!isPaidPlan}>
-								{appState.t.aiQualityPro}{!isPaidPlan ? ` (${appState.t.aiQualityProLockedHint})` : ''}
-							</option>
-						</select>
-					</label>
 
 					<button
 						type="button"
@@ -1638,7 +1668,7 @@
 								class="hidden-file"
 								onchange={(e) => {
 									const f = (e.currentTarget as HTMLInputElement).files?.[0];
-									if (f) void replaceBackgroundFile(f);
+									if (f) void replaceBackgroundFile(f, true);
 									(e.currentTarget as HTMLInputElement).value = '';
 								}}
 							/>
@@ -1654,6 +1684,52 @@
 					</div>
 
 					{#if bgImageUrl}
+						{#if !bgLocked}
+							<div class="bg-adjust-panel">
+								<div class="bg-adjust-title">
+									✥ {appState.L('Ajuste o Fundo antes de Fixar', 'Adjust Background before Locking', 'Ajusta el Fondo antes de Fijar')}
+								</div>
+								<label class="f-label">
+									{appState.L('Tamanho / Zoom', 'Size / Zoom', 'Tamaño / Zoom')}: {Math.round(bgScale)}%
+									<input type="range" min="30" max="260" bind:value={bgScale} />
+								</label>
+								<div class="f-grid-2">
+									<label class="f-label">
+										X: {Math.round(bgX)}%
+										<input type="range" min="-40" max="140" bind:value={bgX} />
+									</label>
+									<label class="f-label">
+										Y: {Math.round(bgY)}%
+										<input type="range" min="-40" max="140" bind:value={bgY} />
+									</label>
+								</div>
+								<div class="f-grid-2">
+									<button
+										type="button"
+										class="btn full"
+										onclick={() => {
+											bgX = 50;
+											bgY = 50;
+											bgScale = 100;
+										}}
+									>
+										↺ {appState.L('Centralizar', 'Center', 'Centrar')}
+									</button>
+									<button
+										type="button"
+										class="btn btn-secondary full"
+										onclick={() => (bgLocked = true)}
+									>
+										📌 {appState.L('Fixar Fundo', 'Lock Background', 'Fijar Fondo')}
+									</button>
+								</div>
+							</div>
+						{:else}
+							<button type="button" class="btn btn-secondary full" onclick={() => (bgLocked = false)}>
+								✥ {appState.L('Mover / Redimensionar Fundo', 'Move / Resize Background', 'Mover / Redimensionar Fondo')}
+							</button>
+						{/if}
+
 						<ToneAdjustmentsPanel
 							bind:brightness={bgBrightness}
 							bind:contrast={bgContrast}
@@ -1661,7 +1737,7 @@
 							title="Luz & Cor do Fundo"
 							compact
 						/>
-						<button type="button" class="btn full" onclick={() => (bgImageUrl = null)}>
+						<button type="button" class="btn full" onclick={() => { bgImageUrl = null; bgLocked = true; }}>
 							🧹 Usar Gradiente
 						</button>
 					{/if}
@@ -1721,9 +1797,32 @@
 							src={bgImageUrl}
 							alt="Fundo"
 							class="flyer-bg-img"
-							style="filter: {buildToneCssFilter({ brightness: bgBrightness, contrast: bgContrast, gamma: bgGamma }, 'flyer-bg-gamma')};"
+							class:bg-movable={!bgLocked}
+							style="left: {bgX}%; top: {bgY}%; transform: translate(-50%, -50%) scale({bgScale / 100}); filter: {buildToneCssFilter({ brightness: bgBrightness, contrast: bgContrast, gamma: bgGamma }, 'flyer-bg-gamma')};"
 							draggable="false"
+							onpointerdown={startDragBackground}
 						/>
+						{#if !bgLocked}
+							<div
+								class="bg-floating-bar"
+								role="toolbar"
+								tabindex="-1"
+								onpointerdown={(e) => e.stopPropagation()}
+								onclick={(e) => e.stopPropagation()}
+							>
+								<span>✥ {appState.L('Arraste o fundo', 'Drag background', 'Arrastra el fondo')}</span>
+								<input
+									type="range"
+									min="30"
+									max="260"
+									aria-label={appState.L('Tamanho do fundo', 'Background size', 'Tamaño del fondo')}
+									bind:value={bgScale}
+								/>
+								<button type="button" class="btn btn-secondary bg-lock-btn" onclick={() => (bgLocked = true)}>
+									📌 {appState.L('Fixar Fundo', 'Lock Background', 'Fijar Fondo')}
+								</button>
+							</div>
+						{/if}
 					{/if}
 
 					{#each layers as layer}
@@ -1973,6 +2072,78 @@
 />
 
 <style>
+	.flyer-project-format-bar {
+		padding: 0.85rem 1rem;
+	}
+	.flyer-pf-row {
+		display: flex;
+		flex-direction: column;
+		gap: 0.7rem;
+	}
+	.flyer-pf-project,
+	.flyer-pf-format {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+	}
+	.flyer-pf-label {
+		font-size: 0.82rem;
+		font-weight: 800;
+		color: var(--text-muted);
+	}
+	.bg-adjust-panel {
+		border: 1.5px dashed var(--accent, #6366f1);
+		background: color-mix(in srgb, var(--accent, #6366f1) 10%, var(--surface-2, #111827));
+		border-radius: 12px;
+		padding: 0.65rem 0.75rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.45rem;
+	}
+	.bg-adjust-title {
+		font-size: 0.78rem;
+		font-weight: 800;
+		color: var(--text);
+	}
+	.flyer-bg-img.bg-movable {
+		cursor: grab;
+		pointer-events: auto !important;
+		z-index: 30;
+		outline: 2px dashed #6366f1;
+		outline-offset: -2px;
+	}
+	.flyer-bg-img.bg-movable:active {
+		cursor: grabbing;
+	}
+	.bg-floating-bar {
+		position: absolute;
+		top: 10px;
+		left: 50%;
+		transform: translateX(-50%);
+		z-index: 40;
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		background: rgba(15, 23, 42, 0.92);
+		color: #f8fafc;
+		padding: 0.4rem 0.7rem;
+		border-radius: 999px;
+		border: 1px solid rgba(99, 102, 241, 0.75);
+		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+		font-size: 0.76rem;
+		font-weight: 700;
+		max-width: 94%;
+		flex-wrap: wrap;
+		justify-content: center;
+	}
+	.bg-floating-bar input[type='range'] {
+		width: 96px;
+	}
+	.bg-lock-btn {
+		padding: 0.3rem 0.65rem !important;
+		font-size: 0.75rem !important;
+	}
 	.print-version-btn {
 		background: #ffffff !important;
 		color: #0f172a !important;
@@ -2384,11 +2555,11 @@
 
 	.flyer-bg-img {
 		position: absolute;
-		inset: 0;
 		width: 100%;
 		height: 100%;
 		object-fit: cover;
 		pointer-events: none;
+		user-select: none;
 	}
 
 	.flyer-item {

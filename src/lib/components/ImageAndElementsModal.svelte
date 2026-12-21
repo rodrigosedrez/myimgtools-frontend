@@ -198,10 +198,6 @@
 	});
 
 	async function fetchPixabayElements(page = 1, append = false) {
-		if (!token) {
-			modalError = appState.t.authRequiredBanner;
-			return;
-		}
 		const cat = ELEMENT_CATEGORIES.find((c) => c.id === activeCategory) ?? ELEMENT_CATEGORIES[0];
 		const q = elementQuery.trim() || cat.query;
 		loadingElements = true;
@@ -210,7 +206,7 @@
 			brokenIds = {};
 		}
 		try {
-			const res = await api.searchStockGallery(token, {
+			const res = await api.searchStockGallery(token ?? appState.token, {
 				query: q,
 				page,
 				perPage: 24,
