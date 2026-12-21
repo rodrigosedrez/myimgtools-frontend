@@ -6,6 +6,7 @@
 	import SavedProjectsModal from '$lib/components/SavedProjectsModal.svelte';
 	import ToneAdjustmentsPanel from '$lib/components/ToneAdjustmentsPanel.svelte';
 	import FrameChildrenInspector from '$lib/components/FrameChildrenInspector.svelte';
+	import ColorPalettePicker from '$lib/components/ColorPalettePicker.svelte';
 	import {
 		drawClippedFrameChildren,
 		restoreFrameChildren,
@@ -1742,7 +1743,7 @@
 					id="social-landing-title"
 					type="text"
 					bind:value={projectTitle}
-					placeholder={appState.L('Ex.: Campanha Reels Dezembro...', 'E.g.: December Reels Campaign...', 'Ej.: Campaña Reels Diciembre...')}
+					placeholder={appState.L('Digite o título do projeto...', 'Enter project title...', 'Escribe el título del proyecto...')}
 				/>
 			</div>
 			<div class="social-format-grid">
@@ -1937,10 +1938,8 @@
 							{appState.L('Opacidade', 'Opacity', 'Opacidad')}: {selectedVisual.opacity}%
 							<input type="range" min="10" max="100" bind:value={selectedVisual.opacity} />
 						</label>
-						<div class="f-swatches" style="margin-top: 0.4rem;">
-							{#each SOCIAL_COLORS.filter((c) => c !== 'transparent') as c}
-								<button type="button" class="f-swatch" style="background:{c};" onclick={() => (selectedVisual.color = c)}></button>
-							{/each}
+						<div style="margin-top: 0.45rem;">
+							<ColorPalettePicker bind:value={selectedVisual.color} />
 						</div>
 						<button
 							type="button"
@@ -2855,7 +2854,7 @@
 							<AutoGrowPromptBox
 								compact
 								minRows={3}
-								placeholder={appState.L('Descreva o vídeo cinematográfico desejado (cena, movimento de câmera, iluminação)...', 'Describe the cinematic video (scene, camera motion, lighting)...', 'Describe el video cinematográfico (escena, movimiento de cámara, luz)...')}
+								placeholder={appState.L('Descreva o vídeo desejado...', 'Describe the video you want...', 'Describe el video que deseas...')}
 								bind:value={videoPrompt}
 							/>
 							<div class="row-between" style="flex-wrap: wrap; gap: 0.75rem; margin-top: 0.35rem;">

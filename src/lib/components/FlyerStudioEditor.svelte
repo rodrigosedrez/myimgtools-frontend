@@ -7,6 +7,7 @@
 	import ToneAdjustmentsPanel from '$lib/components/ToneAdjustmentsPanel.svelte';
 	import FrameChildrenInspector from '$lib/components/FrameChildrenInspector.svelte';
 	import FlyerPrintPreviewModal from '$lib/components/FlyerPrintPreviewModal.svelte';
+	import ColorPalettePicker from '$lib/components/ColorPalettePicker.svelte';
 	import {
 		drawClippedFrameChildren,
 		restoreFrameChildren,
@@ -1243,7 +1244,7 @@
 					id="flyer-landing-title"
 					type="text"
 					bind:value={projectTitle}
-					placeholder={appState.L('Ex.: Flyer Promoção de Verão...', 'E.g.: Summer Sale Flyer...', 'Ej.: Flyer Promoción de Verano...')}
+					placeholder={appState.L('Digite o título do projeto...', 'Enter project title...', 'Escribe el título del proyecto...')}
 				/>
 			</div>
 
@@ -1335,9 +1336,9 @@
 			<AutoGrowPromptBox
 				bind:value={flyerPrompt}
 				placeholder={appState.L(
-					'Descreva o flyer com detalhes (produto/evento, oferta, estilo visual, cores, data, contato)...',
-					'Describe your flyer in detail (product/event, offer, visual style, colors, date, contact)...',
-					'Describe tu flyer con detalle (producto/evento, oferta, estilo visual, colores, fecha, contacto)...'
+					'Descreva o flyer desejado...',
+					'Describe the flyer you want...',
+					'Describe el flyer que deseas...'
 				)}
 				disabled={planningFlyer}
 				loading={planningFlyer}
@@ -1450,36 +1451,22 @@
 						</label>
 					</div>
 
-					<div class="f-row-wrap">
-						<label class="f-check"><input type="checkbox" bind:checked={selectedLayer.uppercase} /> {appState.L('MAIÚSCULAS', 'UPPERCASE', 'MAYÚSCULAS')}</label>
-						<label class="f-check"><input type="checkbox" bind:checked={selectedLayer.shadow} /> {appState.L('Sombra', 'Shadow', 'Sombra')}</label>
+					<div class="f-check-stack-row">
+						<label class="f-check-stack">
+							<input type="checkbox" bind:checked={selectedLayer.uppercase} />
+							<span>{appState.L('MAIÚSCULAS', 'UPPERCASE', 'MAYÚSCULAS')}</span>
+						</label>
+						<label class="f-check-stack">
+							<input type="checkbox" bind:checked={selectedLayer.shadow} />
+							<span>{appState.L('Sombra', 'Shadow', 'Sombra')}</span>
+						</label>
 					</div>
 
 					<div class="f-label">{appState.L('Cor do Texto', 'Text Color', 'Color del Texto')}</div>
-					<div class="f-swatches">
-						{#each FLYER_COLORS.filter((c) => c !== 'transparent') as c}
-							<button
-								type="button"
-								class="f-swatch"
-								class:active={selectedLayer.color === c}
-								style="background:{c};"
-								onclick={() => (selectedLayer.color = c)}
-							></button>
-						{/each}
-					</div>
+					<ColorPalettePicker bind:value={selectedLayer.color} />
 
 					<div class="f-label">{appState.L('Fundo / Etiqueta do Texto', 'Text Background / Tag', 'Fondo / Etiqueta del Texto')}</div>
-					<div class="f-swatches">
-						{#each FLYER_COLORS as c}
-							<button
-								type="button"
-								class="f-swatch"
-								class:active={selectedLayer.bgColor === c}
-								style="background:{c === 'transparent' ? 'repeating-linear-gradient(45deg,#444,#444 4px,#222 4px,#222 8px)' : c};"
-								onclick={() => (selectedLayer.bgColor = c)}
-							></button>
-						{/each}
-					</div>
+					<ColorPalettePicker bind:value={selectedLayer.bgColor} allowTransparent />
 				{:else if selectedLayer?.kind === 'image'}
 					<div class="flyer-block-title">🖼️ {appState.L('Editar Imagem', 'Edit Image', 'Editar Imagen')}</div>
 
@@ -1622,17 +1609,7 @@
 					</label>
 
 					<div class="f-label">{appState.L('Cor de Preenchimento', 'Fill Color', 'Color de Relleno')}</div>
-					<div class="f-swatches">
-						{#each FLYER_COLORS.filter((c) => c !== 'transparent') as c}
-							<button
-								type="button"
-								class="f-swatch"
-								class:active={selectedLayer.fillColor === c}
-								style="background:{c};"
-								onclick={() => (selectedLayer.fillColor = c)}
-							></button>
-						{/each}
-					</div>
+					<ColorPalettePicker bind:value={selectedLayer.fillColor} />
 				{:else}
 					<div class="flyer-block-title">🎨 {appState.L('Fundo do Flyer', 'Flyer Background', 'Fondo del Flyer')}</div>
 
@@ -1641,7 +1618,7 @@
 						<AutoGrowPromptBox
 							compact
 							minRows={2}
-							placeholder={appState.L('Descreva o fundo desejado com detalhes (estilo, luz, cores)...', 'Describe the desired background in detail (style, lighting, colors)...', 'Describe el fondo deseado con detalle (estilo, luz, colores)...')}
+							placeholder={appState.L('Descreva o fundo desejado...', 'Describe the desired background...', 'Describe el fondo deseado...')}
 							bind:value={bgSearchPrompt}
 						/>
 					</div>
@@ -2072,6 +2049,31 @@
 />
 
 <style>
+	.f-check-stack-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-around;
+		gap: 0.75rem;
+		padding: 0.3rem 0.25rem;
+	}
+	.f-check-stack {
+		display: inline-flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 0.25rem;
+		font-size: 0.78rem;
+		font-weight: 700;
+		text-align: center;
+		white-space: nowrap;
+		cursor: pointer;
+	}
+	.f-check-stack input[type='checkbox'] {
+		width: 16px;
+		height: 16px;
+		margin: 0;
+		cursor: pointer;
+	}
 	.flyer-project-format-bar {
 		padding: 0.85rem 1rem;
 	}

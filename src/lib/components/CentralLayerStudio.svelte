@@ -9,6 +9,7 @@
 	import SavedProjectsModal from '$lib/components/SavedProjectsModal.svelte';
 	import AutoGrowPromptBox from '$lib/components/AutoGrowPromptBox.svelte';
 	import FrameChildrenInspector from '$lib/components/FrameChildrenInspector.svelte';
+	import ColorPalettePicker from '$lib/components/ColorPalettePicker.svelte';
 	import {
 		drawClippedFrameChildren,
 		restoreFrameChildren,
@@ -1358,38 +1359,20 @@
 
 					<div class="color-swatches">
 						<span class="muted" style="font-size: 0.74rem;">{appState.L('Cor do texto:', 'Text color:', 'Color del texto:')}</span>
-						<div class="swatch-row">
-							{#each REELS_COLORS as c}
-								<button
-									type="button"
-									class="swatch"
-									class:active={selectedLayer.color === c}
-									style="background:{c};"
-									onclick={() => (selectedLayer.color = c)}
-								></button>
-							{/each}
-						</div>
+						<ColorPalettePicker bind:value={selectedLayer.color} />
 					</div>
 
 					<div class="color-swatches" style="margin-top: 0.45rem;">
 						<span class="muted" style="font-size: 0.74rem;">{appState.L('Cor da tarja / brilho:', 'Highlight / glow color:', 'Color de etiqueta / brillo:')}</span>
-						<div class="swatch-row">
-							{#each REELS_COLORS as c}
-								<button
-									type="button"
-									class="swatch"
-									class:active={selectedLayer.bgColor === c}
-									style="background:{c};"
-									onclick={() => (selectedLayer.bgColor = c)}
-								></button>
-							{/each}
-						</div>
+						<ColorPalettePicker bind:value={selectedLayer.bgColor} allowTransparent />
 					</div>
 
-					<label class="check-row" style="margin-top: 0.55rem;">
-						<input type="checkbox" bind:checked={selectedLayer.uppercase} style="width:auto;" />
-						<span>{appState.L('MAIÚSCULAS', 'UPPERCASE', 'MAYÚSCULAS')}</span>
-					</label>
+					<div class="thumb-check-stack-row">
+						<label class="thumb-check-stack">
+							<input type="checkbox" bind:checked={selectedLayer.uppercase} />
+							<span>{appState.L('MAIÚSCULAS', 'UPPERCASE', 'MAYÚSCULAS')}</span>
+						</label>
+					</div>
 				{:else}
 					<div class="block-title">🌄 {appState.L('Camada de Fundo (Cena IA)', 'Background Layer (AI Scene)', 'Capa de Fondo (Escena IA)')}</div>
 
@@ -1728,6 +1711,31 @@
 />
 
 <style>
+	.thumb-check-stack-row {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.75rem;
+		margin-top: 0.55rem;
+	}
+	.thumb-check-stack {
+		display: inline-flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 0.25rem;
+		font-size: 0.78rem;
+		font-weight: 700;
+		text-align: center;
+		white-space: nowrap;
+		cursor: pointer;
+	}
+	.thumb-check-stack input[type='checkbox'] {
+		width: 16px;
+		height: 16px;
+		margin: 0;
+		cursor: pointer;
+	}
 	.thumb-frame-shell {
 		position: relative;
 		display: inline-block;

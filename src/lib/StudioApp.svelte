@@ -2050,9 +2050,9 @@
 								<input
 									type="search"
 									placeholder={appState.L(
-										'Ex.: tirar fundo, panfleto, narração, mercado livre, webp...',
-										'E.g.: remove background, poster, voiceover, amazon, webp...',
-										'Ej.: quitar fondo, cartel, narración, mercado libre, webp...'
+										'Buscar ferramenta ou serviço...',
+										'Search tool or service...',
+										'Buscar herramienta o servicio...'
 									)}
 									bind:value={searchQuery}
 									onkeydown={(e) => {
@@ -3922,7 +3922,7 @@
 						<input
 							type="search"
 							autofocus
-							placeholder="Digite uma ferramenta (Flyers, E-commerce, Formatos, IA, Biblioteca...)"
+							placeholder={appState.L('Digite o nome da ferramenta...', 'Type the tool name...', 'Escribe el nombre de la herramienta...')}
 							bind:value={quickPaletteQuery}
 							onkeydown={(e) => {
 								if (e.key === 'Enter' && quickPaletteItems[0]) {

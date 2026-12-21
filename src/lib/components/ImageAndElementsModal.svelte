@@ -483,9 +483,9 @@
 								type="search"
 								bind:value={elementQuery}
 								placeholder={appState.L(
-									'Buscar elementos: bigode, chapéu, óculos, moldura, selo, fogo, festa...',
-									'Search elements: mustache, hat, glasses, frame, badge, fire, party...',
-									'Buscar elementos: bigote, sombrero, gafas, marco, sello, fuego, fiesta...'
+									'Buscar elementos...',
+									'Search elements...',
+									'Buscar elementos...'
 								)}
 							/>
 							<button type="submit" class="btn btn-secondary" class:btn-loading={loadingElements} disabled={loadingElements}>
@@ -567,9 +567,9 @@
 						<AutoGrowPromptBox
 							minRows={3}
 							placeholder={appState.L(
-								'Ex.: chapéu de cowboy realista, óculos neon cyberpunk, selo 3D dourado de oferta...',
-								'E.g.: realistic cowboy hat, neon cyberpunk glasses, 3D golden sale badge...',
-								'Ej.: sombrero de vaquero realista, gafas neón cyberpunk, sello 3D dorado de oferta...'
+								'Descreva a imagem ou elemento desejado...',
+								'Describe the image or element you want...',
+								'Describe la imagen o elemento que deseas...'
 							)}
 							bind:value={aiPrompt}
 						/>
