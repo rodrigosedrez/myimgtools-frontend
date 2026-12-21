@@ -13,6 +13,20 @@
 		<link rel="manifest" href="/manifest.webmanifest" />
 		<link rel="icon" type="image/png" href="/brand-app-icon.png" />
 		<link rel="apple-touch-icon" href="/brand-app-icon.png" />
+		<script>
+			(function () {
+				try {
+					var t = localStorage.getItem('myimgtools:theme:guest');
+					if (t === 'light' || t === 'dark') {
+						document.documentElement.setAttribute('data-theme', t);
+					}
+					var b = localStorage.getItem('myimgtools:brand_theme');
+					if (b === 'indigo-cyan' || b === 'emerald-graphite' || b === 'violet-coral') {
+						document.documentElement.setAttribute('data-brand-theme', b);
+					}
+				} catch (e) {}
+			})();
+		</script>
 		<link rel="preconnect" href="https://fonts.googleapis.com" />
 		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 		<link

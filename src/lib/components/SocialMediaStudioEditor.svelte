@@ -411,7 +411,35 @@
 	}
 
 	function formatUseCase(uc: string) {
-		return (uc || '').replace(/_/g, ' ').trim();
+		const raw = (uc || '').replace(/_/g, ' ').trim().toLowerCase();
+		if (!raw) return '';
+		const map: Record<string, [string, string, string]> = {
+			narration: ['Narração', 'Narration', 'Narración'],
+			conversational: ['Conversacional', 'Conversational', 'Conversacional'],
+			'social media': ['Redes Sociais', 'Social Media', 'Redes Sociales'],
+			entertainment_tv: ['Entretenimento / TV', 'Entertainment / TV', 'Entretenimiento / TV'],
+			'entertainment tv': ['Entretenimento / TV', 'Entertainment / TV', 'Entretenimiento / TV'],
+			characters: ['Personagens', 'Characters', 'Personajes'],
+			'characters animation': ['Animação & Personagens', 'Characters & Animation', 'Animación y Personajes'],
+			informative_educational: ['Educativo / Informativo', 'Educational / Informative', 'Educativo / Informativo'],
+			'informative educational': ['Educativo / Informativo', 'Educational / Informative', 'Educativo / Informativo'],
+			advertisement: ['Publicidade / Comercial', 'Advertisement', 'Publicidad / Comercial'],
+			advertising: ['Publicidade / Comercial', 'Advertising', 'Publicidad / Comercial'],
+			news: ['Jornalismo / Notícias', 'News', 'Noticias'],
+			audiobook: ['Audiolivro', 'Audiobook', 'Audiolibro'],
+			narrative_story: ['Narrativa / História', 'Narrative & Story', 'Narrativa / Historia'],
+			'narrative story': ['Narrativa / História', 'Narrative & Story', 'Narrativa / Historia'],
+			meditation: ['Meditação / Calmo', 'Meditation', 'Meditación'],
+			american: ['Inglês (EUA)', 'American', 'Inglés (EE.UU.)'],
+			british: ['Inglês (Reino Unido)', 'British', 'Inglés (Reino Unido)'],
+			australian: ['Inglês (Austrália)', 'Australian', 'Inglés (Australia)'],
+			female: ['Voz Feminina', 'Female Voice', 'Voz Femenina'],
+			male: ['Voz Masculina', 'Male Voice', 'Voz Masculina'],
+			neutral: ['Voz Neutra', 'Neutral Voice', 'Voz Neutra']
+		};
+		const hit = map[raw];
+		if (hit) return appState.L(hit[0], hit[1], hit[2]);
+		return raw.charAt(0).toUpperCase() + raw.slice(1);
 	}
 
 	let videoPrompt = $state('');
@@ -2302,7 +2330,7 @@
 					<span class="voice-ico" aria-hidden="true">{narratorGenderIcon(v.gender)}</span>
 					<div class="voice-meta">
 						<strong title={v.name}>{v.name}</strong>
-						<small>{formatUseCase(v.useCase) || v.accent || v.gender}</small>
+						<small>{formatUseCase(v.useCase) || formatUseCase(v.accent) || formatUseCase(v.gender)}</small>
 					</div>
 					{#if v.previewUrl}
 						<button

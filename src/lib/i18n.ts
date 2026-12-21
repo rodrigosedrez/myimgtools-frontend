@@ -14,7 +14,10 @@ export type SectionKey =
 	| 'presets'
 	| 'planos'
 	| 'conta'
-	| 'privacidade';
+	| 'privacidade'
+	| 'termos'
+	| 'faq'
+	| 'contato';
 
 const LOCALIZED_SECTION_SLUGS: Record<UrlLangSlug, Record<SectionKey, string>> = {
 	ptbr: {
@@ -30,7 +33,10 @@ const LOCALIZED_SECTION_SLUGS: Record<UrlLangSlug, Record<SectionKey, string>> =
 		presets: 'presets',
 		planos: 'planos',
 		conta: 'conta',
-		privacidade: 'privacidade'
+		privacidade: 'privacidade',
+		termos: 'termos',
+		faq: 'faq',
+		contato: 'contato'
 	},
 	eng: {
 		inicio: 'home',
@@ -45,7 +51,10 @@ const LOCALIZED_SECTION_SLUGS: Record<UrlLangSlug, Record<SectionKey, string>> =
 		presets: 'presets',
 		planos: 'plans',
 		conta: 'account',
-		privacidade: 'privacy'
+		privacidade: 'privacy',
+		termos: 'terms',
+		faq: 'faq',
+		contato: 'contact'
 	},
 	esp: {
 		inicio: 'inicio',
@@ -60,7 +69,10 @@ const LOCALIZED_SECTION_SLUGS: Record<UrlLangSlug, Record<SectionKey, string>> =
 		presets: 'presets',
 		planos: 'planes',
 		conta: 'cuenta',
-		privacidade: 'privacidad'
+		privacidade: 'privacidad',
+		termos: 'terminos',
+		faq: 'faq',
+		contato: 'contacto'
 	}
 };
 
@@ -94,10 +106,17 @@ const SLUG_TO_SECTION_MAP: Record<string, SectionKey> = {
 	miniaturas: 'thumbnails',
 	planes: 'planos',
 	cuenta: 'conta',
-	// Privacidade (todas as línguas)
+	// Privacidade, Termos, FAQ e Contato (todas as línguas)
 	privacidade: 'privacidade',
 	privacy: 'privacidade',
-	privacidad: 'privacidade'
+	privacidad: 'privacidade',
+	termos: 'termos',
+	terms: 'termos',
+	terminos: 'termos',
+	faq: 'faq',
+	contato: 'contato',
+	contact: 'contato',
+	contacto: 'contato'
 };
 
 export function sectionToLocalizedSlug(section: SectionKey, langSlug: UrlLangSlug): string {
@@ -459,7 +478,7 @@ export const DICTIONARIES: Record<SupportedLocale, Dictionary> = {
 		resultPreview: 'Pré-visualização do Resultado',
 		processing: 'Processando...',
 		serviceCostsTitle: 'Tabela de Custos em Créditos por Serviço',
-		regionalOffersTitle: 'Planos e Pacotes de Créditos (Preço Regional PPP)',
+		regionalOffersTitle: 'Planos e Pacotes de Créditos',
 		creditLedgerTitle: 'Extrato de Créditos',
 		continueWithGoogle: 'Continuar com Google',
 		continueWithFacebook: 'Continuar com Facebook',
@@ -660,7 +679,7 @@ export const DICTIONARIES: Record<SupportedLocale, Dictionary> = {
 		resultPreview: 'Result Preview',
 		processing: 'Processing...',
 		serviceCostsTitle: 'Credit Cost Table per Service',
-		regionalOffersTitle: 'Plans & Credit Packs (Regional PPP Pricing)',
+		regionalOffersTitle: 'Plans & Credit Packs',
 		creditLedgerTitle: 'Credit Ledger',
 		continueWithGoogle: 'Continue with Google',
 		continueWithFacebook: 'Continue with Facebook',
@@ -861,7 +880,7 @@ export const DICTIONARIES: Record<SupportedLocale, Dictionary> = {
 		resultPreview: 'Vista Previa del Resultado',
 		processing: 'Procesando...',
 		serviceCostsTitle: 'Tabla de Costos en Créditos por Servicio',
-		regionalOffersTitle: 'Planes y Paquetes de Créditos (Precio Regional PPP)',
+		regionalOffersTitle: 'Planes y Paquetes de Créditos',
 		creditLedgerTitle: 'Extracto de Créditos',
 		continueWithGoogle: 'Continuar con Google',
 		continueWithFacebook: 'Continuar con Facebook',

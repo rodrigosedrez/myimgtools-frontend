@@ -23,6 +23,7 @@
 	import SocialMediaStudioEditor from '$lib/components/SocialMediaStudioEditor.svelte';
 	import AutoGrowPromptBox from '$lib/components/AutoGrowPromptBox.svelte';
 	import PrivacyPolicyView from '$lib/components/PrivacyPolicyView.svelte';
+	import PublicLegalAndSupportView from '$lib/components/PublicLegalAndSupportView.svelte';
 	import {
 		searchInternalServices,
 		type SearchableInternalService
@@ -649,7 +650,7 @@
 				'erase background', 'quitar fondo', 'borrar fondo', 'sin fondo'
 			],
 			action: () => {
-				iaStudioMode = 'remove';
+				aiStudioMode = 'remove-bg';
 				navigateTo('ia-studio');
 			}
 		},
@@ -666,7 +667,7 @@
 				'ambientar', 'gerar fundo', 'scene', 'background scene', 'studio background', 'escenario', 'cambiar fondo'
 			],
 			action: () => {
-				iaStudioMode = 'scene';
+				aiStudioMode = 'contextual';
 				navigateTo('ia-studio');
 			}
 		},
@@ -1237,6 +1238,34 @@
 		return item.namePtBr;
 	}
 
+	function localizedExecutionMode(raw: string): string {
+		if (appState.locale === 'pt-BR') return raw;
+		const r = (raw || '').toLowerCase();
+		if (r.includes('8 alterações')) return appState.L(raw, 'Standard (up to 8 edits/cycle)', 'Estándar (hasta 8 cambios/ciclo)');
+		if (r.includes('16 a 30')) return appState.L(raw, 'Batch 16–30 files (2 tries or download = 4 credits)', 'Lote 16–30 archivos (2 intentos o descarga = 4 créditos)');
+		if (r.includes('até 15')) return appState.L(raw, 'Batch up to 15 files (2 tries or download = 2 credits)', 'Lote hasta 15 archivos (2 intentos o descarga = 2 créditos)');
+		if (r.includes('2 tentativas')) return appState.L(raw, 'Standard (up to 2 tries or download = 1 credit)', 'Estándar (hasta 2 intentos o descarga = 1 crédito)');
+		if (r.includes('4 alterações')) return appState.L(raw, 'AI (up to 4 edits/cycle)', 'IA (hasta 4 cambios/ciclo)');
+		if (r.includes('ia / vídeo')) return appState.L(raw, 'AI / Video', 'IA / Video');
+		if (r.includes('estúdio pro') || r.includes('plano pago')) return appState.L(raw, 'Paid Plan (Pro Studio)', 'Plan Pago (Estudio Pro)');
+		if (r.includes('gratuito')) return appState.L(raw, 'Free', 'Gratis');
+		return raw;
+	}
+
+	function formatTxType(type: string): string {
+		const map: Record<string, [string, string, string]> = {
+			Consumption: ['Uso de Serviço', 'Service Usage', 'Uso de Servicio'],
+			AdminAdjustment: ['Ajuste Administrativo', 'Admin Adjustment', 'Ajuste Administrativo'],
+			Purchase: ['Compra de Créditos', 'Credit Purchase', 'Compra de Créditos'],
+			Subscription: ['Assinatura Mensal', 'Monthly Subscription', 'Suscripción Mensual'],
+			InitialGrant: ['Bônus Inicial', 'Welcome Credits', 'Créditos Iniciales'],
+			Bonus: ['Bônus', 'Bonus', 'Bono'],
+			Refund: ['Estorno', 'Refund', 'Reembolso']
+		};
+		const hit = map[type];
+		return hit ? appState.L(hit[0], hit[1], hit[2]) : type;
+	}
+
 	async function handleSecureLogin(e: SubmitEvent) {
 		e.preventDefault();
 		await runAction(async () => {
@@ -1291,7 +1320,7 @@
 	}
 
 	function userInitials(username?: string) {
-		if (!username) return 'U';
+		if (!username) return '';
 		return username.slice(0, 2).toUpperCase();
 	}
 
@@ -1429,6 +1458,23 @@
 			</div>
 
 			<div class="topbar-controls">
+				<nav class="public-top-nav" aria-label="Links públicos">
+					<a class="public-nav-link" class:active={section === 'planos'} href={buildLocalizedUrl(langSlug, 'planos')}>
+						💳 {appState.L('Planos', 'Plans', 'Planes')}
+					</a>
+					<a class="public-nav-link" class:active={section === 'faq'} href={buildLocalizedUrl(langSlug, 'faq')}>
+						FAQ
+					</a>
+					<a class="public-nav-link" class:active={section === 'privacidade'} href={buildLocalizedUrl(langSlug, 'privacidade')}>
+						{appState.t.railPrivacy}
+					</a>
+					{#if section === 'privacidade' || section === 'termos' || section === 'faq' || section === 'contato' || section === 'planos'}
+						<a class="btn btn-primary" style="padding: 0.35rem 0.75rem; font-size: 0.8rem;" href={buildLocalizedUrl(langSlug, 'inicio')}>
+							🔐 {appState.t.signIn}
+						</a>
+					{/if}
+				</nav>
+
 				<!-- Botão dedicado de Linguagem com menu /ptbr, /eng, /esp -->
 				<div class="lang-dropdown">
 					<button type="button" class="lang-btn" onclick={() => (langMenuOpen = !langMenuOpen)}>
@@ -1466,7 +1512,92 @@
 			</div>
 		</header>
 
-		<div class="auth-grid">
+		{#if section === 'privacidade'}
+			<main id="main-content" class="public-page-container">
+				<PrivacyPolicyView />
+			</main>
+		{:else if section === 'termos' || section === 'faq' || section === 'contato'}
+			<main id="main-content" class="public-page-container">
+				<PublicLegalAndSupportView mode={section} />
+			</main>
+		{:else if section === 'planos'}
+			<main id="main-content" class="public-page-container">
+				<div class="card">
+					<div class="row-between" style="flex-wrap: wrap; gap: 0.75rem;">
+						<div>
+							<h2>💳 {appState.t.regionalOffersTitle}</h2>
+							<p class="muted">
+								{appState.L('Região', 'Region', 'Región')}: {appState.region} · {appState.L('Moeda', 'Currency', 'Moneda')}: {appState.catalog?.currency ?? '...'} · {appState.L('Pagamento seguro via Stripe', 'Secure payment via Stripe', 'Pago seguro vía Stripe')}
+							</p>
+						</div>
+						<a class="btn btn-primary" href={buildLocalizedUrl(langSlug, 'inicio')}>
+							🔐 {appState.L('Criar Conta Grátis', 'Create Free Account', 'Crear Cuenta Gratis')}
+						</a>
+					</div>
+
+					{#if appState.catalog}
+						<div class="plans-grid-balanced" style="margin-top: 1rem;">
+							<div class="offer-card">
+								<div class="badge">🆓 {appState.L('Plano Gratuito', 'Free Plan', 'Plan Gratuito')}</div>
+								<h3 style="margin-top: 0.6rem;">{appState.L('Plano Free', 'Free Plan', 'Plan Free')}</h3>
+								<div class="offer-price">{appState.L('R$ 0', '$0', '$0')}</div>
+								<p class="muted" style="font-size: 0.84rem;">
+									{appState.L(
+										'10 créditos iniciais + biblioteca com até 4 itens por 30 dias + troca de formatos, e-commerce e elementos grátis.',
+										'10 starter credits + library up to 4 items for 30 days + format conversion, e-commerce and free elements.',
+										'10 créditos iniciales + biblioteca de hasta 4 archivos por 30 días + formatos, e-commerce y elementos gratis.'
+									)}
+								</p>
+								<a class="btn btn-secondary full" href={buildLocalizedUrl(langSlug, 'inicio')}>
+									🚀 {appState.L('Começar Grátis', 'Start Free', 'Empezar Gratis')}
+								</a>
+							</div>
+							{#each appState.catalog.offers as offer}
+								<div class="offer-card {offer.offerType === 'Subscription' ? 'offer-featured' : ''}">
+									<div class="badge {offer.offerType === 'Subscription' ? 'badge-paid' : ''}">
+										{offer.offerType === 'Subscription'
+											? appState.L('⭐ Assinatura Prioritária', '⭐ Priority Subscription', '⭐ Suscripción Prioritaria')
+											: appState.L('🪙 Pacote de Créditos', '🪙 Credit Pack', '🪙 Paquete de Créditos')}
+									</div>
+									<h3 style="margin-top: 0.6rem;">{offer.name}</h3>
+									<div class="offer-price">{offer.formattedPrice}</div>
+									<p class="muted" style="font-size: 0.84rem;">{offer.description}</p>
+									<div class="muted" style="font-size: 0.78rem; margin-bottom: 0.85rem;">
+										{appState.L('Métodos', 'Methods', 'Métodos')}: {offer.supportedPaymentMethods.join(', ').toUpperCase()}
+									</div>
+									<a class="btn btn-primary full" href={buildLocalizedUrl(langSlug, 'inicio')}>
+										{offer.offerType === 'Subscription' ? appState.t.checkoutStripeBtn : appState.t.buyCreditsBtn}
+									</a>
+								</div>
+							{/each}
+						</div>
+
+						<h3 style="margin-top: 1.5rem;">📊 {appState.t.serviceCostsTitle}</h3>
+						<div class="table-wrap">
+							<table>
+								<thead>
+									<tr>
+										<th>{appState.L('Operação', 'Operation', 'Operación')}</th>
+										<th class="nowrap-col">{appState.t.credits}</th>
+										<th>{appState.L('Execução', 'Execution', 'Ejecución')}</th>
+									</tr>
+								</thead>
+								<tbody>
+									{#each appState.catalog.serviceCosts as cost}
+										<tr>
+											<td>{localizedServiceName(cost)}</td>
+											<td class="nowrap-col"><span class="badge badge-paid">🪙 {cost.creditsCost}</span></td>
+											<td class="muted">{localizedExecutionMode(cost.executionMode)}</td>
+										</tr>
+									{/each}
+								</tbody>
+							</table>
+						</div>
+					{/if}
+				</div>
+			</main>
+		{:else}
+		<div class="auth-grid" id="main-content">
 			<section class="auth-showcase card">
 				<div class="showcase-hero">
 					<img src="/brand-app-icon.png" alt="MyImgTools App Icon" class="showcase-icon" />
@@ -1497,6 +1628,15 @@
 							<div class="muted">{appState.t.primaryActionAiDesc}</div>
 						</div>
 					</div>
+				</div>
+
+				<div class="row-gap" style="margin-top: 1rem; flex-wrap: wrap;">
+					<a class="btn btn-secondary" href={buildLocalizedUrl(langSlug, 'planos')}>
+						💳 {appState.L('Ver Planos e Preços', 'View Plans & Pricing', 'Ver Planes y Precios')}
+					</a>
+					<a class="btn" href={buildLocalizedUrl(langSlug, 'faq')}>
+						❓ FAQ
+					</a>
 				</div>
 			</section>
 
@@ -1664,6 +1804,18 @@
 				</div>
 			</section>
 		</div>
+		{/if}
+
+		<footer class="global-footer">
+			<span>© 2026 MyImgTools</span>
+			<nav class="global-footer-links" aria-label="Rodapé">
+				<a href={buildLocalizedUrl(langSlug, 'planos')}>{appState.L('Planos', 'Plans', 'Planes')}</a>
+				<a href={buildLocalizedUrl(langSlug, 'privacidade')}>{appState.t.railPrivacy}</a>
+				<a href={buildLocalizedUrl(langSlug, 'termos')}>{appState.L('Termos de Uso', 'Terms of Service', 'Términos de Uso')}</a>
+				<a href={buildLocalizedUrl(langSlug, 'faq')}>FAQ</a>
+				<a href={buildLocalizedUrl(langSlug, 'contato')}>{appState.L('Contato', 'Contact', 'Contacto')}</a>
+			</nav>
+		</footer>
 
 		{#if socialModalProvider}
 			<div class="modal-backdrop" transition:fade={{ duration: 150 }} role="dialog" aria-modal="true">
@@ -2027,9 +2179,11 @@
 							{/if}
 						</div>
 
-						<a class="upgrade-pill" href={buildLocalizedUrl(langSlug, 'planos')}>
-							👑 {appState.t.upgradePaidCta}
-						</a>
+						{#if appState.user?.planTier !== 'Paid' && appState.user?.planTier !== 'Admin'}
+							<a class="upgrade-pill" href={buildLocalizedUrl(langSlug, 'planos')}>
+								👑 {appState.t.upgradePaidCta}
+							</a>
+						{/if}
 					</div>
 				</div>
 
@@ -3109,11 +3263,17 @@
 							<div>
 								<h2>✂️ {appState.t.primaryActionCrop}</h2>
 								<p class="muted">
-									Use as réguas do Editor, arraste as alças na imagem ou digite as marcações manuais em pixels.
+									{appState.L(
+										'Use as réguas do Editor, arraste as alças na imagem ou digite as marcações manuais em pixels.',
+										'Use the editor rulers, drag the handles on the image, or enter exact pixel crop values.',
+										'Usa las reglas del editor, arrastra los bordes en la imagen o ingresa los valores exactos en píxeles.'
+									)}
 								</p>
 							</div>
 							{#if cropFile}
-								<button class="btn" onclick={() => (cropFile = null)}>🔄 Trocar Imagem</button>
+								<button class="btn" onclick={() => (cropFile = null)}>
+									🔄 {appState.L('Trocar Imagem', 'Change Image', 'Cambiar Imagen')}
+								</button>
 							{/if}
 						</div>
 
@@ -3121,8 +3281,16 @@
 							<ImageDropzone
 								bind:file={cropFile}
 								allowGimpEditor={false}
-								label="Arraste a imagem que deseja recortar ou clique para selecionar"
-								hint="Abre automaticamente no Editor com réguas em pixels e marcações manuais"
+								label={appState.L(
+									'Arraste a imagem que deseja recortar ou clique para selecionar',
+									'Drag the image you want to crop or click to select',
+									'Arrastra la imagen que deseas recortar o haz clic para seleccionar'
+								)}
+								hint={appState.L(
+									'Abre automaticamente no Editor com réguas em pixels e marcações manuais',
+									'Opens automatically in the Editor with pixel rulers and manual crop inputs',
+									'Se abre automáticamente en el Editor con reglas en píxeles y recorte manual'
+								)}
 							/>
 						{:else}
 							<GimpImageEditor
@@ -3307,9 +3475,9 @@
 								<h2>🎬 {appState.L('Estúdio Central de Thumbnails & Camadas com IA', 'Central Thumbnail & Layers Studio with AI', 'Estudio Central de Miniaturas y Capas con IA')}</h2>
 								<p class="muted">
 									{appState.L(
-										'Crie thumbnails com IA fatoradas em camadas editáveis (até 3 imagens com remoção de fundo + 2 textos estilo Reels) ou extraia frames de vídeo.',
-										'Create AI thumbnails factored into editable layers (up to 3 images with background removal + 2 Reels-style texts) or extract video frames.',
-										'Crea miniaturas con IA separadas en capas editables (hasta 3 imágenes sin fondo + 2 textos estilo Reels) o extrae fotogramas de video.'
+										'Crie thumbnails com IA fatoradas em camadas editáveis (até 10 imagens com remoção de fundo + 4 textos estilo Reels) ou extraia frames de vídeo.',
+										'Create AI thumbnails factored into editable layers (up to 10 images with background removal + 4 Reels-style texts) or extract video frames.',
+										'Crea miniaturas con IA separadas en capas editables (hasta 10 imágenes sin fondo + 4 textos estilo Reels) o extrae fotogramas de video.'
 									)}
 								</p>
 							</div>
@@ -3482,7 +3650,27 @@
 						</div>
 
 						{#if appState.catalog}
-							<div class="grid-3" style="margin-top: 1rem;">
+							<div class="plans-grid-balanced" style="margin-top: 1rem;">
+								<div class="offer-card">
+									<div class="badge">🆓 {appState.L('Plano Gratuito', 'Free Plan', 'Plan Gratuito')}</div>
+									<h3 style="margin-top: 0.6rem;">{appState.L('Plano Free', 'Free Plan', 'Plan Free')}</h3>
+									<div class="offer-price">{appState.L('R$ 0', '$0', '$0')}</div>
+									<p class="muted" style="font-size: 0.84rem;">
+										{appState.L(
+											'10 créditos iniciais + biblioteca com até 4 itens por 30 dias + troca de formatos, e-commerce e elementos grátis.',
+											'10 starter credits + library up to 4 items for 30 days + format conversion, e-commerce and free elements.',
+											'10 créditos iniciales + biblioteca de hasta 4 archivos por 30 días + formatos, e-commerce y elementos gratis.'
+										)}
+									</p>
+									<div class="muted" style="font-size: 0.78rem; margin-bottom: 0.85rem;">
+										{appState.L('Incluído em todas as contas novas', 'Included on all new accounts', 'Incluido en todas las cuentas nuevas')}
+									</div>
+									<button class="btn btn-secondary full" disabled>
+										{appState.user?.planTier === 'Free'
+											? '✅ ' + appState.L('Seu Plano Atual', 'Your Current Plan', 'Tu Plan Actual')
+											: '🆓 ' + appState.L('Plano Inicial', 'Starter Plan', 'Plan Inicial')}
+									</button>
+								</div>
 								{#each appState.catalog.offers as offer}
 									<div class="offer-card {offer.offerType === 'Subscription' ? 'offer-featured' : ''}">
 										<div class="badge {offer.offerType === 'Subscription' ? 'badge-paid' : ''}">
@@ -3529,7 +3717,7 @@
 									<thead>
 										<tr>
 											<th>{appState.L('Operação', 'Operation', 'Operación')}</th>
-											<th>{appState.t.credits}</th>
+											<th class="nowrap-col">{appState.t.credits}</th>
 											<th>{appState.L('Execução', 'Execution', 'Ejecución')}</th>
 										</tr>
 									</thead>
@@ -3537,10 +3725,45 @@
 										{#each appState.catalog.serviceCosts as cost}
 											<tr>
 												<td>{localizedServiceName(cost)}</td>
-												<td><span class="badge badge-paid">🪙 {cost.creditsCost}</span></td>
-												<td class="muted">{cost.executionMode}</td>
+												<td class="nowrap-col"><span class="badge badge-paid">🪙 {cost.creditsCost}</span></td>
+												<td class="muted">{localizedExecutionMode(cost.executionMode)}</td>
 											</tr>
 										{/each}
+									</tbody>
+								</table>
+							</div>
+
+							<h3 style="margin-top: 1.5rem;">🤖 {appState.L('Motores de IA utilizados na plataforma', 'AI Engines powering the platform', 'Motores de IA utilizados en la plataforma')}</h3>
+							<div class="table-wrap">
+								<table>
+									<thead>
+										<tr>
+											<th>{appState.L('Motor / Provedor', 'Engine / Provider', 'Motor / Proveedor')}</th>
+											<th>{appState.L('Finalidade', 'Purpose', 'Finalidad')}</th>
+											<th class="nowrap-col">{appState.t.credits}</th>
+										</tr>
+									</thead>
+									<tbody>
+										<tr>
+											<td><strong>Google Gemini Image</strong></td>
+											<td class="muted">{appState.L('Geração de fundos, cenários, elementos e camadas com IA', 'AI background, scene, element & layer generation', 'Generación de fondos, escenarios, elementos y capas con IA')}</td>
+											<td class="nowrap-col"><span class="badge badge-paid">🪙 2</span></td>
+										</tr>
+										<tr>
+											<td><strong>BiRefNet Neural Cutout</strong></td>
+											<td class="muted">{appState.L('Remoção de fundo com transparência real', 'Transparent background removal', 'Eliminación de fondo transparente')}</td>
+											<td class="nowrap-col"><span class="badge badge-paid">🪙 2</span></td>
+										</tr>
+										<tr>
+											<td><strong>ElevenLabs Neural TTS</strong></td>
+											<td class="muted">{appState.L('Narração realista e troca de narrador em Social Mídia', 'Realistic narration & narrator swap in Social Media', 'Narración realista y cambio de narrador en Social Media')}</td>
+											<td class="nowrap-col"><span class="badge badge-paid">🪙 5 / 10</span></td>
+										</tr>
+										<tr>
+											<td><strong>Pixabay + Freesound + Jamendo</strong></td>
+											<td class="muted">{appState.L('Vetores transparentes, molduras e trilhas musicais livres', 'Transparent vectors, frames & royalty-free music', 'Vectores transparentes, marcos y música libre')}</td>
+											<td class="nowrap-col"><span class="badge">🆓 0</span></td>
+										</tr>
 									</tbody>
 								</table>
 							</div>
@@ -3614,7 +3837,7 @@
 									</div>
 									<div class="field">
 										<label for="prof-new-pass">{appState.L('Nova senha (mín. 8 caracteres)', 'New password (min. 8 characters)', 'Nueva contraseña (mín. 8 caracteres)')}</label>
-										<div class="row-gap">
+										<div class="pass-input-wrap">
 											<input
 												id="prof-new-pass"
 												type={profileShowPassword ? 'text' : 'password'}
@@ -3625,7 +3848,7 @@
 											/>
 											<button
 												type="button"
-												class="btn"
+												class="btn pass-eye-btn"
 												onclick={() => (profileShowPassword = !profileShowPassword)}
 												title={appState.L('Mostrar/ocultar senha', 'Show/hide password', 'Mostrar/ocultar contraseña')}
 											>
@@ -3787,7 +4010,7 @@
 													<td class="mono" style="font-size: 0.78rem;">
 														{new Date(tx.createdAtUtc).toLocaleString(appState.locale)}
 													</td>
-													<td class="mono">{tx.type}</td>
+													<td>{formatTxType(tx.type)}</td>
 													<td>
 														<strong style="color: {tx.amount < 0 ? '#f97316' : '#10b981'};">
 															{tx.amount > 0 ? `+${tx.amount} ${appState.t.credits}` : `${tx.amount} ${appState.t.credits}`}
@@ -3811,8 +4034,23 @@
 					<PrivacyPolicyView />
 				{/if}
 
+				{#if section === 'termos' || section === 'faq' || section === 'contato'}
+					<PublicLegalAndSupportView mode={section} />
+				{/if}
+
 				<!-- FECHA O ELSE DO PREVIEW VIEW -->
 				{/if}
+
+				<footer class="global-footer">
+					<span>© 2026 MyImgTools</span>
+					<nav class="global-footer-links" aria-label="Rodapé">
+						<a href={buildLocalizedUrl(langSlug, 'planos')}>{appState.L('Planos', 'Plans', 'Planes')}</a>
+						<a href={buildLocalizedUrl(langSlug, 'privacidade')}>{appState.t.railPrivacy}</a>
+						<a href={buildLocalizedUrl(langSlug, 'termos')}>{appState.L('Termos de Uso', 'Terms of Service', 'Términos de Uso')}</a>
+						<a href={buildLocalizedUrl(langSlug, 'faq')}>FAQ</a>
+						<a href={buildLocalizedUrl(langSlug, 'contato')}>{appState.L('Contato', 'Contact', 'Contacto')}</a>
+					</nav>
+				</footer>
 			</main>
 		</div>
 
@@ -3979,6 +4217,85 @@
 {/if}
 
 <style>
+	.public-top-nav {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.75rem;
+		flex-wrap: wrap;
+	}
+	.public-nav-link {
+		font-size: 0.84rem;
+		font-weight: 700;
+		color: var(--text-muted);
+		text-decoration: none;
+		white-space: nowrap;
+	}
+	.public-nav-link:hover,
+	.public-nav-link.active {
+		color: var(--brand-primary);
+	}
+	.public-page-container {
+		max-width: 1120px;
+		width: 100%;
+		margin: 1.25rem auto;
+		padding: 0 1rem;
+	}
+	.plans-grid-balanced {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+		gap: 1rem;
+	}
+	.nowrap-col {
+		white-space: nowrap;
+		word-break: keep-all;
+	}
+	.pass-input-wrap {
+		display: flex;
+		align-items: center;
+		gap: 0.45rem;
+		flex-wrap: nowrap;
+	}
+	.pass-input-wrap input {
+		flex: 1;
+		min-width: 0;
+	}
+	.pass-eye-btn {
+		flex-shrink: 0;
+		white-space: nowrap;
+	}
+	.social-link-row :global(.btn) {
+		white-space: nowrap;
+		word-break: keep-all;
+		flex-shrink: 0;
+	}
+	.global-footer {
+		margin-top: 2rem;
+		padding: 1rem 1.25rem;
+		border-top: 1px solid var(--border);
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 0.75rem;
+		font-size: 0.82rem;
+		color: var(--text-muted);
+	}
+	.global-footer-links {
+		display: flex;
+		align-items: center;
+		gap: 1rem;
+		flex-wrap: wrap;
+	}
+	.global-footer-links a {
+		color: var(--text-muted);
+		text-decoration: none;
+		font-weight: 600;
+		white-space: nowrap;
+	}
+	.global-footer-links a:hover {
+		color: var(--brand-primary);
+		text-decoration: underline;
+	}
 	/* ===== ESTILOS REPAGINADOS (E-COMMERCE CATÁLOGO, IA STUDIO, THUMBNAILS) ===== */
 	.ecom-catalog-wrap {
 		display: flex;

@@ -127,11 +127,11 @@
 	];
 
 	const FLYER_PRESETS = [
-		{ label: 'Feed 4:5', w: 1080, h: 1350 },
-		{ label: 'Story 9:16', w: 1080, h: 1920 },
-		{ label: 'Quadrado 1:1', w: 1080, h: 1080 },
-		{ label: 'Panfleto A4', w: 1240, h: 1754 },
-		{ label: 'Banner 16:9', w: 1920, h: 1080 }
+		{ labelPt: 'Feed 4:5', labelEn: 'Feed 4:5', labelEs: 'Feed 4:5', w: 1080, h: 1350 },
+		{ labelPt: 'Story 9:16', labelEn: 'Story 9:16', labelEs: 'Story 9:16', w: 1080, h: 1920 },
+		{ labelPt: 'Quadrado 1:1', labelEn: 'Square 1:1', labelEs: 'Cuadrado 1:1', w: 1080, h: 1080 },
+		{ labelPt: 'Panfleto A4', labelEn: 'A4 Flyer', labelEs: 'Volante A4', w: 1240, h: 1754 },
+		{ labelPt: 'Banner 16:9', labelEn: 'Banner 16:9', labelEs: 'Banner 16:9', w: 1920, h: 1080 }
 	];
 
 	let {
@@ -193,8 +193,8 @@
 			id: 'ftxt_head',
 			kind: 'text',
 			role: 'headline',
-			name: 'Título Principal',
-			text: 'SEU TÍTULO AQUI',
+			name: appState.L('Título Principal', 'Main Headline', 'Título Principal'),
+			text: appState.L('SEU TÍTULO AQUI', 'YOUR HEADLINE HERE', 'TU TÍTULO AQUÍ'),
 			fontFamily: 'Bebas Neue',
 			fontSize: 78,
 			fontWeight: 900,
@@ -216,8 +216,8 @@
 			id: 'ftxt_cta',
 			kind: 'text',
 			role: 'cta',
-			name: 'Chamada / CTA',
-			text: 'CONFIRA AGORA',
+			name: appState.L('Chamada / CTA', 'Call to Action', 'Llamada / CTA'),
+			text: appState.L('CONFIRA AGORA', 'CHECK IT OUT', 'DESCÚBRELO AHORA'),
 			fontFamily: 'Montserrat',
 			fontSize: 32,
 			fontWeight: 800,
@@ -766,8 +766,8 @@
 				width: 768,
 				height: 768,
 				removeBackground: autoCutoutAi,
-				imageProvider: imageQualityProvider,
-				qualityTier: isPaidPlan ? aiQualityTier : 'draft'
+				imageProvider: 'gemini',
+				qualityTier: isPaidPlan ? 'pro' : 'draft'
 			});
 			const f = new File([res.blob], res.fileName, { type: res.contentType });
 			layer.file = f;
@@ -1277,7 +1277,7 @@
 							formatChosen = true;
 						}}
 					>
-						<span class="flyer-landing-label">{pr.label}</span>
+						<span class="flyer-landing-label">{appState.L(pr.labelPt, pr.labelEn, pr.labelEs)}</span>
 						<span class="badge mono">{pr.w} × {pr.h} px</span>
 					</button>
 				{/each}
@@ -1339,7 +1339,7 @@
 							class="btn {canvasW === pr.w && canvasH === pr.h ? 'btn-secondary active-format-btn' : ''}"
 							onclick={() => switchFlyerSize(pr.w, pr.h)}
 						>
-							{pr.label}
+							{appState.L(pr.labelPt, pr.labelEn, pr.labelEs)}
 						</button>
 					{/each}
 				</div>
@@ -2259,8 +2259,25 @@
 
 	.f-grid-3 {
 		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
 		gap: 0.4rem;
+	}
+	.f-grid-3 :global(.btn) {
+		white-space: nowrap;
+		word-break: keep-all;
+		padding-left: 0.45rem;
+		padding-right: 0.45rem;
+		font-size: 0.78rem;
+	}
+	.flyer-format-landing {
+		color: var(--text);
+	}
+	.flyer-format-landing h2,
+	.flyer-format-landing label {
+		color: var(--text) !important;
+	}
+	.flyer-format-landing .muted {
+		color: var(--text-muted) !important;
 	}
 	.hidden-file {
 		display: none;

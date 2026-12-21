@@ -12,6 +12,7 @@ export type ColorScheme = 'dark' | 'light';
 export type BrandTheme = 'indigo-cyan' | 'emerald-graphite' | 'violet-coral';
 
 const TOKEN_KEY = 'myimgtools:access_token';
+const CACHED_USER_KEY = 'myimgtools:cached_user';
 const ADMIN_KEY_STORAGE = 'myimgtools:admin_key';
 const GUEST_THEME_KEY = 'myimgtools:theme:guest';
 const BRAND_THEME_KEY = 'myimgtools:brand_theme';
@@ -151,8 +152,19 @@ class AppState {
 		this.colorScheme = guestTheme === 'light' ? 'light' : 'dark';
 		this.applyDomAttributes();
 
-		// 3. Restaura sessão se houver token salvo
+		// 3. Restaura sessão se houver token salvo (+ cache de perfil para evitar flash do avatar "U")
 		this.token = localStorage.getItem(TOKEN_KEY);
+		if (this.token) {
+			try {
+				const rawUser = localStorage.getItem(CACHED_USER_KEY);
+				if (rawUser) {
+					const parsed = JSON.parse(rawUser) as UserProfile;
+					if (parsed?.username) this.user = parsed;
+				}
+			} catch {
+				// ignora cache inválido
+			}
+		}
 		this.adminKey = localStorage.getItem(ADMIN_KEY_STORAGE) || '';
 		this.restoreOpenProjectState();
 
@@ -195,10 +207,9 @@ class AppState {
 		this.applyDomAttributes();
 
 		if (typeof window !== 'undefined') {
+			localStorage.setItem(GUEST_THEME_KEY, next);
 			if (this.user) {
 				localStorage.setItem(userThemeKey(this.user.id), next);
-			} else {
-				localStorage.setItem(GUEST_THEME_KEY, next);
 			}
 		}
 
@@ -257,6 +268,13 @@ class AppState {
 		try {
 			const profile = await api.getMe(this.token);
 			this.user = profile;
+			if (typeof window !== 'undefined') {
+				try {
+					localStorage.setItem(CACHED_USER_KEY, JSON.stringify(profile));
+				} catch {
+					// ignora
+				}
+			}
 
 			// Vincula tema escuro/claro salvo no usuário (PostgreSQL -> fallback localStorage por userId)
 			const savedPerUser =
@@ -271,6 +289,7 @@ class AppState {
 			this.colorScheme = resolvedTheme;
 			if (typeof window !== 'undefined') {
 				localStorage.setItem(userThemeKey(profile.id), resolvedTheme);
+				localStorage.setItem(GUEST_THEME_KEY, resolvedTheme);
 			}
 			this.applyDomAttributes();
 
@@ -557,6 +576,7 @@ class AppState {
 		this.creditsSummary = null;
 		if (typeof window !== 'undefined') {
 			localStorage.removeItem(TOKEN_KEY);
+			localStorage.removeItem(CACHED_USER_KEY);
 			const guestTheme = localStorage.getItem(GUEST_THEME_KEY) as ColorScheme | null;
 			this.colorScheme = guestTheme === 'light' ? 'light' : 'dark';
 		}
