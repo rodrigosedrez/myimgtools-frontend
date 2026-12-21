@@ -5,9 +5,10 @@
 	import ImageAndElementsModal, { type ImageElementsTab } from '$lib/components/ImageAndElementsModal.svelte';
 	import SavedProjectsModal from '$lib/components/SavedProjectsModal.svelte';
 	import ToneAdjustmentsPanel from '$lib/components/ToneAdjustmentsPanel.svelte';
-	import FrameChildrenInspector from '$lib/components/FrameChildrenInspector.svelte';
+	import FrameLayersPanel from '$lib/components/FrameLayersPanel.svelte';
 	import ColorPalettePicker from '$lib/components/ColorPalettePicker.svelte';
 	import {
+		createFrameImageChild,
 		drawClippedFrameChildren,
 		restoreFrameChildren,
 		serializeFrameChildren,
@@ -487,7 +488,7 @@
 	const PRO_AUDIO_SHORT_MAX_CHARS = 125;
 	const PRO_AUDIO_BLOCK_CHARS = 250;
 	const PRO_AUDIO_BLOCK_CREDITS = 10;
-	const PRO_VIDEO_CREDITS = 15;
+	const PRO_VIDEO_CREDITS = 35;
 
 	function calculateAudioAiCredits(text: string | undefined | null): number {
 		const len = (text ?? '').trim().length;
@@ -641,6 +642,9 @@
 		};
 		visualLayers = [...visualLayers, layer];
 		selectedId = layer.id;
+		if (isFrame) {
+			editingFrameId = layer.id;
+		}
 	}
 
 	function addTextLayer() {
@@ -664,6 +668,9 @@
 		};
 		visualLayers = [...visualLayers, layer];
 		selectedId = layer.id;
+		if (isFrame) {
+			editingFrameId = layer.id;
+		}
 	}
 
 	function deleteVisualLayer(id: string) {
@@ -1311,7 +1318,14 @@
 
 	let imageModalOpen = $state(false);
 	let imageModalTab = $state<ImageElementsTab>('local');
+	let imageModalTarget = $state<'canvas' | 'frame'>('canvas');
+	let editingFrameId = $state<string | null>(null);
 	let selectedFrameChildId = $state<string | null>(null);
+	let editingFrameLayer = $derived(
+		editingFrameId
+			? (visualLayers.find((l): l is SocialImageLayer => l.id === editingFrameId && l.kind === 'image') ?? null)
+			: null
+	);
 	let currentProjectId = $state<string>(generateStudioProjectId('social'));
 	let projectTitle = $state<string>('Meu Projeto Social Mídia');
 	let savedProjects = $state<SavedStudioProject<any>[]>([]);
@@ -1468,8 +1482,9 @@
 	let rotateCenterY = 0;
 	let rotateStartAngle = 0;
 
-	function openImageModal(tab: ImageElementsTab) {
+	function openImageModal(tab: ImageElementsTab, target: 'canvas' | 'frame' = 'canvas') {
 		imageModalTab = tab;
+		imageModalTarget = target;
 		imageModalOpen = true;
 	}
 
@@ -1487,6 +1502,11 @@
 	function startDrag(layer: VisualLayer, e: PointerEvent) {
 		e.stopPropagation();
 		selectedId = layer.id;
+		if (layer.kind === 'image' && layer.isFrame) {
+			editingFrameId = layer.id;
+		} else if (editingFrameId && editingFrameId !== layer.id) {
+			editingFrameId = null;
+		}
 		draggingId = layer.id;
 		interactionMode = 'drag';
 		dragStartX = e.clientX;
@@ -1879,11 +1899,20 @@
 		<!-- WORKSPACE PRINCIPAL: PAINEL LATERAL DE CAMADAS/MÍDIA + PALCO FLUIDO -->
 		<div class="social-workspace">
 			<aside class="card social-sidebar">
+				{#if editingFrameLayer}
+					<FrameLayersPanel
+						frameName={editingFrameLayer.name}
+						bind:children={editingFrameLayer.frameChildren}
+						bind:selectedChildId={selectedFrameChildId}
+						onExit={() => (editingFrameId = null)}
+						onOpenAddElement={() => openImageModal('elements', 'frame')}
+					/>
+				{:else}
 				<!-- BOX "CRIAR NOVO" COM CONTORNO PARA ELEMENTOS QUE VÃO PARA AS CAMADAS -->
 				<div class="create-new-box">
 					<div class="create-new-label">{appState.L('Criar novo', 'Create new', 'Crear nuevo')}</div>
 					<div class="social-add-row">
-						<button type="button" class="btn btn-secondary" onclick={() => openImageModal('local')}>
+						<button type="button" class="btn btn-secondary" onclick={() => openImageModal('local', 'canvas')}>
 							🖼️ + {appState.L('Imagem', 'Image', 'Imagen')}
 						</button>
 						<button type="button" class="btn btn-secondary" onclick={addTextLayer}>
@@ -1907,9 +1936,16 @@
 						{#each [...visualLayers].reverse() as layer, revIdx}
 							{@const realIdx = visualLayers.length - 1 - revIdx}
 							<div class="social-layer-row" class:selected={selectedId === layer.id}>
-								<button type="button" class="layer-sel" onclick={() => (selectedId = layer.id)}>
+								<button
+									type="button"
+									class="layer-sel"
+									onclick={() => {
+										selectedId = layer.id;
+										if (layer.kind === 'image' && layer.isFrame) editingFrameId = layer.id;
+									}}
+								>
 									<span>{layer.kind === 'image' ? '🖼️' : '🔤'}</span>
-									<span class="truncate">{layer.name}</span>
+									<span class="truncate">{layer.name}{layer.kind === 'image' && layer.isFrame ? ` (${layer.frameChildren?.length ?? 0})` : ''}</span>
 								</button>
 								<div class="layer-btns">
 									<button type="button" title={appState.L('Mover para frente', 'Bring forward', 'Traer al frente')} disabled={realIdx === visualLayers.length - 1} onclick={() => moveVisualLayerOrder(layer.id, 1)}>↑</button>
@@ -2015,11 +2051,17 @@
 							bind:gamma={selectedVisual.gamma}
 							compact
 						/>
-						<FrameChildrenInspector
-							bind:isFrame={selectedVisual.isFrame}
-							bind:children={selectedVisual.frameChildren}
-							bind:selectedChildId={selectedFrameChildId}
-						/>
+						<div style="display:flex; flex-direction:column; gap:0.35rem; margin-top: 0.45rem;">
+							<label style="display:flex; align-items:center; gap:0.4rem; font-size:0.8rem; font-weight:700; cursor:pointer;">
+								<input type="checkbox" bind:checked={selectedVisual.isFrame} style="width:auto;" />
+								<span>🖼️ {appState.L('Modo Moldura (recorte interno)', 'Frame Mode (inner clipping)', 'Modo Marco (recorte interno)')}</span>
+							</label>
+							{#if selectedVisual.isFrame}
+								<button type="button" class="btn btn-secondary full" onclick={() => (editingFrameId = selectedVisual.id)}>
+									📂 {appState.L('Editar Camadas da Moldura', 'Edit Frame Layers', 'Editar Capas del Marco')} ({selectedVisual.frameChildren?.length ?? 0})
+								</button>
+							{/if}
+						</div>
 						<button
 							type="button"
 							class="btn full"
@@ -2039,9 +2081,20 @@
 						<button type="button" class="btn btn-secondary full" class:btn-loading={generatingBg} style="margin-top: 0.45rem;" disabled={generatingBg} onclick={handleGenerateBgWithAi}>
 							{generatingBg ? appState.t.processing : '✨ ' + appState.L('Gerar Fundo com IA', 'Generate Background with AI', 'Generar Fondo con IA')}
 						</button>
+						{#if bgImageUrl}
+							<button
+								type="button"
+								class="btn full"
+								style="margin-top: 0.4rem; border-color: var(--danger); color: var(--danger);"
+								onclick={() => (bgImageUrl = null)}
+							>
+								🗑️ {appState.L('Apagar Fundo', 'Clear Background', 'Borrar Fondo')}
+							</button>
+						{/if}
 						<p class="ai-library-note">{appState.t.aiAutoSaveLibraryNote}</p>
 					{/if}
 				</div>
+				{/if}
 
 				<!-- BOTÃO PRINCIPAL EXCLUSIVO PARA FINALIZAR -->
 				<button type="button" class="btn btn-primary full" style="padding: 0.85rem;" disabled={exportingFinal} onclick={handleFinishAndPreview}>
@@ -2948,6 +3001,12 @@
 	initialTab={imageModalTab}
 	{token}
 	onSelectFile={async (file, meta) => {
+		if (imageModalTarget === 'frame' && editingFrameLayer) {
+			const child = createFrameImageChild(file);
+			editingFrameLayer.frameChildren = [...editingFrameLayer.frameChildren, child];
+			selectedFrameChildId = child.id;
+			return;
+		}
 		await addImageLayer(file, Boolean(meta?.isFrame));
 	}}
 />

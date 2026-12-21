@@ -249,6 +249,9 @@
 				fileName: `${safeBase || 'elemento'}.png`,
 				removeBackground: elementAutoCutout
 			});
+			if (elementAutoCutout) {
+				await appState.registerProjectModification('Recorte de fundo em Elemento IA', 'ai', 'elem_cutout', 2);
+			}
 			const detectedFrame =
 				activeCategory === 'frames' ||
 				/\b(frame|frames|moldura|molduras|border|borders|marco|marcos)\b/i.test(item.title);
@@ -284,6 +287,14 @@
 				'Descreva a imagem ou elemento que deseja criar com IA.',
 				'Describe the image or element you want to create with AI.',
 				'Describe la imagen o elemento que deseas crear con IA.'
+			);
+			return;
+		}
+		if ((appState.user?.creditBalance ?? 0) < 5) {
+			modalError = appState.L(
+				'Saldo insuficiente: gerar imagem com IA consome 5 créditos.',
+				'Insufficient balance: generating an AI image costs 5 credits.',
+				'Saldo insuficiente: generar una imagen con IA consume 5 créditos.'
 			);
 			return;
 		}

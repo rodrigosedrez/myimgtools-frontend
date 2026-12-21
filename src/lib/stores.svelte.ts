@@ -23,8 +23,10 @@ export const NORMAL_EDITS_PER_CYCLE = 8;
 export const NORMAL_CYCLE_CREDIT_COST = 1;
 export const CONVERTER_EDITS_PER_CYCLE = 2;
 export const CONVERTER_CYCLE_CREDIT_COST = 1;
-export const AI_EDITS_PER_CYCLE = 4;
-export const AI_CYCLE_CREDIT_COST = 2;
+export const AI_EDITS_PER_CYCLE = 1;
+export const AI_CYCLE_CREDIT_COST = 5;
+export const AI_BG_REMOVE_CREDIT_COST = 2;
+export const AI_VIDEO_CREDIT_COST = 35;
 
 export function getMultiFilesConverterCreditCost(fileCount: number): number {
 	return fileCount > 15 ? 4 : 2;
@@ -406,7 +408,7 @@ class AppState {
 				? CONVERTER_EDITS_PER_CYCLE
 				: NORMAL_EDITS_PER_CYCLE;
 		const creditCost = isAi
-			? AI_CYCLE_CREDIT_COST
+			? Math.max(1, customCreditCost ?? AI_CYCLE_CREDIT_COST)
 			: isConverter
 				? Math.max(1, customCreditCost ?? CONVERTER_CYCLE_CREDIT_COST)
 				: NORMAL_CYCLE_CREDIT_COST;

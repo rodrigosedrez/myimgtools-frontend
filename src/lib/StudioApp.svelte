@@ -1246,6 +1246,9 @@
 		if (r.includes('16 a 30')) return appState.L(raw, 'Batch 16–30 files (2 tries or download = 4 credits)', 'Lote 16–30 archivos (2 intentos o descarga = 4 créditos)');
 		if (r.includes('até 15')) return appState.L(raw, 'Batch up to 15 files (2 tries or download = 2 credits)', 'Lote hasta 15 archivos (2 intentos o descarga = 2 créditos)');
 		if (r.includes('2 tentativas')) return appState.L(raw, 'Standard (up to 2 tries or download = 1 credit)', 'Estándar (hasta 2 intentos o descarga = 1 crédito)');
+		if (r.includes('5 créditos por geração')) return appState.L(raw, 'Google Gemini AI (5 credits/generation)', 'IA Google Gemini (5 créditos/generación)');
+		if (r.includes('2 créditos')) return appState.L(raw, 'AI per use (2 credits)', 'IA por uso (2 créditos)');
+		if (r.includes('1 crédito')) return appState.L(raw, 'Standard (1 credit)', 'Estándar (1 crédito)');
 		if (r.includes('4 alterações')) return appState.L(raw, 'AI (up to 4 edits/cycle)', 'IA (hasta 4 cambios/ciclo)');
 		if (r.includes('ia / vídeo')) return appState.L(raw, 'AI / Video', 'IA / Video');
 		if (r.includes('estúdio pro') || r.includes('plano pago')) return appState.L(raw, 'Paid Plan (Pro Studio)', 'Plan Pago (Estudio Pro)');
@@ -3764,7 +3767,7 @@
 										<tr>
 											<td><strong>Google Gemini Image</strong></td>
 											<td class="muted">{appState.L('Geração de fundos, cenários, elementos e camadas com IA', 'AI background, scene, element & layer generation', 'Generación de fondos, escenarios, elementos y capas con IA')}</td>
-											<td class="nowrap-col"><span class="badge badge-paid">🪙 2</span></td>
+											<td class="nowrap-col"><span class="badge badge-paid">🪙 5</span></td>
 										</tr>
 										<tr>
 											<td><strong>BiRefNet Neural Cutout</strong></td>

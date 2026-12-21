@@ -8,9 +8,10 @@
 	import ImageAndElementsModal, { type ImageElementsTab } from '$lib/components/ImageAndElementsModal.svelte';
 	import SavedProjectsModal from '$lib/components/SavedProjectsModal.svelte';
 	import AutoGrowPromptBox from '$lib/components/AutoGrowPromptBox.svelte';
-	import FrameChildrenInspector from '$lib/components/FrameChildrenInspector.svelte';
+	import FrameLayersPanel from '$lib/components/FrameLayersPanel.svelte';
 	import ColorPalettePicker from '$lib/components/ColorPalettePicker.svelte';
 	import {
+		createFrameImageChild,
 		drawClippedFrameChildren,
 		restoreFrameChildren,
 		serializeFrameChildren,
@@ -357,7 +358,14 @@
 
 	let imageModalOpen = $state(false);
 	let imageModalTab = $state<ImageElementsTab>('local');
+	let imageModalTarget = $state<'canvas' | 'frame'>('canvas');
+	let editingFrameId = $state<string | null>(null);
 	let selectedFrameChildId = $state<string | null>(null);
+	let editingFrameLayer = $derived(
+		editingFrameId
+			? (layers.find((l): l is StudioImageLayer => l.id === editingFrameId && l.kind === 'image') ?? null)
+			: null
+	);
 	let currentProjectId = $state<string>(generateStudioProjectId('thumbnail'));
 	let projectTitle = $state<string>('Minha Thumbnail');
 	let savedProjects = $state<SavedStudioProject<any>[]>([]);
@@ -491,8 +499,9 @@
 		await refreshSavedProjects();
 	}
 
-	function openImageModal(tab: ImageElementsTab) {
+	function openImageModal(tab: ImageElementsTab, target: 'canvas' | 'frame' = 'canvas') {
 		imageModalTab = tab;
+		imageModalTarget = target;
 		imageModalOpen = true;
 	}
 
@@ -538,6 +547,9 @@
 		};
 		layers = [...layers, newLayer];
 		selectedId = newLayer.id;
+		if (isFrame) {
+			editingFrameId = newLayer.id;
+		}
 		if (file && autoCutoutAiSubject && !skipAutoCutout && token) {
 			const added = layers.find((l): l is StudioImageLayer => l.id === newLayer.id && l.kind === 'image');
 			if (added) void toggleRemoveLayerBackground(added);
@@ -575,6 +587,9 @@
 		};
 		layers = [...layers, newLayer];
 		selectedId = newLayer.id;
+		if (isFrame) {
+			editingFrameId = newLayer.id;
+		}
 	}
 
 	async function onReplaceLayerFile(layer: StudioImageLayer, file: File | null, skipAutoCutout = false) {
@@ -758,7 +773,7 @@
 				layer.file = transparentFile;
 				layer.imgUrl = res.primary.blobUrl;
 				layer.bgRemoved = true;
-				const charge = await appState.registerProjectModification(`Remoção de fundo: ${layer.name}`, 'ai', layer.id);
+				const charge = await appState.registerProjectModification(`Remoção de fundo: ${layer.name}`, 'ai', layer.id, 2);
 				studioInfo = `Fundo removido com transparência real em "${layer.name}" · ${charge.notice}`;
 			}
 		} catch (err) {
@@ -1111,11 +1126,20 @@
 	<div class="studio-grid">
 		<!-- PEQUENO MENU LATERAL CONTEXTUAL (CAMADAS + FERRAMENTAS DA CAMADA SELECIONADA) -->
 		<aside class="studio-sidebar card">
+			{#if editingFrameLayer}
+				<FrameLayersPanel
+					frameName={editingFrameLayer.name}
+					bind:children={editingFrameLayer.frameChildren}
+					bind:selectedChildId={selectedFrameChildId}
+					onExit={() => (editingFrameId = null)}
+					onOpenAddElement={() => openImageModal('elements', 'frame')}
+				/>
+			{:else}
 			<!-- Box "Criar novo" com contorno para elementos que vão para as camadas -->
 			<div class="create-new-box">
 				<div class="create-new-label">{appState.L('Criar novo', 'Create new', 'Crear nuevo')}</div>
 				<div class="quick-add-row">
-					<button type="button" class="btn btn-secondary add-btn" disabled={imageCount >= 10} onclick={() => openImageModal('local')}>
+					<button type="button" class="btn btn-secondary add-btn" disabled={imageCount >= 10} onclick={() => openImageModal('local', 'canvas')}>
 						🖼️ + {appState.L('Imagem', 'Image', 'Imagen')} ({imageCount}/10)
 					</button>
 					<button type="button" class="btn btn-secondary add-btn" disabled={textCount >= 4} onclick={addTextLayer}>
@@ -1131,9 +1155,16 @@
 					{#each [...layers].reverse() as layer, revIdx}
 						{@const realIdx = layers.length - 1 - revIdx}
 						<div class="layer-row" class:selected={selectedId === layer.id}>
-							<button type="button" class="layer-select-btn" onclick={() => (selectedId = layer.id)}>
+							<button
+								type="button"
+								class="layer-select-btn"
+								onclick={() => {
+									selectedId = layer.id;
+									if (layer.kind === 'image' && layer.isFrame) editingFrameId = layer.id;
+								}}
+							>
 								<span class="layer-ico">{layer.kind === 'image' ? '🖼️' : '🔤'}</span>
-								<span class="layer-name">{layer.name}</span>
+								<span class="layer-name">{layer.name}{layer.kind === 'image' && layer.isFrame ? ` (${layer.frameChildren?.length ?? 0})` : ''}</span>
 							</button>
 							<div class="layer-mini-actions">
 								<button
@@ -1230,11 +1261,17 @@
 						{/if}
 					</div>
 
-					<FrameChildrenInspector
-						bind:isFrame={selectedLayer.isFrame}
-						bind:children={selectedLayer.frameChildren}
-						bind:selectedChildId={selectedFrameChildId}
-					/>
+					<div style="display:flex; flex-direction:column; gap:0.35rem; margin: 0.45rem 0;">
+						<label class="check-row" style="font-size: 0.8rem; font-weight: 700;">
+							<input type="checkbox" bind:checked={selectedLayer.isFrame} style="width:auto;" />
+							<span>🖼️ {appState.L('Modo Moldura (recorte interno)', 'Frame Mode (inner clipping)', 'Modo Marco (recorte interno)')}</span>
+						</label>
+						{#if selectedLayer.isFrame}
+							<button type="button" class="btn btn-secondary full" onclick={() => (editingFrameId = selectedLayer.id)}>
+								📂 {appState.L('Editar Camadas da Moldura', 'Edit Frame Layers', 'Editar Capas del Marco')} ({selectedLayer.frameChildren?.length ?? 0})
+							</button>
+						{/if}
+					</div>
 
 					<div class="row-gap" style="margin-bottom: 0.65rem;">
 						<button
@@ -1458,6 +1495,14 @@
 					</div>
 
 					{#if bgImageUrl}
+						<button
+							type="button"
+							class="btn full"
+							style="margin-top: 0.45rem; border-color: var(--danger); color: var(--danger);"
+							onclick={() => (bgImageUrl = null)}
+						>
+							🗑️ {appState.L('Apagar Fundo', 'Clear Background', 'Borrar Fondo')}
+						</button>
 						<div style="margin: 0.55rem 0;">
 							<ToneAdjustmentsPanel
 								bind:brightness={bgBrightness}
@@ -1490,6 +1535,7 @@
 					</details>
 				{/if}
 			</div>
+			{/if}
 		</aside>
 
 		<!-- PALCO INTERATIVO (CANVAS WYSIWYG ARRASTÁVEL) -->
@@ -1716,6 +1762,12 @@
 	initialTab={imageModalTab}
 	{token}
 	onSelectFile={async (file, meta) => {
+		if (imageModalTarget === 'frame' && editingFrameLayer) {
+			const child = createFrameImageChild(file);
+			editingFrameLayer.frameChildren = [...editingFrameLayer.frameChildren, child];
+			selectedFrameChildId = child.id;
+			return;
+		}
 		await addImageLayer(file, meta?.backgroundRemoved ?? true, Boolean(meta?.isFrame));
 	}}
 />

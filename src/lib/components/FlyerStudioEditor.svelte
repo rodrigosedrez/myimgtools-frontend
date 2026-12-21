@@ -5,10 +5,11 @@
 	import ImageAndElementsModal, { type ImageElementsTab } from '$lib/components/ImageAndElementsModal.svelte';
 	import SavedProjectsModal from '$lib/components/SavedProjectsModal.svelte';
 	import ToneAdjustmentsPanel from '$lib/components/ToneAdjustmentsPanel.svelte';
-	import FrameChildrenInspector from '$lib/components/FrameChildrenInspector.svelte';
+	import FrameLayersPanel from '$lib/components/FrameLayersPanel.svelte';
 	import FlyerPrintPreviewModal from '$lib/components/FlyerPrintPreviewModal.svelte';
 	import ColorPalettePicker from '$lib/components/ColorPalettePicker.svelte';
 	import {
+		createFrameImageChild,
 		drawClippedFrameChildren,
 		restoreFrameChildren,
 		serializeFrameChildren,
@@ -386,8 +387,15 @@
 
 	let imageModalOpen = $state(false);
 	let imageModalTab = $state<ImageElementsTab>('local');
+	let imageModalTarget = $state<'canvas' | 'frame'>('canvas');
+	let editingFrameId = $state<string | null>(null);
 	let selectedFrameChildId = $state<string | null>(null);
 	let printModalOpen = $state(false);
+	let editingFrameLayer = $derived(
+		editingFrameId
+			? (layers.find((l): l is FlyerImageLayer => l.id === editingFrameId && l.kind === 'image') ?? null)
+			: null
+	);
 	let currentProjectId = $state<string>(generateStudioProjectId('flyer'));
 	let projectTitle = $state<string>('Meu Projeto Flyer');
 	let savedProjects = $state<SavedStudioProject<any>[]>([]);
@@ -522,8 +530,9 @@
 		await refreshSavedProjects();
 	}
 
-	function openImageModal(tab: ImageElementsTab) {
+	function openImageModal(tab: ImageElementsTab, target: 'canvas' | 'frame' = 'canvas') {
 		imageModalTab = tab;
+		imageModalTarget = target;
 		imageModalOpen = true;
 	}
 
@@ -569,6 +578,9 @@
 		};
 		layers = [...layers, newLayer];
 		selectedId = newLayer.id;
+		if (isFrame) {
+			editingFrameId = newLayer.id;
+		}
 		if (file && autoCutoutAi && !skipAutoCutout && token) {
 			const added = layers.find((l): l is FlyerImageLayer => l.id === newLayer.id && l.kind === 'image');
 			if (added) void toggleRemoveLayerBg(added);
@@ -607,6 +619,9 @@
 		};
 		layers = [...layers, newLayer];
 		selectedId = newLayer.id;
+		if (isFrame) {
+			editingFrameId = newLayer.id;
+		}
 	}
 
 	function addShapeLayer() {
@@ -654,6 +669,7 @@
 	function deleteLayer(id: string) {
 		layers = layers.filter((l) => l.id !== id);
 		if (selectedId === id) selectedId = 'background';
+		if (editingFrameId === id) editingFrameId = null;
 	}
 
 	function moveLayerOrder(id: string, delta: number) {
@@ -801,7 +817,7 @@
 				layer.file = tf;
 				layer.imgUrl = res.primary.blobUrl;
 				layer.bgRemoved = true;
-				const charge = await appState.registerProjectModification(`Recorte de fundo: ${layer.name}`, 'ai', layer.id);
+				const charge = await appState.registerProjectModification(`Recorte de fundo: ${layer.name}`, 'ai', layer.id, 2);
 				studioInfo = `Fundo removido em "${layer.name}"! · ${charge.notice}`;
 			}
 		} catch (err) {
@@ -826,6 +842,11 @@
 	function startDrag(layer: FlyerLayer, e: PointerEvent) {
 		e.stopPropagation();
 		selectedId = layer.id;
+		if (layer.kind === 'image' && layer.isFrame) {
+			editingFrameId = layer.id;
+		} else if (editingFrameId && editingFrameId !== layer.id) {
+			editingFrameId = null;
+		}
 		interactionMode = 'move';
 		activeLayerId = layer.id;
 		dragStartX = e.clientX;
@@ -1358,11 +1379,20 @@
 	<!-- 2. EDITOR COMPLETO: MENU LATERAL DE CAMADAS & PROPRIEDADES + PALCO INTERATIVO -->
 	<div class="flyer-workspace">
 		<aside class="card flyer-sidebar">
+			{#if editingFrameLayer}
+				<FrameLayersPanel
+					frameName={editingFrameLayer.name}
+					bind:children={editingFrameLayer.frameChildren}
+					bind:selectedChildId={selectedFrameChildId}
+					onExit={() => (editingFrameId = null)}
+					onOpenAddElement={() => openImageModal('elements', 'frame')}
+				/>
+			{:else}
 			<!-- BOX "CRIAR NOVO" COM CONTORNO PARA ELEMENTOS QUE VÃO PARA AS CAMADAS -->
 			<div class="create-new-box">
 				<div class="create-new-label">{appState.L('Criar novo', 'Create new', 'Crear nuevo')}</div>
 				<div class="flyer-add-grid">
-					<button type="button" class="btn btn-secondary" disabled={imageCount >= 12} onclick={() => openImageModal('local')}>
+					<button type="button" class="btn btn-secondary" disabled={imageCount >= 12} onclick={() => openImageModal('local', 'canvas')}>
 						🖼️ + {appState.L('Imagem', 'Image', 'Imagen')} ({imageCount}/12)
 					</button>
 					<button type="button" class="btn btn-secondary" disabled={textCount >= 6} onclick={addTextLayer}>
@@ -1381,9 +1411,16 @@
 					{#each [...layers].reverse() as layer, revIdx}
 						{@const realIdx = layers.length - 1 - revIdx}
 						<div class="flyer-layer-row" class:selected={selectedId === layer.id}>
-							<button type="button" class="flyer-layer-sel" onclick={() => (selectedId = layer.id)}>
-								<span>{layer.kind === 'image' ? '🖼️' : layer.kind === 'text' ? '🔤' : '🔷'}</span>
-								<span class="truncate">{layer.name}</span>
+							<button
+								type="button"
+								class="flyer-layer-sel"
+								onclick={() => {
+									selectedId = layer.id;
+									if (layer.kind === 'image' && layer.isFrame) editingFrameId = layer.id;
+								}}
+							>
+								<span>{layer.kind === 'image' ? (layer.isFrame ? '🖼️' : '🖼️') : layer.kind === 'text' ? '🔤' : '🔷'}</span>
+								<span class="truncate">{layer.name}{layer.kind === 'image' && layer.isFrame ? ` (${layer.frameChildren?.length ?? 0})` : ''}</span>
 							</button>
 							<div class="flyer-layer-btns">
 								<button type="button" disabled={realIdx === layers.length - 1} onclick={() => moveLayerOrder(layer.id, 1)}>↑</button>
@@ -1542,11 +1579,17 @@
 						{/if}
 					</div>
 
-					<FrameChildrenInspector
-						bind:isFrame={selectedLayer.isFrame}
-						bind:children={selectedLayer.frameChildren}
-						bind:selectedChildId={selectedFrameChildId}
-					/>
+					<div class="frame-mode-compact">
+						<label class="f-check">
+							<input type="checkbox" bind:checked={selectedLayer.isFrame} />
+							{appState.L('Modo Moldura (recorte interno)', 'Frame Mode (inner clipping)', 'Modo Marco (recorte interno)')}
+						</label>
+						{#if selectedLayer.isFrame}
+							<button type="button" class="btn btn-secondary full" onclick={() => (editingFrameId = selectedLayer.id)}>
+								📂 {appState.L('Editar Camadas da Moldura', 'Edit Frame Layers', 'Editar Capas del Marco')} ({selectedLayer.frameChildren?.length ?? 0})
+							</button>
+						{/if}
+					</div>
 
 					{#if selectedLayer.originalFile}
 						<button
@@ -1725,12 +1768,13 @@
 							title="Luz & Cor do Fundo"
 							compact
 						/>
-						<button type="button" class="btn full" onclick={() => { bgImageUrl = null; bgLocked = true; }}>
-							🧹 Usar Gradiente
+						<button type="button" class="btn full" style="border-color: var(--danger); color: var(--danger);" onclick={() => { bgImageUrl = null; bgLocked = true; }}>
+							🗑️ {appState.L('Apagar Fundo', 'Clear Background', 'Borrar Fondo')}
 						</button>
 					{/if}
 				{/if}
 			</div>
+			{/if}
 
 			<button type="button" class="btn print-version-btn full" onclick={() => (printModalOpen = true)}>
 				🖨️ {appState.L('Versão para Impressão', 'Print Version', 'Versión para Impresión')}
@@ -2036,6 +2080,12 @@
 	initialTab={imageModalTab}
 	{token}
 	onSelectFile={async (file, meta) => {
+		if (imageModalTarget === 'frame' && editingFrameLayer) {
+			const child = createFrameImageChild(file);
+			editingFrameLayer.frameChildren = [...editingFrameLayer.frameChildren, child];
+			selectedFrameChildId = child.id;
+			return;
+		}
 		await addImageLayer(file, meta?.backgroundRemoved ?? true, Boolean(meta?.isFrame));
 	}}
 />
