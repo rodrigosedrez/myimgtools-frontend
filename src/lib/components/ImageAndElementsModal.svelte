@@ -21,12 +21,14 @@
 	} = $props();
 
 	let activeTab = $state<ImageElementsTab>('local');
+	let wasOpen = false;
 	let localInputEl = $state<HTMLInputElement | null>(null);
 	let localDragging = $state(false);
 	let localAutoCutout = $state(false);
 
 	// --- Aba Elementos (Iconify API) ---
 	const ICONIFY_API = 'https://api.iconify.design';
+	const COLORFUL_PREFIXES = ['fluent-emoji:', 'noto:', 'twemoji:', 'openmoji:', 'flat-color-icons:', 'emojione:', 'fxemoji:'];
 
 	const PT_ES_TO_EN: Record<string, string> = {
 		bigode: 'mustache',
@@ -49,8 +51,8 @@
 		corazon: 'heart',
 		seta: 'arrow',
 		flecha: 'arrow',
-		brilho: 'sparkles',
-		brillo: 'sparkles',
+		brilho: 'sparkle',
+		brillo: 'sparkle',
 		raio: 'lightning',
 		rayo: 'lightning',
 		festa: 'party',
@@ -67,6 +69,8 @@
 		flor: 'flower',
 		palmeira: 'palm',
 		palmera: 'palm',
+		arvore: 'tree',
+		arbol: 'tree',
 		camera: 'camera',
 		camara: 'camera',
 		musica: 'music',
@@ -78,6 +82,9 @@
 		cohete: 'rocket',
 		cafe: 'coffee',
 		pizza: 'pizza',
+		hamburguer: 'burger',
+		bolo: 'cake',
+		pastel: 'cake',
 		dinheiro: 'money',
 		dinero: 'money',
 		diamante: 'gem',
@@ -100,12 +107,30 @@
 		gravata: 'necktie',
 		corbata: 'necktie',
 		laco: 'ribbon',
-		moño: 'ribbon',
 		fantasma: 'ghost',
 		caveira: 'skull',
 		calavera: 'skull',
 		explosao: 'boom',
-		explosion: 'boom'
+		explosion: 'boom',
+		futebol: 'soccer',
+		futbol: 'soccer',
+		bola: 'ball',
+		pelota: 'ball',
+		medalha: 'medal',
+		medalla: 'medal',
+		celular: 'phone',
+		telefone: 'phone',
+		relogio: 'clock',
+		reloj: 'clock',
+		casa: 'house',
+		loja: 'shop',
+		tienda: 'shop',
+		carrinho: 'cart',
+		estrela_cadente: 'star',
+		sorriso: 'smile',
+		sonrisa: 'smile',
+		beijo: 'kiss',
+		beso: 'kiss'
 	};
 
 	interface ElementCategory {
@@ -113,132 +138,124 @@
 		labelPt: string;
 		labelEn: string;
 		labelEs: string;
-		presets: string[];
+		queries: string[];
 	}
 
 	const ELEMENT_CATEGORIES: ElementCategory[] = [
 		{
 			id: 'accessories',
-			labelPt: '🎩 Acessórios (Chapéu, Bigode, Óculos)',
-			labelEn: '🎩 Accessories (Hat, Mustache, Glasses)',
-			labelEs: '🎩 Accesorios (Sombrero, Bigote, Gafas)',
-			presets: [
-				'fluent-emoji:top-hat',
-				'fluent-emoji:billed-cap',
-				'fluent-emoji:crown',
-				'fluent-emoji:sunglasses',
-				'fluent-emoji:glasses',
-				'fluent-emoji:graduation-cap',
-				'fluent-emoji:rescue-workers-helmet',
-				'fluent-emoji:womans-hat',
-				'fluent-emoji:necktie',
-				'fluent-emoji:ribbon',
-				'fluent-emoji:disguised-face',
-				'noto:crown',
-				'noto:sunglasses',
-				'noto:top-hat',
-				'twemoji:billed-cap',
-				'game-icons:mustache',
-				'mdi:mustache',
-				'game-icons:cowboy-hat',
-				'game-icons:pirate-hat',
-				'game-icons:wizard-hat'
-			]
+			labelPt: '🎩 Acessórios (Chapéu, Bigode, Óculos, Coroa)',
+			labelEn: '🎩 Accessories (Hat, Mustache, Glasses, Crown)',
+			labelEs: '🎩 Accesorios (Sombrero, Bigote, Gafas, Corona)',
+			queries: ['hat', 'mustache', 'glasses', 'crown']
 		},
 		{
 			id: 'effects',
-			labelPt: '✨ Brilhos & Reações',
-			labelEn: '✨ Sparkles & Reactions',
-			labelEs: '✨ Brillos y Reacciones',
-			presets: [
-				'fluent-emoji:sparkles',
-				'fluent-emoji:fire',
-				'fluent-emoji:glowing-star',
-				'fluent-emoji:collision',
-				'fluent-emoji:high-voltage',
-				'fluent-emoji:party-popper',
-				'fluent-emoji:confetti-ball',
-				'fluent-emoji:red-heart',
-				'fluent-emoji:hundred-points',
-				'fluent-emoji:trophy',
-				'fluent-emoji:smiling-face-with-sunglasses',
-				'fluent-emoji:thumbs-up',
-				'fluent-emoji:clapping-hands',
-				'fluent-emoji:gem-stone',
-				'fluent-emoji:rainbow',
-				'fluent-emoji:speech-balloon'
-			]
+			labelPt: '✨ Brilhos, Efeitos & Reações',
+			labelEn: '✨ Sparkles, Effects & Reactions',
+			labelEs: '✨ Brillos, Efectos y Reacciones',
+			queries: ['sparkle', 'fire', 'star', 'trophy']
 		},
 		{
 			id: 'arrows',
 			labelPt: '➡️ Setas, Selos & Promoções',
 			labelEn: '➡️ Arrows, Badges & Promos',
 			labelEs: '➡️ Flechas, Sellos y Promos',
-			presets: [
-				'fluent-emoji:right-arrow',
-				'fluent-emoji:up-arrow',
-				'fluent-emoji:backhand-index-pointing-right',
-				'fluent-emoji:check-mark-button',
-				'fluent-emoji:megaphone',
-				'fluent-emoji:loudspeaker',
-				'fluent-emoji:bell',
-				'fluent-emoji:money-bag',
-				'fluent-emoji:shopping-bags',
-				'fluent-emoji:wrapped-gift',
-				'fluent-emoji:label',
-				'fluent-emoji:pushpin',
-				'fluent-emoji:warning',
-				'fluent-emoji:prohibited',
-				'fluent-emoji:new-button',
-				'fluent-emoji:free-button'
-			]
+			queries: ['arrow', 'megaphone', 'gift', 'badge']
 		},
 		{
 			id: 'scene',
-			labelPt: '🌴 Objetos de Cenário',
-			labelEn: '🌴 Scene Props & Objects',
-			labelEs: '🌴 Objetos de Escenario',
-			presets: [
-				'fluent-emoji:sun',
-				'fluent-emoji:crescent-moon',
-				'fluent-emoji:cloud',
-				'fluent-emoji:palm-tree',
-				'fluent-emoji:hibiscus',
-				'fluent-emoji:balloon',
-				'fluent-emoji:rocket',
-				'fluent-emoji:camera-with-flash',
-				'fluent-emoji:microphone',
-				'fluent-emoji:musical-notes',
-				'fluent-emoji:hot-beverage',
-				'fluent-emoji:pizza',
-				'fluent-emoji:birthday-cake',
-				'fluent-emoji:clapper-board',
-				'fluent-emoji:laptop',
-				'fluent-emoji:light-bulb'
-			]
+			labelPt: '🌴 Objetos de Cenário & Natureza',
+			labelEn: '🌴 Scene Props & Nature',
+			labelEs: '🌴 Objetos de Escenario y Naturaleza',
+			queries: ['sun', 'palm', 'flower', 'cloud']
+		},
+		{
+			id: 'party',
+			labelPt: '🎉 Festas, Aniversário & Comemoração',
+			labelEn: '🎉 Party, Birthday & Celebration',
+			labelEs: '🎉 Fiestas, Cumpleaños y Celebración',
+			queries: ['party', 'balloon', 'cake', 'confetti']
+		},
+		{
+			id: 'food',
+			labelPt: '🍔 Comidas, Bebidas & Delivery',
+			labelEn: '🍔 Food, Drinks & Delivery',
+			labelEs: '🍔 Comidas, Bebidas y Delivery',
+			queries: ['pizza', 'burger', 'coffee', 'drink']
+		},
+		{
+			id: 'animals',
+			labelPt: '🐾 Animais & Pets',
+			labelEn: '🐾 Animals & Pets',
+			labelEs: '🐾 Animales y Mascotas',
+			queries: ['dog', 'cat', 'butterfly', 'lion']
+		},
+		{
+			id: 'business',
+			labelPt: '💼 Negócios, Finanças & E-commerce',
+			labelEn: '💼 Business, Finance & E-commerce',
+			labelEs: '💼 Negocios, Finanzas y E-commerce',
+			queries: ['money', 'shopping', 'chart', 'briefcase']
+		},
+		{
+			id: 'social',
+			labelPt: '🎵 Música, Vídeo & Redes Sociais',
+			labelEn: '🎵 Music, Video & Social Media',
+			labelEs: '🎵 Música, Video y Redes Sociales',
+			queries: ['music', 'camera', 'microphone', 'video']
+		},
+		{
+			id: 'sports',
+			labelPt: '⚽ Esportes, Fitness & Jogos',
+			labelEn: '⚽ Sports, Fitness & Games',
+			labelEs: '⚽ Deportes, Fitness y Juegos',
+			queries: ['soccer', 'basketball', 'medal', 'game']
+		},
+		{
+			id: 'travel',
+			labelPt: '🚗 Transportes & Viagem',
+			labelEn: '🚗 Transport & Travel',
+			labelEs: '🚗 Transportes y Viajes',
+			queries: ['rocket', 'airplane', 'car', 'beach']
+		},
+		{
+			id: 'love',
+			labelPt: '❤️ Amor, Família & Emoções',
+			labelEn: '❤️ Love, Family & Emotions',
+			labelEs: '❤️ Amor, Familia y Emociones',
+			queries: ['heart', 'smile', 'kiss', 'ring']
 		}
 	];
 
 	let activeCategory = $state<string>('accessories');
 	let elementQuery = $state('');
-	let iconResults = $state<string[]>(ELEMENT_CATEGORIES[0].presets);
+	let iconResults = $state<string[]>([]);
+	let brokenIcons = $state<Record<string, boolean>>({});
 	let loadingElements = $state(false);
 	let pickingIconId = $state<string | null>(null);
+	const categoryCache = new Map<string, string[]>();
 
 	// --- Aba IA ---
 	let aiPrompt = $state('');
 	let aiRemoveBg = $state(true);
+	let aiProvider = $state('auto');
 	let generatingAi = $state(false);
 	let modalError = $state<string | null>(null);
 
+	let isPaidPlan = $derived(appState.user?.planTier === 'Paid' || appState.user?.planTier === 'Admin');
+
+	// Só sincroniza a aba inicial quando o modal ABRE (evita resetar aba ao digitar na busca!)
 	$effect(() => {
-		if (open) {
+		if (open && !wasOpen) {
+			wasOpen = true;
 			activeTab = initialTab;
 			modalError = null;
-			if (!elementQuery.trim()) {
-				const cat = ELEMENT_CATEGORIES.find((c) => c.id === activeCategory) ?? ELEMENT_CATEGORIES[0];
-				iconResults = cat.presets;
+			if (iconResults.length === 0) {
+				void loadCategoryElements(activeCategory);
 			}
+		} else if (!open && wasOpen) {
+			wasOpen = false;
 		}
 	});
 
@@ -253,35 +270,75 @@
 		return words.join(' ');
 	}
 
-	function selectCategory(catId: string) {
+	function sortColorfulFirst(icons: string[]): string[] {
+		const unique = Array.from(new Set(icons));
+		return unique.sort((a, b) => {
+			const aIdx = COLORFUL_PREFIXES.findIndex((p) => a.startsWith(p));
+			const bIdx = COLORFUL_PREFIXES.findIndex((p) => b.startsWith(p));
+			const aScore = aIdx === -1 ? 99 : aIdx;
+			const bScore = bIdx === -1 ? 99 : bIdx;
+			return aScore - bScore;
+		});
+	}
+
+	async function fetchIconifyQuery(term: string, limit = 24): Promise<string[]> {
+		const prefixes = 'fluent-emoji,noto,twemoji,openmoji,flat-color-icons,game-icons,mdi';
+		const url = `${ICONIFY_API}/search?query=${encodeURIComponent(term)}&limit=${limit}&prefixes=${encodeURIComponent(prefixes)}`;
+		const res = await fetch(url);
+		if (!res.ok) return [];
+		const data = (await res.json()) as { icons?: string[] };
+		return data.icons ?? [];
+	}
+
+	async function loadCategoryElements(catId: string) {
 		activeCategory = catId;
-		elementQuery = '';
 		modalError = null;
+		brokenIcons = {};
+
+		const cached = categoryCache.get(catId);
+		if (cached && cached.length > 0) {
+			iconResults = cached;
+			return;
+		}
+
 		const cat = ELEMENT_CATEGORIES.find((c) => c.id === catId) ?? ELEMENT_CATEGORIES[0];
-		iconResults = cat.presets;
+		loadingElements = true;
+		try {
+			const batches = await Promise.all(cat.queries.map((q) => fetchIconifyQuery(q, 14)));
+			const merged = sortColorfulFirst(batches.flat()).slice(0, 48);
+			categoryCache.set(catId, merged);
+			iconResults = merged;
+		} catch {
+			modalError = appState.L(
+				'Não foi possível carregar os elementos agora. Tente novamente em instantes.',
+				'Could not load elements right now. Please try again shortly.',
+				'No se pudieron cargar los elementos ahora. Inténtalo de nuevo en unos instantes.'
+			);
+		} finally {
+			loadingElements = false;
+		}
 	}
 
 	async function searchIconifyElements() {
 		const q = normalizeQueryToEnglish(elementQuery);
 		if (!q) {
-			selectCategory(activeCategory);
+			await loadCategoryElements(activeCategory);
 			return;
 		}
 		loadingElements = true;
 		modalError = null;
+		brokenIcons = {};
 		try {
-			const url = `${ICONIFY_API}/search?query=${encodeURIComponent(q)}&limit=48`;
-			const res = await fetch(url);
-			if (!res.ok) throw new Error('Iconify search failed');
-			const data = (await res.json()) as { icons?: string[] };
-			const rawIcons = data.icons ?? [];
-			// Prioriza coleções coloridas estilo sticker/clipart no topo
-			const preferred = ['fluent-emoji:', 'noto:', 'twemoji:', 'openmoji:', 'emojione:', 'fxemoji:', 'flat-color-icons:'];
-			iconResults = [...rawIcons].sort((a, b) => {
-				const aPref = preferred.some((p) => a.startsWith(p)) ? 0 : 1;
-				const bPref = preferred.some((p) => b.startsWith(p)) ? 0 : 1;
-				return aPref - bPref;
-			});
+			let icons = await fetchIconifyQuery(q, 48);
+			if (icons.length === 0) {
+				// Fallback sem filtro de prefixos para encontrar qualquer ícone existente no catálogo global
+				const res = await fetch(`${ICONIFY_API}/search?query=${encodeURIComponent(q)}&limit=48`);
+				if (res.ok) {
+					const data = (await res.json()) as { icons?: string[] };
+					icons = data.icons ?? [];
+				}
+			}
+			iconResults = sortColorfulFirst(icons).slice(0, 48);
 		} catch {
 			modalError = appState.L(
 				'Não foi possível buscar novos elementos agora. Tente outra palavra ou escolha uma categoria.',
@@ -310,14 +367,13 @@
 			if (!svgText.includes('xmlns=')) {
 				svgText = svgText.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
 			}
-			// Converte SVG para PNG transparente 512x512 para compatibilidade total em canvas e exportação MP4/PNG
 			const svgBlob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
 			const svgObjUrl = URL.createObjectURL(svgBlob);
 			try {
 				const img = await new Promise<HTMLImageElement>((resolve, reject) => {
 					const el = new Image();
 					el.onload = () => resolve(el);
-					el.onerror = () => reject(new Error('Falha ao renderizar SVG'));
+					el.onerror = () => reject(new Error('Falha ao carregar elemento'));
 					el.src = svgObjUrl;
 				});
 				const size = 512;
@@ -332,7 +388,7 @@
 				ctx.clearRect(0, 0, size, size);
 				ctx.drawImage(img, (size - dw) / 2, (size - dh) / 2, dw, dh);
 				const pngBlob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
-				if (!pngBlob) throw new Error('Falha ao gerar PNG');
+				if (!pngBlob) throw new Error('Falha ao preparar imagem');
 				const safeName = `${name.replace(/[^a-z0-9_-]/gi, '_')}.png`;
 				const file = new File([pngBlob], safeName, { type: 'image/png' });
 				await onSelectFile(file, { isElement: true, backgroundRemoved: true, label: name });
@@ -350,7 +406,7 @@
 	async function handleLocalFile(file: File | undefined | null) {
 		if (!file) return;
 		modalError = null;
-		await onSelectFile(file, { isElement: false, backgroundRemoved: !localAutoCutout ? true : false });
+		await onSelectFile(file, { isElement: false, backgroundRemoved: !localAutoCutout });
 		open = false;
 	}
 
@@ -359,7 +415,8 @@
 			modalError = appState.t.authRequiredBanner;
 			return;
 		}
-		if (!aiPrompt.trim()) {
+		const prompt = aiPrompt.trim();
+		if (!prompt) {
 			modalError = appState.L(
 				'Descreva a imagem ou elemento que deseja criar com IA.',
 				'Describe the image or element you want to create with AI.',
@@ -370,20 +427,23 @@
 		generatingAi = true;
 		modalError = null;
 		try {
-			const res = await api.generateLayerAsset(token, {
-				prompt: aiPrompt.trim(),
-				kind: 'subject',
+			const res = await api.generateAiLayerImage(token, {
+				prompt,
+				layerType: 'subject',
 				width: 768,
 				height: 768,
-				removeBackground: aiRemoveBg
+				removeBackground: aiRemoveBg,
+				imageProvider: aiProvider,
+				qualityTier: isPaidPlan ? 'pro' : 'draft'
 			});
 			const file = new File([res.blob], res.fileName || 'elemento_ia.png', {
 				type: res.contentType || 'image/png'
 			});
+			await appState.registerProjectModification(`Elemento IA: ${prompt.slice(0, 32)}`, 'ai', 'modal_ai_elem');
 			await onSelectFile(file, {
 				isElement: false,
 				backgroundRemoved: true,
-				label: aiPrompt.trim().slice(0, 26)
+				label: prompt.slice(0, 26)
 			});
 			aiPrompt = '';
 			open = false;
@@ -446,6 +506,7 @@
 					onclick={() => {
 						activeTab = 'elements';
 						modalError = null;
+						if (iconResults.length === 0) void loadCategoryElements(activeCategory);
 					}}
 				>
 					🧩 {appState.L('Elementos', 'Elements', 'Elementos')}
@@ -464,7 +525,7 @@
 			</div>
 
 			{#if modalError}
-				<div class="banner-err" style="margin-bottom: 0.75rem;">⚠️ {modalError}</div>
+				<div class="banner-err" style="margin-bottom: 0.5rem;">⚠️ {modalError}</div>
 			{/if}
 
 			{#if activeTab === 'local'}
@@ -527,62 +588,77 @@
 				</div>
 			{:else if activeTab === 'elements'}
 				<div class="ie-body">
-					<form
-						class="ie-search-row"
-						onsubmit={(e) => {
-							e.preventDefault();
-							void searchIconifyElements();
-						}}
-					>
-						<input
-							type="search"
-							bind:value={elementQuery}
-							placeholder={appState.L(
-								'Buscar elementos: bigode, chapéu, óculos, coroa, seta, fogo, estrela...',
-								'Search elements: mustache, hat, glasses, crown, arrow, fire, star...',
-								'Buscar elementos: bigote, sombrero, gafas, corona, flecha, fuego, estrella...'
-							)}
-						/>
-						<button type="submit" class="btn btn-secondary" class:btn-loading={loadingElements} disabled={loadingElements}>
-							🔍 {appState.L('Buscar', 'Search', 'Buscar')}
-						</button>
-					</form>
-
-					<div class="ie-cat-pills">
-						{#each ELEMENT_CATEGORIES as cat}
-							<button
-								type="button"
-								class="ie-cat-pill"
-								class:active={activeCategory === cat.id && !elementQuery.trim()}
-								onclick={() => selectCategory(cat.id)}
+					<div class="ie-controls-grid">
+						<label class="ie-select-wrap">
+							<span class="ie-small-label">
+								📂 {appState.L('Categorias & Atalhos', 'Categories & Shortcuts', 'Categorías y Atajos')}
+							</span>
+							<select
+								value={activeCategory}
+								onchange={(e) => {
+									elementQuery = '';
+									void loadCategoryElements((e.currentTarget as HTMLSelectElement).value);
+								}}
 							>
-								{appState.L(cat.labelPt, cat.labelEn, cat.labelEs)}
+								{#each ELEMENT_CATEGORIES as cat}
+									<option value={cat.id}>
+										{appState.L(cat.labelPt, cat.labelEn, cat.labelEs)}
+									</option>
+								{/each}
+							</select>
+						</label>
+
+						<form
+							class="ie-search-row"
+							onsubmit={(e) => {
+								e.preventDefault();
+								void searchIconifyElements();
+							}}
+						>
+							<input
+								type="search"
+								bind:value={elementQuery}
+								placeholder={appState.L(
+									'Buscar: bigode, chapéu, óculos, coroa, seta, fogo, festa...',
+									'Search: mustache, hat, glasses, crown, arrow, fire, party...',
+									'Buscar: bigote, sombrero, gafas, corona, flecha, fuego, fiesta...'
+								)}
+							/>
+							<button type="submit" class="btn btn-secondary" class:btn-loading={loadingElements} disabled={loadingElements}>
+								🔍 {appState.L('Buscar', 'Search', 'Buscar')}
 							</button>
-						{/each}
+						</form>
 					</div>
 
 					{#if loadingElements}
 						<div class="muted" style="text-align: center; padding: 2rem;">
 							⏳ {appState.L('Carregando elementos...', 'Loading elements...', 'Cargando elementos...')}
 						</div>
-					{:else if iconResults.length === 0}
+					{:else if iconResults.filter((id) => !brokenIcons[id]).length === 0}
 						<div class="muted" style="text-align: center; padding: 2rem;">
-							{appState.L('Nenhum elemento encontrado. Tente outro termo.', 'No elements found. Try another term.', 'No se encontraron elementos. Prueba otro término.')}
+							{appState.L('Nenhum elemento encontrado. Tente outro termo ou categoria.', 'No elements found. Try another term or category.', 'No se encontraron elementos. Prueba otro término o categoría.')}
 						</div>
 					{:else}
 						<div class="ie-grid">
 							{#each iconResults as iconId (iconId)}
-								<button
-									type="button"
-									class="ie-tile"
-									class:btn-loading={pickingIconId === iconId}
-									disabled={pickingIconId !== null}
-									title={iconId.split(':')[1] || iconId}
-									onclick={() => void pickIconifyElement(iconId)}
-								>
-									<img src={iconPreviewUrl(iconId)} alt={iconId} loading="lazy" />
-									<span class="ie-tile-name">{(iconId.split(':')[1] || iconId).replace(/-/g, ' ')}</span>
-								</button>
+								{#if !brokenIcons[iconId]}
+									<button
+										type="button"
+										class="ie-tile"
+										class:btn-loading={pickingIconId === iconId}
+										disabled={pickingIconId !== null}
+										title={iconId.split(':')[1] || iconId}
+										onclick={() => void pickIconifyElement(iconId)}
+									>
+										<img
+											src={iconPreviewUrl(iconId)}
+											alt={iconId.split(':')[1] || iconId}
+											loading="lazy"
+											onerror={() => (brokenIcons = { ...brokenIcons, [iconId]: true })}
+										/>
+										<span class="ie-tile-name">{(iconId.split(':')[1] || iconId).replace(/-/g, ' ')}</span>
+									</button>
+								{/if}
 							{/each}
 						</div>
 					{/if}
@@ -590,13 +666,13 @@
 			{:else}
 				<div class="ie-body">
 					<div class="field">
-						<label>
+						<span class="ie-small-label">
 							✨ {appState.L(
 								'Descreva a imagem ou elemento para criar com IA',
 								'Describe the image or element to create with AI',
 								'Describe la imagen o elemento para crear con IA'
 							)}
-						</label>
+						</span>
 						<AutoGrowPromptBox
 							minRows={3}
 							placeholder={appState.L(
@@ -608,13 +684,27 @@
 						/>
 					</div>
 
+					<label class="ie-select-wrap">
+						<span class="ie-small-label">
+							🧪 {appState.L('Motor de IA', 'AI Engine', 'Motor de IA')}
+						</span>
+						<select bind:value={aiProvider}>
+							<option value="auto">⚡ {appState.L('Automático (Recomendado)', 'Automatic (Recommended)', 'Automático (Recomendado)')}</option>
+							<option value="cloudflare">☁️ FLUX.1 Schnell (Rápido)</option>
+							<option value="pollinations">🌐 Pollinations (Alternativo)</option>
+							<option value="fal-flux-pro" disabled={!isPaidPlan}>🏆 FLUX Pro 1.1 (Pro)</option>
+							<option value="fal-ideogram" disabled={!isPaidPlan}>🔤 Ideogram v2a (Pro)</option>
+							<option value="fal-recraft" disabled={!isPaidPlan}>🎨 Recraft v3 (Pro)</option>
+						</select>
+					</label>
+
 					<label class="ie-check">
 						<input type="checkbox" bind:checked={aiRemoveBg} style="width: auto;" />
 						<span>
 							{appState.L(
-								'Gerar com fundo transparente (recorte automático)',
-								'Generate with transparent background (automatic cutout)',
-								'Generar con fondo transparente (recorte automático)'
+								'Gerar com fundo transparente (recorte automático com IA)',
+								'Generate with transparent background (automatic AI cutout)',
+								'Generar con fondo transparente (recorte automático con IA)'
 							)}
 						</span>
 					</label>
@@ -692,7 +782,22 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.75rem;
-		min-height: 220px;
+		min-height: 240px;
+	}
+	.ie-controls-grid {
+		display: flex;
+		flex-direction: column;
+		gap: 0.55rem;
+	}
+	.ie-select-wrap {
+		display: flex;
+		flex-direction: column;
+		gap: 0.28rem;
+	}
+	.ie-small-label {
+		font-size: 0.78rem;
+		font-weight: 700;
+		color: var(--text-muted);
 	}
 	.ie-dropzone {
 		display: flex;
@@ -727,24 +832,6 @@
 	.ie-search-row input {
 		flex: 1;
 		min-width: 0;
-	}
-	.ie-cat-pills {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.4rem;
-	}
-	.ie-cat-pill {
-		padding: 0.35rem 0.7rem;
-		border-radius: 999px;
-		border: 1px solid var(--border);
-		background: var(--surface-2);
-		color: var(--text);
-		font-size: 0.76rem;
-		font-weight: 600;
-	}
-	.ie-cat-pill.active {
-		border-color: var(--brand-accent);
-		background: color-mix(in srgb, var(--brand-accent) 20%, var(--surface-2));
 	}
 	.ie-grid {
 		display: grid;
