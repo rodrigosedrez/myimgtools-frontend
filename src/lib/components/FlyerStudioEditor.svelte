@@ -2,6 +2,7 @@
 	import { api, toUserSafeError, type FlyerLayerPlan, type ProcessedPreviewResult } from '$lib/api';
 	import LibraryImagePickerModal from '$lib/components/LibraryImagePickerModal.svelte';
 	import StockGalleryModal from '$lib/components/StockGalleryModal.svelte';
+	import ImageAndElementsModal, { type ImageElementsTab } from '$lib/components/ImageAndElementsModal.svelte';
 	import ToneAdjustmentsPanel from '$lib/components/ToneAdjustmentsPanel.svelte';
 	import AutoGrowPromptBox from '$lib/components/AutoGrowPromptBox.svelte';
 	import { buildToneCssFilter, createAdjustedImageCanvas } from '$lib/imageAdjustments';
@@ -375,9 +376,21 @@
 		}
 	}
 
+	let imageModalOpen = $state(false);
+	let imageModalTab = $state<ImageElementsTab>('local');
+
+	function openImageModal(tab: ImageElementsTab) {
+		imageModalTab = tab;
+		imageModalOpen = true;
+	}
+
 	async function addImageLayer(file?: File, skipAutoCutout = false) {
-		if (imageCount >= 6) {
-			studioError = 'Limite máximo de 6 camadas de imagem atingido.';
+		if (imageCount >= 12) {
+			studioError = appState.L(
+				'Limite máximo de 12 imagens/elementos atingido.',
+				'Maximum limit of 12 images/elements reached.',
+				'Se alcanzó el límite máximo de 12 imágenes/elementos.'
+			);
 			return;
 		}
 		studioError = null;
@@ -476,7 +489,7 @@
 	}
 
 	function duplicateLayer(layer: FlyerLayer) {
-		if (layer.kind === 'image' && imageCount >= 6) return;
+		if (layer.kind === 'image' && imageCount >= 12) return;
 		if (layer.kind === 'text' && textCount >= 6) return;
 		if (layer.kind === 'shape' && shapeCount >= 4) return;
 		const clone = {
@@ -1079,8 +1092,11 @@
 			<div class="create-new-box">
 				<div class="create-new-label">{appState.L('Criar novo', 'Create new', 'Crear nuevo')}</div>
 				<div class="flyer-add-grid">
-					<button type="button" class="btn btn-secondary" disabled={imageCount >= 6} onclick={() => addImageLayer()}>
-						🖼️ + Img ({imageCount}/6)
+					<button type="button" class="btn btn-secondary" disabled={imageCount >= 12} onclick={() => openImageModal('local')}>
+						🖼️ + {appState.L('Imagem', 'Image', 'Imagen')} ({imageCount}/12)
+					</button>
+					<button type="button" class="btn btn-secondary" disabled={imageCount >= 12} onclick={() => openImageModal('elements')}>
+						🧩 {appState.L('Elementos', 'Elements', 'Elementos')}
 					</button>
 					<button type="button" class="btn btn-secondary" disabled={textCount >= 6} onclick={addTextLayer}>
 						🔤 + {appState.L('Texto', 'Text', 'Texto')} ({textCount}/6)
@@ -1158,7 +1174,7 @@
 					<div class="f-grid-2">
 						<label class="f-label">
 							{appState.L('Rotação', 'Rotation', 'Rotación')}: {selectedLayer.rotation}°
-							<input type="range" min="-45" max="45" bind:value={selectedLayer.rotation} />
+							<input type="range" min="-180" max="180" bind:value={selectedLayer.rotation} />
 						</label>
 						<label class="f-label">
 							{appState.L('Opacidade', 'Opacity', 'Opacidad')}: {selectedLayer.opacity}%
@@ -1698,6 +1714,15 @@
 		onClose={() => (libraryPickerTarget = null)}
 	/>
 {/if}
+
+<ImageAndElementsModal
+	bind:open={imageModalOpen}
+	initialTab={imageModalTab}
+	{token}
+	onSelectFile={async (file, meta) => {
+		await addImageLayer(file, meta?.backgroundRemoved ?? true);
+	}}
+/>
 
 <style>
 	.stock-top-bar {

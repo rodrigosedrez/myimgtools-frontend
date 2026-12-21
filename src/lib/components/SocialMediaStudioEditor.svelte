@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { api, toUserSafeError, type ProcessedPreviewResult } from '$lib/api';
 	import AutoGrowPromptBox from '$lib/components/AutoGrowPromptBox.svelte';
+	import ImageAndElementsModal, { type ImageElementsTab } from '$lib/components/ImageAndElementsModal.svelte';
 	import ToneAdjustmentsPanel from '$lib/components/ToneAdjustmentsPanel.svelte';
 	import { buildToneCssFilter, createAdjustedImageCanvas } from '$lib/imageAdjustments';
 	import { UNIVERSAL_IMAGE_ACCEPT, resolveBrowserSafePreview } from '$lib/localThumbnailCache';
@@ -1253,29 +1254,113 @@
 		}
 	}
 
+	let imageModalOpen = $state(false);
+	let imageModalTab = $state<ImageElementsTab>('local');
+	let interactionMode = $state<'drag' | 'rotate' | 'resize' | null>(null);
+	let dragOrigScale = 60;
+	let dragOrigFontSize = 48;
+	let dragOrigRotation = 0;
+	let rotateCenterX = 0;
+	let rotateCenterY = 0;
+	let rotateStartAngle = 0;
+
+	function openImageModal(tab: ImageElementsTab) {
+		imageModalTab = tab;
+		imageModalOpen = true;
+	}
+
+	function moveVisualLayerOrder(id: string, delta: number) {
+		const idx = visualLayers.findIndex((l) => l.id === id);
+		if (idx < 0) return;
+		const nextIdx = idx + delta;
+		if (nextIdx < 0 || nextIdx >= visualLayers.length) return;
+		const copy = [...visualLayers];
+		const [item] = copy.splice(idx, 1);
+		copy.splice(nextIdx, 0, item);
+		visualLayers = copy;
+	}
+
 	function startDrag(layer: VisualLayer, e: PointerEvent) {
 		e.stopPropagation();
 		selectedId = layer.id;
 		draggingId = layer.id;
+		interactionMode = 'drag';
 		dragStartX = e.clientX;
 		dragStartY = e.clientY;
 		dragOrigX = layer.x;
 		dragOrigY = layer.y;
 	}
 
+	function startRotate(layer: VisualLayer, e: PointerEvent) {
+		e.stopPropagation();
+		e.preventDefault();
+		if (!stageEl) return;
+		const rect = stageEl.getBoundingClientRect();
+		rotateCenterX = rect.left + (layer.x / 100) * rect.width;
+		rotateCenterY = rect.top + (layer.y / 100) * rect.height;
+		rotateStartAngle = Math.atan2(e.clientY - rotateCenterY, e.clientX - rotateCenterX);
+		selectedId = layer.id;
+		draggingId = layer.id;
+		interactionMode = 'rotate';
+		dragOrigRotation = layer.rotation;
+	}
+
+	function startResize(layer: VisualLayer, e: PointerEvent) {
+		e.stopPropagation();
+		e.preventDefault();
+		selectedId = layer.id;
+		draggingId = layer.id;
+		interactionMode = 'resize';
+		dragStartX = e.clientX;
+		dragStartY = e.clientY;
+		if (layer.kind === 'image') {
+			dragOrigScale = layer.scale;
+		} else {
+			dragOrigFontSize = layer.fontSize;
+		}
+	}
+
 	function onPointerMoveStage(e: PointerEvent) {
-		if (!draggingId || !stageEl) return;
+		if (!draggingId || !interactionMode || !stageEl) return;
 		const layer = visualLayers.find((l) => l.id === draggingId);
 		if (!layer) return;
 		const rect = stageEl.getBoundingClientRect();
-		const dx = ((e.clientX - dragStartX) / Math.max(1, rect.width)) * 100;
-		const dy = ((e.clientY - dragStartY) / Math.max(1, rect.height)) * 100;
-		layer.x = Math.max(0, Math.min(100, Math.round(dragOrigX + dx)));
-		layer.y = Math.max(0, Math.min(100, Math.round(dragOrigY + dy)));
+
+		if (interactionMode === 'drag') {
+			const dx = ((e.clientX - dragStartX) / Math.max(1, rect.width)) * 100;
+			const dy = ((e.clientY - dragStartY) / Math.max(1, rect.height)) * 100;
+			layer.x = Math.max(0, Math.min(100, Math.round(dragOrigX + dx)));
+			layer.y = Math.max(0, Math.min(100, Math.round(dragOrigY + dy)));
+		} else if (interactionMode === 'rotate') {
+			const curAngle = Math.atan2(e.clientY - rotateCenterY, e.clientX - rotateCenterX);
+			const deg = ((curAngle - rotateStartAngle) * 180) / Math.PI;
+			let nextDeg = Math.round(dragOrigRotation + deg);
+			if (nextDeg > 180) nextDeg -= 360;
+			if (nextDeg < -180) nextDeg += 360;
+			layer.rotation = Math.max(-180, Math.min(180, nextDeg));
+		} else if (interactionMode === 'resize') {
+			const deltaPx = e.clientX - dragStartX + (e.clientY - dragStartY);
+			if (layer.kind === 'image') {
+				layer.scale = Math.max(15, Math.min(200, Math.round(dragOrigScale + deltaPx * 0.35)));
+			} else {
+				layer.fontSize = Math.max(18, Math.min(160, Math.round(dragOrigFontSize + deltaPx * 0.28)));
+			}
+		}
 	}
 
 	function endDrag() {
 		draggingId = null;
+		interactionMode = null;
+	}
+
+	function handleStageKeydown(e: KeyboardEvent) {
+		if (e.key !== 'Delete' && e.key !== 'Backspace') return;
+		const tag = (e.target as HTMLElement | null)?.tagName;
+		if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+		if (selectedVisual) {
+			e.preventDefault();
+			deleteVisualLayer(selectedVisual.id);
+		}
 	}
 
 	function loadHtmlImg(url: string): Promise<HTMLImageElement> {
@@ -1453,7 +1538,7 @@
 	}
 </script>
 
-<svelte:window onpointerup={endDrag} />
+<svelte:window onpointerup={endDrag} onkeydown={handleStageKeydown} />
 
 <!-- Elementos de áudio ocultos para pré-escuta sincronizada -->
 {#each audioLayers as a (a.id)}
@@ -1540,19 +1625,12 @@
 				<div class="create-new-box">
 					<div class="create-new-label">{appState.L('Criar novo', 'Create new', 'Crear nuevo')}</div>
 					<div class="social-add-row">
-						<label class="btn btn-secondary" style="cursor: pointer;">
+						<button type="button" class="btn btn-secondary" onclick={() => openImageModal('local')}>
 							🖼️ + {appState.L('Imagem', 'Image', 'Imagen')}
-							<input
-								type="file"
-								accept={UNIVERSAL_IMAGE_ACCEPT}
-								class="hidden-file"
-								onchange={(e) => {
-									const f = (e.currentTarget as HTMLInputElement).files?.[0];
-									if (f) void addImageLayer(f);
-									(e.currentTarget as HTMLInputElement).value = '';
-								}}
-							/>
-						</label>
+						</button>
+						<button type="button" class="btn btn-secondary" onclick={() => openImageModal('elements')}>
+							🧩 {appState.L('Elementos', 'Elements', 'Elementos')}
+						</button>
 						<button type="button" class="btn btn-secondary" onclick={addTextLayer}>
 							🔤 + {appState.L('Texto', 'Text', 'Texto')}
 						</button>
@@ -1571,15 +1649,18 @@
 						📚 {appState.L('Camadas (Visual, Vídeo & Áudio)', 'Layers (Visual, Video & Audio)', 'Capas (Visual, Video y Audio)')}
 					</div>
 					<div class="social-layers-list">
-						{#each [...visualLayers].reverse() as layer}
+						{#each [...visualLayers].reverse() as layer, revIdx}
+							{@const realIdx = visualLayers.length - 1 - revIdx}
 							<div class="social-layer-row" class:selected={selectedId === layer.id}>
 								<button type="button" class="layer-sel" onclick={() => (selectedId = layer.id)}>
 									<span>{layer.kind === 'image' ? '🖼️' : '🔤'}</span>
 									<span class="truncate">{layer.name}</span>
 								</button>
 								<div class="layer-btns">
+									<button type="button" title={appState.L('Mover para frente', 'Bring forward', 'Traer al frente')} disabled={realIdx === visualLayers.length - 1} onclick={() => moveVisualLayerOrder(layer.id, 1)}>↑</button>
+									<button type="button" title={appState.L('Mover para trás', 'Send backward', 'Enviar atrás')} disabled={realIdx === 0} onclick={() => moveVisualLayerOrder(layer.id, -1)}>↓</button>
 									<button type="button" onclick={() => (layer.visible = !layer.visible)}>{layer.visible ? '👁️' : '🙈'}</button>
-									<button type="button" onclick={() => deleteVisualLayer(layer.id)}>✕</button>
+									<button type="button" title={appState.t.layerDeleteTooltip} onclick={() => deleteVisualLayer(layer.id)}>✕</button>
 								</div>
 							</div>
 						{/each}
@@ -1630,18 +1711,42 @@
 						</select>
 						<label class="tiny-range" style="margin-top: 0.4rem;">
 							{appState.L('Tamanho', 'Size', 'Tamaño')}: {selectedVisual.fontSize}px
-							<input type="range" min="20" max="140" bind:value={selectedVisual.fontSize} />
+							<input type="range" min="18" max="160" bind:value={selectedVisual.fontSize} />
+						</label>
+						<label class="tiny-range" style="margin-top: 0.35rem;">
+							{appState.L('Rotação', 'Rotation', 'Rotación')}: {selectedVisual.rotation}°
+							<input type="range" min="-180" max="180" bind:value={selectedVisual.rotation} />
+						</label>
+						<label class="tiny-range" style="margin-top: 0.35rem;">
+							{appState.L('Opacidade', 'Opacity', 'Opacidad')}: {selectedVisual.opacity}%
+							<input type="range" min="10" max="100" bind:value={selectedVisual.opacity} />
 						</label>
 						<div class="f-swatches" style="margin-top: 0.4rem;">
 							{#each SOCIAL_COLORS.filter((c) => c !== 'transparent') as c}
 								<button type="button" class="f-swatch" style="background:{c};" onclick={() => (selectedVisual.color = c)}></button>
 							{/each}
 						</div>
+						<button
+							type="button"
+							class="btn full"
+							style="margin-top: 0.55rem; border-color: var(--danger); color: var(--danger);"
+							onclick={() => deleteVisualLayer(selectedVisual.id)}
+						>
+							🗑️ {appState.L('Excluir esta camada', 'Delete this layer', 'Eliminar esta capa')}
+						</button>
 					{:else if selectedVisual?.kind === 'image'}
-						<div class="social-block-title">🖼️ {appState.L('Editar Imagem', 'Edit Image', 'Editar Imagen')}</div>
+						<div class="social-block-title">🖼️ {appState.L('Editar Imagem / Elemento', 'Edit Image / Element', 'Editar Imagen / Elemento')}</div>
 						<label class="tiny-range">
 							{appState.L('Tamanho', 'Size', 'Tamaño')}: {selectedVisual.scale}%
-							<input type="range" min="15" max="150" bind:value={selectedVisual.scale} />
+							<input type="range" min="15" max="200" bind:value={selectedVisual.scale} />
+						</label>
+						<label class="tiny-range" style="margin-top: 0.35rem;">
+							{appState.L('Rotação', 'Rotation', 'Rotación')}: {selectedVisual.rotation}°
+							<input type="range" min="-180" max="180" bind:value={selectedVisual.rotation} />
+						</label>
+						<label class="tiny-range" style="margin-top: 0.35rem;">
+							{appState.L('Opacidade', 'Opacity', 'Opacidad')}: {selectedVisual.opacity}%
+							<input type="range" min="10" max="100" bind:value={selectedVisual.opacity} />
 						</label>
 						<ToneAdjustmentsPanel
 							bind:brightness={selectedVisual.brightness}
@@ -1649,6 +1754,14 @@
 							bind:gamma={selectedVisual.gamma}
 							compact
 						/>
+						<button
+							type="button"
+							class="btn full"
+							style="margin-top: 0.55rem; border-color: var(--danger); color: var(--danger);"
+							onclick={() => deleteVisualLayer(selectedVisual.id)}
+						>
+							🗑️ {appState.L('Excluir esta camada', 'Delete this layer', 'Eliminar esta capa')}
+						</button>
 					{:else}
 						<div class="social-block-title">🎨 {appState.L('Fundo com IA', 'Background with AI', 'Fondo con IA')}</div>
 						<AutoGrowPromptBox
@@ -1723,6 +1836,37 @@
 										>
 											{layer.uppercase ? layer.text.toUpperCase() : layer.text}
 										</div>
+									{/if}
+
+									{#if selectedId === layer.id}
+										<div class="social-top-actions">
+											<button
+												type="button"
+												class="social-box-rotate"
+												title={appState.t.layerRotateTooltip}
+												aria-label={appState.t.layerRotateTooltip}
+												onpointerdown={(e) => startRotate(layer, e)}
+											>
+												↻
+											</button>
+											<button
+												type="button"
+												class="social-box-delete"
+												title={appState.t.layerDeleteTooltip}
+												aria-label={appState.t.layerDeleteTooltip}
+												onpointerdown={(e) => e.stopPropagation()}
+												onclick={(e) => {
+													e.stopPropagation();
+													deleteVisualLayer(layer.id);
+												}}
+											>
+												🗑️
+											</button>
+										</div>
+										<div class="social-box-handle nw" title={appState.L('Redimensionar', 'Resize', 'Redimensionar')} onpointerdown={(e) => startResize(layer, e)}></div>
+										<div class="social-box-handle ne" title={appState.L('Redimensionar', 'Resize', 'Redimensionar')} onpointerdown={(e) => startResize(layer, e)}></div>
+										<div class="social-box-handle sw" title={appState.L('Redimensionar', 'Resize', 'Redimensionar')} onpointerdown={(e) => startResize(layer, e)}></div>
+										<div class="social-box-handle se" title={appState.L('Redimensionar', 'Resize', 'Redimensionar')} onpointerdown={(e) => startResize(layer, e)}></div>
 									{/if}
 								</div>
 							{/if}
@@ -2508,7 +2652,64 @@
 	</div>
 {/if}
 
+<ImageAndElementsModal
+	bind:open={imageModalOpen}
+	initialTab={imageModalTab}
+	{token}
+	onSelectFile={async (file) => {
+		await addImageLayer(file);
+	}}
+/>
+
 <style>
+	.social-top-actions {
+		position: absolute;
+		top: -34px;
+		left: 50%;
+		transform: translateX(-50%);
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+		z-index: 25;
+	}
+	.social-box-rotate,
+	.social-box-delete {
+		width: 26px;
+		height: 26px;
+		border-radius: 50%;
+		border: 1.5px solid #ffffff;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		font-size: 0.78rem;
+		line-height: 1;
+		padding: 0;
+		box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+	}
+	.social-box-rotate {
+		background: var(--brand-primary);
+		color: #ffffff;
+		cursor: grab;
+	}
+	.social-box-delete {
+		background: #ef4444;
+		color: #ffffff;
+		cursor: pointer;
+	}
+	.social-box-handle {
+		position: absolute;
+		width: 11px;
+		height: 11px;
+		border-radius: 50%;
+		background: #ffffff;
+		border: 2px solid var(--brand-primary);
+		z-index: 24;
+		cursor: nwse-resize;
+	}
+	.social-box-handle.nw { top: -6px; left: -6px; }
+	.social-box-handle.ne { top: -6px; right: -6px; cursor: nesw-resize; }
+	.social-box-handle.sw { bottom: -6px; left: -6px; cursor: nesw-resize; }
+	.social-box-handle.se { bottom: -6px; right: -6px; }
 	.hidden-file {
 		display: none;
 	}

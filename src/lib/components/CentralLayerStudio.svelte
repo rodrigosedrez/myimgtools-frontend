@@ -5,6 +5,7 @@
 	import ToneAdjustmentsPanel from '$lib/components/ToneAdjustmentsPanel.svelte';
 	import LibraryImagePickerModal from '$lib/components/LibraryImagePickerModal.svelte';
 	import StockGalleryModal from '$lib/components/StockGalleryModal.svelte';
+	import ImageAndElementsModal, { type ImageElementsTab } from '$lib/components/ImageAndElementsModal.svelte';
 	import AutoGrowPromptBox from '$lib/components/AutoGrowPromptBox.svelte';
 	import { buildToneCssFilter, createAdjustedImageCanvas } from '$lib/imageAdjustments';
 
@@ -333,9 +334,21 @@
 		}
 	}
 
+	let imageModalOpen = $state(false);
+	let imageModalTab = $state<ImageElementsTab>('local');
+
+	function openImageModal(tab: ImageElementsTab) {
+		imageModalTab = tab;
+		imageModalOpen = true;
+	}
+
 	async function addImageLayer(file?: File, skipAutoCutout = false) {
-		if (imageCount >= 3) {
-			studioError = 'Limite máximo de 3 imagens por projeto atingido.';
+		if (imageCount >= 10) {
+			studioError = appState.L(
+				'Limite máximo de 10 imagens/elementos atingido.',
+				'Maximum limit of 10 images/elements reached.',
+				'Se alcanzó el límite máximo de 10 imágenes/elementos.'
+			);
 			return;
 		}
 		studioError = null;
@@ -376,8 +389,12 @@
 	}
 
 	function addTextLayer() {
-		if (textCount >= 2) {
-			studioError = 'Limite máximo de 2 textos por projeto atingido.';
+		if (textCount >= 4) {
+			studioError = appState.L(
+				'Limite máximo de 4 textos por projeto atingido.',
+				'Maximum limit of 4 text layers per project reached.',
+				'Se alcanzó el límite máximo de 4 textos por proyecto.'
+			);
 			return;
 		}
 		studioError = null;
@@ -941,22 +958,14 @@
 			<div class="create-new-box">
 				<div class="create-new-label">{appState.L('Criar novo', 'Create new', 'Crear nuevo')}</div>
 				<div class="quick-add-row">
-					<label class="btn btn-secondary add-btn" class:disabled={imageCount >= 3}>
-						🖼️ + {appState.L('Imagem', 'Image', 'Imagen')} ({imageCount}/3)
-						<input
-							type="file"
-							accept={UNIVERSAL_IMAGE_ACCEPT}
-							class="hidden-file"
-							disabled={imageCount >= 3}
-							onchange={(e) => {
-								const f = (e.currentTarget as HTMLInputElement).files?.[0];
-								if (f) addImageLayer(f);
-								(e.currentTarget as HTMLInputElement).value = '';
-							}}
-						/>
-					</label>
-					<button type="button" class="btn btn-secondary add-btn" disabled={textCount >= 2} onclick={addTextLayer}>
-						🔤 + {appState.L('Texto', 'Text', 'Texto')} ({textCount}/2)
+					<button type="button" class="btn btn-secondary add-btn" disabled={imageCount >= 10} onclick={() => openImageModal('local')}>
+						🖼️ + {appState.L('Imagem', 'Image', 'Imagen')} ({imageCount}/10)
+					</button>
+					<button type="button" class="btn btn-secondary add-btn" disabled={imageCount >= 10} onclick={() => openImageModal('elements')}>
+						🧩 {appState.L('Elementos', 'Elements', 'Elementos')}
+					</button>
+					<button type="button" class="btn btn-secondary add-btn" disabled={textCount >= 4} onclick={addTextLayer}>
+						🔤 + {appState.L('Texto', 'Text', 'Texto')} ({textCount}/4)
 					</button>
 				</div>
 			</div>
@@ -1113,7 +1122,7 @@
 					</div>
 					<div class="slider-field">
 						<label>{appState.L('Rotação', 'Rotation', 'Rotación')}: <strong>{selectedLayer.rotation}°</strong></label>
-						<input type="range" min="-45" max="45" bind:value={selectedLayer.rotation} />
+						<input type="range" min="-180" max="180" bind:value={selectedLayer.rotation} />
 					</div>
 					<div class="slider-field">
 						<label>{appState.L('Opacidade', 'Opacity', 'Opacidad')}: <strong>{selectedLayer.opacity}%</strong></label>
@@ -1128,6 +1137,15 @@
 							compact
 						/>
 					</div>
+
+					<button
+						type="button"
+						class="btn full"
+						style="margin-top: 0.6rem; border-color: var(--danger); color: var(--danger);"
+						onclick={() => deleteLayer(selectedLayer.id)}
+					>
+						🗑️ {appState.L('Excluir esta camada', 'Delete this layer', 'Eliminar esta capa')}
+					</button>
 				{:else if selectedLayer?.kind === 'text'}
 					<div class="block-title">🔤 {appState.L('Texto Estilo Reels', 'Reels-Style Text', 'Texto Estilo Reels')}</div>
 
@@ -1173,9 +1191,18 @@
 					</div>
 
 					<div class="slider-field">
-						<label>{appState.L('Inclinação', 'Tilt', 'Inclinación')}: <strong>{selectedLayer.rotation}°</strong></label>
-						<input type="range" min="-25" max="25" bind:value={selectedLayer.rotation} />
+						<label>{appState.L('Rotação', 'Rotation', 'Rotación')}: <strong>{selectedLayer.rotation}°</strong></label>
+						<input type="range" min="-180" max="180" bind:value={selectedLayer.rotation} />
 					</div>
+
+					<button
+						type="button"
+						class="btn full"
+						style="margin: 0.45rem 0; border-color: var(--danger); color: var(--danger);"
+						onclick={() => deleteLayer(selectedLayer.id)}
+					>
+						🗑️ {appState.L('Excluir este texto', 'Delete this text', 'Eliminar este texto')}
+					</button>
 
 					<div class="color-swatches">
 						<span class="muted" style="font-size: 0.74rem;">{appState.L('Cor do texto:', 'Text color:', 'Color del texto:')}</span>
@@ -1506,6 +1533,15 @@
 		onClose={() => (libraryPickerTarget = null)}
 	/>
 {/if}
+
+<ImageAndElementsModal
+	bind:open={imageModalOpen}
+	initialTab={imageModalTab}
+	{token}
+	onSelectFile={async (file, meta) => {
+		await addImageLayer(file, meta?.backgroundRemoved ?? true);
+	}}
+/>
 
 <style>
 	.stock-top-bar {
