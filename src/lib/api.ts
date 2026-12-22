@@ -260,6 +260,7 @@ export interface ProcessedPreviewItem {
 	storageBucket?: string;
 	storedInR2?: boolean;
 	note?: string | null;
+	variationGroupKey?: string | null;
 }
 
 export interface UserLibraryItemDto {
@@ -799,7 +800,8 @@ export const api = {
 				format: item.targetFormat,
 				storageBucket: meta.storageBucket,
 				storedInR2: meta.storedInCloudflareR2,
-				note: item.note
+				note: item.note,
+				variationGroupKey: item.variationGroupKey ?? null
 			});
 		}
 
@@ -940,6 +942,7 @@ export const api = {
 				height: number;
 				fileSizeBytes: number;
 				note?: string | null;
+				variationGroupKey?: string | null;
 			}>;
 		}>(res);
 
@@ -955,7 +958,8 @@ export const api = {
 				format: `${item.label} (${item.format})`,
 				storageBucket: meta.storageBucket,
 				storedInR2: meta.storedInCloudflareR2,
-				note: item.note
+				note: item.note,
+				variationGroupKey: item.variationGroupKey ?? null
 			});
 		}
 
@@ -1020,6 +1024,7 @@ export const api = {
 				height: number;
 				fileSizeBytes: number;
 				note?: string | null;
+				variationGroupKey?: string | null;
 			}>;
 		}>(res);
 
@@ -1034,7 +1039,8 @@ export const api = {
 				format: item.format,
 				storageBucket: meta.storageBucket,
 				storedInR2: meta.storedInCloudflareR2,
-				note: item.note
+				note: item.note,
+				variationGroupKey: item.variationGroupKey ?? null
 			});
 		}
 

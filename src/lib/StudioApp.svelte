@@ -113,13 +113,20 @@
 	let selectedPackFileNames = $state<string[]>([]);
 	let packZipFiltering = $state(false);
 
-	function isSelectablePackVariation(item: ProcessedPreviewItem): boolean {
+	function getVariationGroupKey(item: ProcessedPreviewItem): string | null {
+		if (item.variationGroupKey) return item.variationGroupKey;
 		const fn = item.fileName || '';
-		const fmt = item.format || '';
-		return (
-			/_(Top|Middle|Bottom|Left|Center|Right)_/i.test(fn) ||
-			/\((Topo|Meio|Baixo|Esquerda|Centro|Direita)\)/i.test(fmt)
-		);
+		const match = fn.match(/^(.*)_(Top|Middle|Bottom|Left|Center|Right)_(\d+x\d+)/i);
+		if (match) return `fallback:${match[1]}:${match[3]}`;
+		return null;
+	}
+
+	function isSelectablePackVariation(item: ProcessedPreviewItem): boolean {
+		const gk = getVariationGroupKey(item);
+		if (!gk) return false;
+		// Somente grupos que realmente receberam 3 variações são selecionáveis
+		const groupCount = (previewResult?.gallery ?? []).filter((g) => getVariationGroupKey(g) === gk).length;
+		return groupCount >= 3;
 	}
 
 	let hasSelectableVariationsInGallery = $derived(
@@ -1147,19 +1154,44 @@
 
 	async function triggerProtectedZipDownload(zipUrl: string, fileName: string) {
 		const rawZipKey = (previewResult?.rawMeta as { zipArchiveStorageKey?: string } | undefined)?.zipArchiveStorageKey;
-		if (selectedPackFileNames.length > 0 && rawZipKey && appState.token) {
+		const gallery = previewResult?.gallery ?? [];
+
+		if (selectedPackFileNames.length > 0 && rawZipKey && appState.token && gallery.length > 0) {
 			packZipFiltering = true;
 			try {
-				// Sempre inclui os itens fixos (não-variações, ex.: produto 1:1) + apenas as variações selecionadas de Banner / Capa de Vídeo
-				const fixedFiles = (previewResult?.gallery ?? [])
-					.filter((g) => !isSelectablePackVariation(g))
-					.map((g) => g.fileName);
-				const finalList = Array.from(new Set([...fixedFiles, ...selectedPackFileNames]));
-				const filteredName = fileName.replace(/\.zip$/i, '') + `_selecionadas_${finalList.length}.zip`;
+				// Regra por grupo de 3 variações (válida para todos os e-commerces atuais e futuros):
+				// - Imagens sem 3 variações (fixadas) vão SEMPRE no ZIP.
+				// - Para cada grupo de 3 variações: se o usuário selecionou >= 1 dele, inclui apenas as selecionadas daquele grupo;
+				//   se não selecionou NENHUMA daquele grupo, inclui TODAS as 3 daquele grupo no ZIP!
+				const finalFiles: string[] = [];
+				const grouped = new Map<string, ProcessedPreviewItem[]>();
+
+				for (const item of gallery) {
+					if (!isSelectablePackVariation(item)) {
+						finalFiles.push(item.fileName);
+					} else {
+						const gk = getVariationGroupKey(item)!;
+						const list = grouped.get(gk) ?? [];
+						list.push(item);
+						grouped.set(gk, list);
+					}
+				}
+
+				for (const [, groupItems] of grouped.entries()) {
+					const pickedInGroup = groupItems.filter((it) => selectedPackFileNames.includes(it.fileName));
+					if (pickedInGroup.length > 0) {
+						for (const p of pickedInGroup) finalFiles.push(p.fileName);
+					} else {
+						for (const all of groupItems) finalFiles.push(all.fileName);
+					}
+				}
+
+				const uniqueFinal = Array.from(new Set(finalFiles));
+				const filteredName = fileName.replace(/\.zip$/i, '') + `_${uniqueFinal.length}_arquivos.zip`;
 				const filteredBlob = await api.filterEcommerceBundleZip(
 					appState.token,
 					rawZipKey,
-					finalList,
+					uniqueFinal,
 					filteredName
 				);
 				await triggerProtectedDownload(filteredBlob, filteredName);
