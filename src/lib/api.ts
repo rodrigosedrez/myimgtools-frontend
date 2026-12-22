@@ -2253,6 +2253,54 @@ export const api = {
 		return parseJsonOrThrow(res);
 	},
 
+	async getAdminEcommerceManagement(token: string): Promise<any> {
+		const res = await fetch(`${API_BASE}/api/v1/admin/settings/ecommerce`, {
+			headers: { ...authHeaders(token) }
+		});
+		return parseJsonOrThrow(res);
+	},
+
+	async addAdminEcommercePortal(
+		token: string,
+		payload: {
+			name: string;
+			platform: string;
+			referenceUrl?: string | null;
+			notes?: string | null;
+			createStarterPresets?: boolean;
+		}
+	): Promise<any> {
+		const res = await fetch(`${API_BASE}/api/v1/admin/settings/ecommerce`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+			body: JSON.stringify(payload)
+		});
+		return parseJsonOrThrow(res);
+	},
+
+	async removeAdminEcommercePortal(
+		token: string,
+		portalName: string,
+		portalId?: string | null
+	): Promise<any> {
+		const qs = new URLSearchParams({ portalName });
+		if (portalId) qs.set('portalId', portalId);
+		const res = await fetch(`${API_BASE}/api/v1/admin/settings/ecommerce?${qs.toString()}`, {
+			method: 'DELETE',
+			headers: { ...authHeaders(token) }
+		});
+		return parseJsonOrThrow(res);
+	},
+
+	async runAdminEcommerceCollector(token: string, portalId?: string | null): Promise<any> {
+		const res = await fetch(`${API_BASE}/api/v1/admin/settings/ecommerce/run-collector`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+			body: JSON.stringify({ portalId: portalId || null })
+		});
+		return parseJsonOrThrow(res);
+	},
+
 	async generateEcommerceProductShot(
 		token: string,
 		file: File,

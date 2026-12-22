@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { api, toUserSafeError } from '$lib/api';
 	import { appState } from '$lib/stores.svelte';
 
 	let { token }: { token: string | null } = $props();
 
-	type AdminTab = 'overview' | 'ai' | 'pricing' | 'visitors' | 'emails' | 'apis';
+	type AdminTab = 'overview' | 'ai' | 'pricing' | 'ecommerce' | 'visitors' | 'emails' | 'apis';
 	let activeTab = $state<AdminTab>('overview');
 
 	let loading = $state(false);
@@ -16,6 +16,35 @@
 	// Dados carregados da API
 	let settingsData = $state<any>(null);
 	let overviewData = $state<any>(null);
+	let ecommerceData = $state<any>(null);
+
+	// Gestão de E-commerce & Timer do Coletor
+	let newEcomName = $state('');
+	let newEcomPlatform = $state('Custom');
+	let newEcomUrl = $state('');
+	let newEcomNotes = $state('');
+	let newEcomCreateStarter = $state(true);
+	let collectorRunning = $state(false);
+	let collectorLastMsg = $state<string | null>(null);
+	let nowMs = $state(Date.now());
+	let countdownTimer: ReturnType<typeof setInterval> | null = null;
+
+	let countdownText = $derived.by(() => {
+		const nextIso = ecommerceData?.collectorStatus?.schedule?.nextRunUtc;
+		if (!nextIso) return 'Aguardando agendamento...';
+		const targetMs = new Date(nextIso).getTime();
+		if (Number.isNaN(targetMs)) return 'Indisponível';
+		const diffSec = Math.max(0, Math.floor((targetMs - nowMs) / 1000));
+		if (diffSec <= 0) return 'Executando agora ou iminente...';
+		const days = Math.floor(diffSec / 86400);
+		const hours = Math.floor((diffSec % 86400) / 3600);
+		const mins = Math.floor((diffSec % 3600) / 60);
+		const secs = diffSec % 60;
+		const pad = (n: number) => String(n).padStart(2, '0');
+		return days > 0
+			? `${days}d ${pad(hours)}h ${pad(mins)}m ${pad(secs)}s`
+			: `${pad(hours)}h ${pad(mins)}m ${pad(secs)}s`;
+	});
 
 	// Estados editáveis
 	let aiDraft = $state<Record<string, string>>({});
@@ -50,16 +79,18 @@
 	let createdVisitor = $state<any>(null);
 
 	async function loadAll() {
-		if (!token) return;
+		if (!token || !appState.user?.isAdmin) return;
 		loading = true;
 		errorMsg = null;
 		try {
-			const [s, o] = await Promise.all([
+			const [s, o, ec] = await Promise.all([
 				api.getAdminSettings(token, appState.adminKey),
-				api.getAdminOverview(token, appState.adminKey)
+				api.getAdminOverview(token, appState.adminKey),
+				api.getAdminEcommerceManagement(token).catch(() => null)
 			]);
 			settingsData = s;
 			overviewData = o;
+			if (ec) ecommerceData = ec;
 
 			// Popula rascunhos editáveis
 			const nextAi: Record<string, string> = {};
@@ -119,7 +150,85 @@
 
 	onMount(() => {
 		void loadAll();
+		countdownTimer = setInterval(() => {
+			nowMs = Date.now();
+		}, 1000);
 	});
+
+	onDestroy(() => {
+		if (countdownTimer) clearInterval(countdownTimer);
+	});
+
+	async function addEcommerce(e: SubmitEvent) {
+		e.preventDefault();
+		if (!token || !appState.user?.isAdmin) return;
+		const name = newEcomName.trim();
+		if (name.length < 2) {
+			errorMsg = 'Informe o nome do novo e-commerce (mínimo 2 caracteres).';
+			return;
+		}
+		saving = true;
+		errorMsg = null;
+		successMsg = null;
+		try {
+			const res = await api.addAdminEcommercePortal(token, {
+				name,
+				platform: newEcomPlatform,
+				referenceUrl: newEcomUrl.trim() || null,
+				notes: newEcomNotes.trim() || null,
+				createStarterPresets: newEcomCreateStarter
+			});
+			newEcomName = '';
+			newEcomUrl = '';
+			newEcomNotes = '';
+			successMsg = res.message || `E-commerce "${name}" adicionado com sucesso!`;
+			ecommerceData = await api.getAdminEcommerceManagement(token);
+		} catch (err) {
+			errorMsg = toUserSafeError(err, appState.locale);
+		} finally {
+			saving = false;
+		}
+	}
+
+	async function removeEcommerce(portalName: string, portalId?: string | null) {
+		if (!token || !appState.user?.isAdmin) return;
+		const ok = confirm(`Remover o e-commerce "${portalName}" e todos os seus formatos da aba E-commerce?`);
+		if (!ok) return;
+		saving = true;
+		errorMsg = null;
+		successMsg = null;
+		try {
+			const res = await api.removeAdminEcommercePortal(token, portalName, portalId);
+			successMsg = res.message || `E-commerce "${portalName}" removido.`;
+			ecommerceData = await api.getAdminEcommerceManagement(token);
+		} catch (err) {
+			errorMsg = toUserSafeError(err, appState.locale);
+		} finally {
+			saving = false;
+		}
+	}
+
+	async function runEcommerceCollectorNow(portalId?: string | null, portalName?: string) {
+		if (!token || !appState.user?.isAdmin) return;
+		collectorRunning = true;
+		errorMsg = null;
+		successMsg = null;
+		collectorLastMsg = null;
+		try {
+			const res = await api.runAdminEcommerceCollector(token, portalId || null);
+			const rep = res?.report;
+			const summary = rep
+				? `Portais analisados: ${rep.portalsAnalyzed ?? 0} · Formatos descobertos: ${rep.totalPresetsDiscovered ?? 0} · Novos publicados: ${rep.newProposalsCreated ?? 0}`
+				: (res?.message || 'Coleta executada com sucesso!');
+			collectorLastMsg = portalName ? `[${portalName}] ${summary}` : summary;
+			successMsg = `Coleta de e-commerces concluída! ${summary}`;
+			ecommerceData = await api.getAdminEcommerceManagement(token);
+		} catch (err) {
+			errorMsg = toUserSafeError(err, appState.locale);
+		} finally {
+			collectorRunning = false;
+		}
+	}
 
 	async function saveAi() {
 		if (!token) return;
@@ -260,12 +369,18 @@
 	}
 </script>
 
+{#if !appState.user?.isAdmin}
+	<div class="card">
+		<h3>🔒 Acesso Restrito</h3>
+		<p class="muted">Esta área de Configurações é exclusiva para administradores autorizados.</p>
+	</div>
+{:else}
 <div class="admin-panel">
 	<div class="card admin-header">
 		<div>
 			<h2>⚙️ Configurações do Administrador</h2>
 			<p class="muted" style="font-size: 0.85rem;">
-				Controle central de IAs, créditos, preços de planos, visitantes de teste, e-mails, APIs vigentes e financeiro do portal.
+				Controle central de IAs, créditos, preços de planos, e-commerces, visitantes de teste, e-mails, APIs vigentes e financeiro do portal.
 			</p>
 		</div>
 		<button type="button" class="btn btn-secondary" disabled={loading} onclick={() => void loadAll()}>
@@ -282,6 +397,9 @@
 		</button>
 		<button type="button" class="btn {activeTab === 'pricing' ? 'btn-primary' : 'btn-secondary'}" onclick={() => (activeTab = 'pricing')}>
 			🪙 Custos & Planos
+		</button>
+		<button type="button" class="btn {activeTab === 'ecommerce' ? 'btn-primary' : 'btn-secondary'}" onclick={() => (activeTab = 'ecommerce')}>
+			🛒 E-commerce & Coletor
 		</button>
 		<button type="button" class="btn {activeTab === 'visitors' ? 'btn-primary' : 'btn-secondary'}" onclick={() => (activeTab = 'visitors')}>
 			🧪 Cadastrar Visitante Teste
@@ -697,6 +815,183 @@
 				</button>
 			</div>
 		</section>
+	{:else if activeTab === 'ecommerce'}
+		<section class="card">
+			<div class="ecom-collector-header">
+				<div>
+					<h3>⏱️ Timer da API de Coleta Automática (PresetsCatalogApi)</h3>
+					<p class="muted" style="font-size:0.84rem; margin:0.2rem 0 0;">
+						Monitora automaticamente as especificações de imagens dos marketplaces cadastrados e atualiza a aba E-commerce.
+					</p>
+				</div>
+				<button
+					type="button"
+					class="btn btn-primary"
+					disabled={collectorRunning || saving}
+					onclick={() => void runEcommerceCollectorNow()}
+				>
+					{collectorRunning ? '⏳ Executando coleta...' : '⚡ Executar Coleta Agora'}
+				</button>
+			</div>
+
+			{#if ecommerceData?.collectorWarning}
+				<div class="banner-err" style="margin-top:0.75rem;">⚠️ {ecommerceData.collectorWarning}</div>
+			{/if}
+
+			<div class="kpi-grid" style="margin-top:0.85rem;">
+				<div class="kpi-box">
+					<span class="muted">Próxima Execução Automática</span>
+					<strong class="mono" style="color:var(--brand-primary);">{countdownText}</strong>
+					{#if ecommerceData?.collectorStatus?.schedule?.nextRunUtc}
+						<span class="muted" style="font-size:0.74rem;">
+							{new Date(ecommerceData.collectorStatus.schedule.nextRunUtc).toLocaleString()}
+						</span>
+					{/if}
+				</div>
+				<div class="kpi-box">
+					<span class="muted">Intervalo Agendado</span>
+					<strong>
+						{ecommerceData?.collectorStatus?.schedule?.enabled
+							? `A cada ${ecommerceData.collectorStatus.schedule.intervalDays ?? 30} dia(s)`
+							: 'Desabilitado'}
+					</strong>
+					<span class="muted" style="font-size:0.74rem;">
+						Status API: {ecommerceData?.collectorReachable ? '🟢 Online' : '🔴 Indisponível'}
+					</span>
+				</div>
+				<div class="kpi-box">
+					<span class="muted">Última Execução</span>
+					<strong style="font-size:0.95rem;">
+						{ecommerceData?.collectorStatus?.schedule?.lastRunUtc
+							? new Date(ecommerceData.collectorStatus.schedule.lastRunUtc).toLocaleString()
+							: (ecommerceData?.collectorStatus?.lastReport?.executedAtUtc
+								? new Date(ecommerceData.collectorStatus.lastReport.executedAtUtc).toLocaleString()
+								: 'Ainda não executada neste ciclo')}
+					</strong>
+					<span class="muted" style="font-size:0.74rem;">
+						Motor IA: {ecommerceData?.collectorStatus?.model || 'Gemini'}
+					</span>
+				</div>
+				<div class="kpi-box">
+					<span class="muted">Total de Formatos Ativos</span>
+					<strong>{ecommerceData?.totalPresetsInDb ?? 0}</strong>
+					<span class="muted" style="font-size:0.74rem;">
+						{(ecommerceData?.ecommerces ?? []).length} e-commerce(s) cadastrado(s)
+					</span>
+				</div>
+			</div>
+
+			{#if collectorLastMsg}
+				<div class="stripe-live-bar">
+					<strong>✅ Resultado da última coleta manual:</strong>
+					<span>{collectorLastMsg}</span>
+				</div>
+			{/if}
+		</section>
+
+		<section class="card">
+			<h3>➕ Adicionar Novo E-commerce</h3>
+			<p class="muted" style="font-size:0.84rem; margin-bottom:0.85rem;">
+				Adicione novos marketplaces (ex.: Shein Brasil, TikTok Shop, AliExpress, Leroy Merlin). Todos herdam automaticamente as regras de 3 variações para Banners e Capas Verticais.
+			</p>
+			<form onsubmit={addEcommerce}>
+				<div class="grid-2">
+					<div class="field">
+						<label for="ecom-name">Nome do E-commerce *</label>
+						<input id="ecom-name" bind:value={newEcomName} required placeholder="Ex: TikTok Shop, Shein Brasil..." />
+					</div>
+					<div class="field">
+						<label for="ecom-platform">Categoria / Plataforma Base</label>
+						<select id="ecom-platform" bind:value={newEcomPlatform}>
+							{#each (ecommerceData?.availablePlatforms ?? ['Custom', 'MercadoLivre', 'Shopee', 'Amazon', 'Magalu', 'Shopify', 'WooCommerce']) as plat}
+								<option value={plat}>{plat}</option>
+							{/each}
+						</select>
+					</div>
+				</div>
+				<div class="grid-2" style="margin-top:0.6rem;">
+					<div class="field">
+						<label for="ecom-url">URL de Referência / Documentação (opcional)</label>
+						<input id="ecom-url" type="url" bind:value={newEcomUrl} placeholder="https://seller.tiktok.com" />
+					</div>
+					<div class="field">
+						<label for="ecom-notes">Observações para a IA Coletora (opcional)</label>
+						<input id="ecom-notes" bind:value={newEcomNotes} placeholder="Foto principal 1:1, banner da loja, capa vertical..." />
+					</div>
+				</div>
+				<label style="display:inline-flex; align-items:center; gap:0.45rem; margin-top:0.75rem; cursor:pointer; font-size:0.86rem;">
+					<input type="checkbox" bind:checked={newEcomCreateStarter} style="width:auto;" />
+					Criar formatos iniciais automaticamente (Foto 1:1, Galeria, Banner 3 variações e Capa Vertical 3 variações)
+				</label>
+				<div style="margin-top:0.9rem; display:flex; justify-content:flex-end;">
+					<button type="submit" class="btn btn-primary" disabled={saving || collectorRunning}>
+						➕ {saving ? 'Adicionando...' : 'Adicionar E-commerce'}
+					</button>
+				</div>
+			</form>
+		</section>
+
+		<section class="card">
+			<h3>🏪 E-commerces Ativos na Plataforma ({(ecommerceData?.ecommerces ?? []).length})</h3>
+			<div class="table-wrap">
+				<table>
+					<thead>
+						<tr>
+							<th>E-commerce</th>
+							<th>Plataforma</th>
+							<th>Formatos no Banco</th>
+							<th>Coletor IA</th>
+							<th style="text-align:right;">Ações</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each (ecommerceData?.ecommerces ?? []) as ec}
+							<tr>
+								<td>
+									<strong>{ec.portalName}</strong>
+									{#if ec.referenceUrl}
+										<div class="muted" style="font-size:0.74rem;">{ec.referenceUrl}</div>
+									{/if}
+								</td>
+								<td class="muted">{ec.platform}</td>
+								<td>
+									<span class="badge {ec.presetsCount > 0 ? 'badge-ok' : ''}">
+										{ec.presetsCount} formato(s)
+									</span>
+								</td>
+								<td>
+									<span class="badge {ec.inCollector ? 'badge-ok' : ''}">
+										{ec.inCollector ? '✅ No Coletor' : '📦 Apenas Banco'}
+									</span>
+								</td>
+								<td style="text-align:right; white-space:nowrap;">
+									{#if ec.portalId}
+										<button
+											type="button"
+											class="btn btn-secondary btn-sm"
+											disabled={collectorRunning || saving}
+											onclick={() => void runEcommerceCollectorNow(ec.portalId, ec.portalName)}
+											title="Executar coleta de IA apenas para este e-commerce"
+										>
+											🔄 Coletar
+										</button>
+									{/if}
+									<button
+										type="button"
+										class="btn btn-danger-outline btn-sm"
+										disabled={saving || collectorRunning}
+										onclick={() => void removeEcommerce(ec.portalName, ec.portalId)}
+										title="Remover e-commerce e seus formatos"
+									>
+										🗑️ Remover
+									</button>
+								</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		</section>
 	{:else if activeTab === 'apis' && overviewData}
 		<section class="card">
 			<h3>🔌 APIs Vigentes no Sistema & Valores Cobrados Atuais</h3>
@@ -731,8 +1026,29 @@
 		</section>
 	{/if}
 </div>
+{/if}
 
 <style>
+	.ecom-collector-header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 0.75rem;
+	}
+	.btn-sm {
+		padding: 0.35rem 0.65rem;
+		font-size: 0.78rem;
+		margin-left: 0.3rem;
+	}
+	.btn-danger-outline {
+		background: transparent;
+		border: 1px solid rgba(239, 68, 68, 0.55);
+		color: #ef4444;
+	}
+	.btn-danger-outline:hover:not(:disabled) {
+		background: rgba(239, 68, 68, 0.14);
+	}
 	.admin-panel {
 		display: flex;
 		flex-direction: column;

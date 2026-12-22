@@ -4182,8 +4182,20 @@
 					<PublicLegalAndSupportView mode={section} />
 				{/if}
 
-				{#if section === 'configuracoes' && appState.user?.isAdmin}
-					<AdminSettingsPanel token={appState.token} />
+				{#if section === 'configuracoes'}
+					{#if appState.user?.isAdmin}
+						<AdminSettingsPanel token={appState.token} />
+					{:else}
+						<section class="card" style="max-width:560px; margin:2rem auto; text-align:center;">
+							<h3>🔒 {appState.L('Acesso restrito ao Administrador', 'Administrator Access Only', 'Acceso restringido al Administrador')}</h3>
+							<p class="muted" style="margin:0.5rem 0 1rem;">
+								{appState.L('Você não tem permissão para visualizar ou alterar as configurações do portal.', 'You do not have permission to view or edit portal settings.', 'No tienes permiso para ver o editar la configuración del portal.')}
+							</p>
+							<button type="button" class="btn btn-primary" onclick={() => navigateSection('inicio')}>
+								← {appState.L('Voltar ao Início', 'Back to Home', 'Volver al Inicio')}
+							</button>
+						</section>
+					{/if}
 				{/if}
 
 				<!-- FECHA O ELSE DO PREVIEW VIEW -->
