@@ -2299,5 +2299,22 @@ export const api = {
 			note: meta.note,
 			storageKey: meta.storageKey
 		};
+	},
+
+	async filterEcommerceBundleZip(
+		token: string,
+		zipStorageKey: string,
+		selectedFileNames: string[],
+		outputFileName?: string
+	): Promise<Blob> {
+		const res = await fetch(`${API_BASE}/api/v1/gateway/media/bundles/filter-zip`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+			body: JSON.stringify({ zipStorageKey, selectedFileNames, outputFileName })
+		});
+		if (!res.ok) {
+			throw new Error(`Falha ao montar ZIP selecionado (HTTP ${res.status}).`);
+		}
+		return await res.blob();
 	}
 };

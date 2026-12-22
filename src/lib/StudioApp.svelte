@@ -110,6 +110,16 @@
 	let errorMessage = $state<string | null>(null);
 	let previewResult = $state<ProcessedPreviewResult | null>(null);
 	let activePreviewItem = $state<ProcessedPreviewItem | null>(null);
+	let selectedPackFileNames = $state<string[]>([]);
+	let packZipFiltering = $state(false);
+
+	function togglePackItemSelection(fileName: string) {
+		if (selectedPackFileNames.includes(fileName)) {
+			selectedPackFileNames = selectedPackFileNames.filter((n) => n !== fileName);
+		} else {
+			selectedPackFileNames = [...selectedPackFileNames, fileName];
+		}
+	}
 	let previewFineTuneActive = $state(false);
 	let previewFineTuneFile = $state<File | null>(null);
 	let previewShowTransparent = $state(false);
@@ -1123,6 +1133,23 @@
 	}
 
 	async function triggerProtectedZipDownload(zipUrl: string, fileName: string) {
+		const rawZipKey = (previewResult?.rawMeta as { zipArchiveStorageKey?: string } | undefined)?.zipArchiveStorageKey;
+		if (selectedPackFileNames.length > 0 && rawZipKey && appState.token) {
+			packZipFiltering = true;
+			try {
+				const filteredName = fileName.replace(/\.zip$/i, '') + `_selecionadas_${selectedPackFileNames.length}.zip`;
+				const filteredBlob = await api.filterEcommerceBundleZip(
+					appState.token,
+					rawZipKey,
+					selectedPackFileNames,
+					filteredName
+				);
+				await triggerProtectedDownload(filteredBlob, filteredName);
+				return;
+			} finally {
+				packZipFiltering = false;
+			}
+		}
 		const res = await fetch(zipUrl);
 		const blob = await res.blob();
 		await triggerProtectedDownload(blob, fileName);
@@ -1134,6 +1161,7 @@
 		previewFineTuneExporter = null;
 		previewResult = null;
 		activePreviewItem = null;
+		selectedPackFileNames = [];
 		statusMessage = null;
 	}
 
@@ -2383,6 +2411,7 @@
 									<button
 										type="button"
 										class="btn btn-secondary"
+										disabled={packZipFiltering}
 										onclick={() =>
 											previewResult?.zipDownload &&
 											void triggerProtectedZipDownload(
@@ -2390,7 +2419,17 @@
 												previewResult.zipDownload.fileName
 											)}
 									>
-										{appState.t.downloadZipBundle}
+										{#if packZipFiltering}
+											⏳ {appState.L('Montando ZIP...', 'Building ZIP...', 'Creando ZIP...')}
+										{:else if selectedPackFileNames.length > 0}
+											📦 {appState.L(
+												`Baixar Selecionadas (${selectedPackFileNames.length}) (.ZIP)`,
+												`Download Selected (${selectedPackFileNames.length}) (.ZIP)`,
+												`Descargar Seleccionadas (${selectedPackFileNames.length}) (.ZIP)`
+											)}
+										{:else}
+											{appState.t.downloadZipBundle}
+										{/if}
 									</button>
 								{/if}
 							</div>
@@ -2515,22 +2554,56 @@
 						{/if}
 
 						{#if previewResult.gallery.length > 1}
+							{#if previewResult.zipDownload}
+								<div class="pack-select-bar">
+									<span>
+										☑️ {appState.L(
+											'Clique nas imagens abaixo para escolher quais deseja baixar no pack (se não selecionar nenhuma, todas serão baixadas).',
+											'Click images below to pick which ones to include in the pack download (if none are selected, all will be downloaded).',
+											'Haz clic en las imágenes abajo para elegir cuáles descargar en el pack (si no seleccionas ninguna, se descargarán todas).'
+										)}
+									</span>
+									{#if selectedPackFileNames.length > 0}
+										<div class="pack-select-actions">
+											<span class="badge badge-ok">{selectedPackFileNames.length} {appState.L('selecionada(s)', 'selected', 'seleccionada(s)')}</span>
+											<button
+												type="button"
+												class="btn"
+												style="padding: 0.25rem 0.55rem; font-size: 0.74rem;"
+												onclick={() => (selectedPackFileNames = [])}
+											>
+												{appState.L('Limpar seleção', 'Clear selection', 'Limpiar selección')}
+											</button>
+										</div>
+									{/if}
+								</div>
+							{/if}
 							<div
 								class="preview-gallery"
 								oncontextmenu={(e) => e.preventDefault()}
 								ondragstart={(e) => e.preventDefault()}
 							>
 								{#each previewResult.gallery as item}
+									{@const isPicked = selectedPackFileNames.includes(item.fileName)}
 									<button
 										type="button"
 										class="gallery-thumb"
 										class:active={activePreviewItem?.fileName === item.fileName}
+										class:pack-picked={isPicked}
 										onclick={() => {
 											previewFineTuneActive = false;
 											previewFineTuneFile = null;
 											activePreviewItem = item;
+											if (previewResult?.zipDownload) {
+												togglePackItemSelection(item.fileName);
+											}
 										}}
 									>
+										{#if previewResult.zipDownload}
+											<span class="pack-check-badge" class:checked={isPicked} aria-hidden="true">
+												{isPicked ? '✓' : ''}
+											</span>
+										{/if}
 										<ProtectedPreviewCanvas blob={item.blob} alt={item.fileName} compact={true} />
 										<span class="mono">{item.format?.toUpperCase() || item.fileName}</span>
 									</button>
@@ -6750,6 +6823,55 @@
 	.multi-file-remove:hover {
 		border-color: var(--danger);
 		color: var(--danger);
+	}
+	.pack-select-bar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		padding: 0.55rem 0.75rem;
+		border-radius: 12px;
+		background: color-mix(in srgb, var(--brand-primary) 10%, var(--surface-2));
+		border: 1px solid color-mix(in srgb, var(--brand-primary) 30%, var(--border));
+		font-size: 0.78rem;
+		color: var(--text);
+		margin-top: 0.55rem;
+	}
+	.pack-select-actions {
+		display: flex;
+		align-items: center;
+		gap: 0.45rem;
+	}
+	.gallery-thumb {
+		position: relative;
+	}
+	.gallery-thumb.pack-picked {
+		border-color: var(--brand-accent) !important;
+		box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand-accent) 45%, transparent);
+		background: color-mix(in srgb, var(--brand-primary) 14%, var(--surface-2));
+	}
+	.pack-check-badge {
+		position: absolute;
+		top: 6px;
+		right: 6px;
+		width: 22px;
+		height: 22px;
+		border-radius: 999px;
+		border: 2px solid color-mix(in srgb, var(--text-muted) 65%, transparent);
+		background: rgba(11, 15, 25, 0.72);
+		color: #ffffff;
+		font-size: 0.75rem;
+		font-weight: 800;
+		display: grid;
+		place-items: center;
+		z-index: 4;
+		pointer-events: none;
+	}
+	.pack-check-badge.checked {
+		border-color: var(--brand-accent);
+		background: var(--brand-gradient);
+		box-shadow: 0 2px 8px rgba(6, 182, 212, 0.45);
 	}
 	@media (max-width: 600px) {
 		.create-launcher-grid {

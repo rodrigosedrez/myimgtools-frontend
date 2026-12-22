@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { api, toUserSafeError } from '$lib/api';
 	import { resolveBrowserSafePreview } from '$lib/localThumbnailCache';
 	import { appState } from '$lib/stores.svelte';
 	import ToneAdjustmentsPanel from '$lib/components/ToneAdjustmentsPanel.svelte';
@@ -43,69 +42,6 @@
 	let loadedImg = $state<HTMLImageElement | null>(null);
 	let imgNaturalW = $state(1);
 	let imgNaturalH = $state(1);
-
-	// Modo 3: Fotografia Comercial IA (Bria Product Shot fal.ai / Photoroom / Gemini / Estúdio Branco 84%)
-	const ECOM_STUDIO_PRESETS = [
-		{ id: 'white_studio', icon: '⬜', pt: 'Estúdio Branco 84%', en: 'White Studio 84%', es: 'Estudio Blanco 84%', credits: 2 },
-		{ id: 'marble_luxury', icon: '🪨', pt: 'Mármore Luxo', en: 'Marble Luxury', es: 'Mármol Lujo', credits: 5 },
-		{ id: 'minimal_podium', icon: '🏛️', pt: 'Pódio Minimalista', en: 'Minimal Podium', es: 'Podio Minimalista', credits: 5 },
-		{ id: 'warm_wood', icon: '🪵', pt: 'Madeira Natural', en: 'Natural Wood', es: 'Madera Natural', credits: 5 },
-		{ id: 'lifestyle_nature', icon: '🌿', pt: 'Luz Natural', en: 'Natural Light', es: 'Luz Natural', credits: 5 },
-		{ id: 'dark_luxury', icon: '✨', pt: 'Luxo Escuro', en: 'Dark Luxury', es: 'Lujo Oscuro', credits: 5 }
-	] as const;
-
-	let studioScenePreset = $state<string>('marble_luxury');
-	let studioCustomPrompt = $state<string>('');
-	let studioGenerating = $state<boolean>(false);
-	let studioError = $state<string | null>(null);
-	let studioInfo = $state<string | null>(null);
-	let studioOverrideFile = $state<File | null>(null);
-	let lastPropFile: File | null = null;
-
-	$effect(() => {
-		if (file !== lastPropFile) {
-			lastPropFile = file;
-			studioOverrideFile = null;
-			studioInfo = null;
-			studioError = null;
-		}
-	});
-
-	let activeFile = $derived(studioOverrideFile ?? file);
-
-	async function handleGenerateCommercialShot() {
-		if (!appState.token) return;
-		studioGenerating = true;
-		studioError = null;
-		studioInfo = null;
-		try {
-			const presetObj = ECOM_STUDIO_PRESETS.find((p) => p.id === studioScenePreset);
-			const creditCost = studioCustomPrompt.trim() ? 5 : (presetObj?.credits ?? 5);
-
-			await appState.chargePremiumCredits(
-				creditCost,
-				`Fotografia Comercial E-commerce IA (${studioScenePreset})`,
-				`ecom_shot_${studioScenePreset}`
-			);
-
-			const res = await api.generateEcommerceProductShot(appState.token, file, {
-				scenePreset: studioScenePreset,
-				scenePrompt: studioCustomPrompt.trim() || undefined,
-				width: targetWidth,
-				height: targetHeight
-			});
-
-			studioOverrideFile = res.file;
-			posX = 50;
-			posY = 50;
-			scalePct = 100;
-			studioInfo = `${res.providerUsed}${res.note ? ' · ' + res.note : ''}`;
-		} catch (err) {
-			studioError = toUserSafeError(err, appState.locale);
-		} finally {
-			studioGenerating = false;
-		}
-	}
 
 	// Posição (% do centro no quadro) e escala (% relativa ao fit inicial)
 	let posX = $state(50);
@@ -151,17 +87,16 @@
 	// Calcula se a foto está menor que o quadro (ativando visualmente o selo de fundo contextual)
 	let contextBgActive = $derived(scalePct < 98 || Math.abs(posX - 50) > 1 || Math.abs(posY - 50) > 1);
 
-	// Carrega o arquivo (original ou foto comercial gerada por IA) e amostra o fundo existente
+	// Carrega o arquivo (qualquer formato via cache/conversão segura) e amostra o fundo existente
 	$effect(() => {
-		const currentFile = activeFile;
-		const isAiStudioShot = studioOverrideFile !== null;
+		const currentFile = file;
 		let cancelled = false;
 		let localUrl: string | null = null;
 
 		loadedImg = null;
 		posX = 50;
 		posY = 50;
-		scalePct = isAiStudioShot ? 100 : 86;
+		scalePct = 86;
 		brightness = 100;
 		contrast = 100;
 		gamma = 1;
@@ -639,88 +574,6 @@
 		</div>
 	</div>
 
-	<!-- FOTOGRAFIA COMERCIAL IA (MODO 3: BRIA PRODUCT SHOT / PHOTOROOM / GEMINI / ESTÚDIO BRANCO 84%) -->
-	<div class="ecom-ai-studio-panel">
-		<div class="ecom-ai-head">
-			<div>
-				<strong>✨ {appState.L('Fotografia Comercial com IA (Modo Estúdio)', 'AI Commercial Product Photography (Studio Mode)', 'Fotografía Comercial con IA (Modo Estudio)')}</strong>
-				<div class="muted" style="font-size: 0.76rem;">
-					{appState.L(
-						'Enquadra o produto automaticamente e gera cenário comercial realista preservando 100% do rótulo e formato original.',
-						'Automatically frames the product and creates a realistic commercial studio scene while preserving 100% of the original label and shape.',
-						'Encuadra el producto automáticamente y genera un escenario comercial realista preservando el 100% del producto original.'
-					)}
-				</div>
-			</div>
-			{#if studioOverrideFile}
-				<button
-					type="button"
-					class="btn btn-secondary"
-					style="font-size:0.78rem; padding: 0.35rem 0.65rem;"
-					onclick={() => {
-						studioOverrideFile = null;
-						studioInfo = null;
-					}}
-				>
-					↩️ {appState.L('Restaurar Original', 'Restore Original', 'Restaurar Original')}
-				</button>
-			{/if}
-		</div>
-
-		<div class="ecom-presets-row">
-			{#each ECOM_STUDIO_PRESETS as p (p.id)}
-				<button
-					type="button"
-					class="ecom-preset-pill"
-					class:active={studioScenePreset === p.id && !studioCustomPrompt.trim()}
-					disabled={studioGenerating}
-					onclick={() => {
-						studioScenePreset = p.id;
-						studioCustomPrompt = '';
-					}}
-				>
-					<span>{p.icon} {appState.L(p.pt, p.en, p.es)}</span>
-					<small>{p.credits} {appState.L('créditos', 'credits', 'créditos')}</small>
-				</button>
-			{/each}
-		</div>
-
-		<div class="ecom-ai-action-row">
-			<input
-				type="text"
-				class="ecom-ai-prompt"
-				bind:value={studioCustomPrompt}
-				disabled={studioGenerating}
-				placeholder={appState.L('Ou descreva um cenário comercial personalizado...', 'Or describe a custom commercial scene...', 'O describe un escenario comercial personalizado...')}
-			/>
-			<button
-				type="button"
-				class="btn btn-primary ecom-ai-go-btn"
-				disabled={studioGenerating || !appState.token}
-				onclick={() => void handleGenerateCommercialShot()}
-			>
-				{studioGenerating
-					? '⏳ ' + appState.L('Gerando Foto Comercial...', 'Generating Studio Shot...', 'Generando Foto Comercial...')
-					: '✨ ' + appState.L('Gerar Foto Comercial IA', 'Generate AI Product Shot', 'Generar Foto Comercial IA')}
-			</button>
-		</div>
-
-		<small class="muted" style="font-size: 0.72rem;">
-			ℹ️ {appState.L(
-				'Todo conteúdo gerado por IA (dando certo ou errado) é salvo automaticamente na sua Biblioteca em "Criações IA".',
-				'All AI-generated content is automatically saved in your Library under "AI Creations".',
-				'Todo contenido generado por IA se guarda automáticamente en tu Biblioteca en "Creaciones IA".'
-			)}
-		</small>
-
-		{#if studioError}
-			<div class="ecom-ai-msg error">⚠️ {studioError}</div>
-		{/if}
-		{#if studioInfo}
-			<div class="ecom-ai-msg ok">✅ {studioInfo}</div>
-		{/if}
-	</div>
-
 	<!-- CONTROLES RÁPIDOS DE ESCALA, POSIÇÃO, LUZ/COR E TROCA DE IMAGEM -->
 	<div class="ecom-editor-controls">
 		<ToneAdjustmentsPanel bind:brightness bind:contrast bind:gamma compact />
@@ -957,89 +810,6 @@
 	}
 	.ecom-stage {
 		touch-action: none;
-	}
-	.ecom-ai-studio-panel {
-		display: flex;
-		flex-direction: column;
-		gap: 0.65rem;
-		padding: 0.85rem 0.95rem;
-		border-radius: 14px;
-		background: color-mix(in srgb, var(--brand-primary) 7%, var(--surface-2));
-		border: 1.5px solid color-mix(in srgb, var(--brand-primary) 35%, var(--border));
-	}
-	.ecom-ai-head {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: 0.65rem;
-		flex-wrap: wrap;
-	}
-	.ecom-presets-row {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.45rem;
-	}
-	.ecom-preset-pill {
-		display: inline-flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: 0.1rem;
-		padding: 0.42rem 0.7rem;
-		border-radius: 11px;
-		border: 1px solid var(--border);
-		background: var(--surface);
-		color: var(--text);
-		font-size: 0.78rem;
-		font-weight: 700;
-		cursor: pointer;
-		transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease;
-	}
-	.ecom-preset-pill small {
-		font-size: 0.67rem;
-		font-weight: 600;
-		color: var(--text-muted);
-	}
-	.ecom-preset-pill:hover {
-		border-color: var(--brand-primary);
-		transform: translateY(-1px);
-	}
-	.ecom-preset-pill.active {
-		background: color-mix(in srgb, var(--brand-primary) 18%, var(--surface));
-		border-color: var(--brand-primary);
-		box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand-accent) 40%, transparent);
-	}
-	.ecom-ai-action-row {
-		display: flex;
-		gap: 0.55rem;
-		flex-wrap: wrap;
-	}
-	.ecom-ai-prompt {
-		flex: 1 1 220px;
-		padding: 0.55rem 0.75rem;
-		border-radius: 10px;
-		border: 1px solid var(--border);
-		background: var(--surface);
-		color: var(--text);
-		font-size: 0.83rem;
-	}
-	.ecom-ai-go-btn {
-		white-space: nowrap;
-	}
-	.ecom-ai-msg {
-		padding: 0.5rem 0.75rem;
-		border-radius: 10px;
-		font-size: 0.8rem;
-		font-weight: 600;
-	}
-	.ecom-ai-msg.error {
-		background: rgba(239, 68, 68, 0.14);
-		border: 1px solid rgba(239, 68, 68, 0.4);
-		color: #f87171;
-	}
-	.ecom-ai-msg.ok {
-		background: rgba(16, 185, 129, 0.14);
-		border: 1px solid rgba(16, 185, 129, 0.4);
-		color: #34d399;
 	}
 	.ecom-editor-shell,
 	.ecom-stage-wrap,
