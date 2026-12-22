@@ -4922,7 +4922,7 @@
 	/* ===== LAYOUT DESKTOP ESTILO CANVA ===== */
 	.canva-shell {
 		display: grid;
-		grid-template-columns: 78px 1fr;
+		grid-template-columns: 88px 1fr;
 		min-height: 100vh;
 		background: color-mix(in srgb, var(--brand-primary) 7%, var(--bg));
 		transition: grid-template-columns 0.22s ease;
@@ -4942,6 +4942,13 @@
 		top: 0;
 		height: 100vh;
 		overflow-y: auto;
+		overflow-x: hidden;
+		scrollbar-width: none;
+		-ms-overflow-style: none;
+	}
+
+	.canva-sidebar::-webkit-scrollbar {
+		display: none;
 	}
 
 	.rail-top {
@@ -5170,6 +5177,238 @@
 	.rail-user-info span {
 		color: var(--text-muted);
 		font-size: 0.72rem;
+	}
+
+	/* ===== MODO BARRA DE ÍCONES EXCLUSIVO DESKTOP (GLOW-UP + SEM SCROLLBAR + TEXTO NO HOVER) ===== */
+	@media (min-width: 901px) {
+		.canva-shell:not(.sidebar-expanded) {
+			grid-template-columns: 92px 1fr;
+		}
+
+		.canva-shell:not(.sidebar-expanded) .canva-sidebar {
+			width: 92px;
+			padding: 0.9rem 0.45rem;
+			gap: 0.55rem;
+			overflow-x: hidden;
+			overflow-y: auto;
+			scrollbar-width: none;
+			-ms-overflow-style: none;
+			background: linear-gradient(
+				180deg,
+				color-mix(in srgb, var(--brand-primary) 10%, var(--surface)) 0%,
+				color-mix(in srgb, var(--brand-accent) 6%, var(--bg)) 100%
+			);
+			border-right: 1px solid color-mix(in srgb, var(--brand-primary) 24%, var(--border));
+			box-shadow: inset -1px 0 18px color-mix(in srgb, var(--brand-primary) 8%, transparent);
+		}
+
+		.canva-shell:not(.sidebar-expanded) .canva-sidebar::-webkit-scrollbar {
+			display: none;
+		}
+
+		.canva-shell:not(.sidebar-expanded) .rail-toggle-btn {
+			width: 44px;
+			height: 44px;
+			border-radius: 14px;
+			font-size: 1.2rem;
+			transition: transform 0.2s ease, box-shadow 0.22s ease, border-color 0.2s ease;
+		}
+
+		.canva-shell:not(.sidebar-expanded) .rail-toggle-btn:hover {
+			transform: scale(1.06);
+			border-color: color-mix(in srgb, var(--brand-accent) 60%, var(--border));
+			box-shadow: 0 0 16px color-mix(in srgb, var(--brand-primary) 40%, transparent);
+		}
+
+		/* Corrige visual do botão "+ Criar" no modo barra de ícones */
+		.canva-shell:not(.sidebar-expanded) .create-fab {
+			border: none;
+			background: transparent;
+			box-shadow: none;
+			width: 100%;
+			padding: 0.2rem 0;
+			gap: 0;
+			cursor: pointer;
+			outline: none;
+		}
+
+		.canva-shell:not(.sidebar-expanded) .fab-plus {
+			width: 50px;
+			height: 50px;
+			border-radius: 16px;
+			font-size: 1.75rem;
+			font-weight: 700;
+			background: var(--brand-gradient);
+			color: #ffffff;
+			box-shadow:
+				0 6px 18px color-mix(in srgb, var(--brand-primary) 45%, transparent),
+				0 0 12px color-mix(in srgb, var(--brand-accent) 28%, transparent);
+			transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+		}
+
+		.canva-shell:not(.sidebar-expanded) .create-fab:hover .fab-plus,
+		.canva-shell:not(.sidebar-expanded) .create-fab:focus-visible .fab-plus {
+			transform: scale(1.1) translateY(-1px);
+			box-shadow:
+				0 0 24px color-mix(in srgb, var(--brand-primary) 75%, transparent),
+				0 0 12px color-mix(in srgb, var(--brand-accent) 60%, transparent);
+		}
+
+		.canva-shell:not(.sidebar-expanded) .rail-mini-label {
+			display: block;
+			max-height: 0;
+			opacity: 0;
+			overflow: hidden;
+			margin-top: 0;
+			font-size: 0.68rem;
+			font-weight: 700;
+			color: var(--brand-accent);
+			text-align: center;
+			white-space: nowrap;
+			transform: translateY(-3px);
+			transition: max-height 0.2s ease, opacity 0.2s ease, margin-top 0.2s ease, transform 0.2s ease;
+		}
+
+		.canva-shell:not(.sidebar-expanded) .create-fab:hover .rail-mini-label,
+		.canva-shell:not(.sidebar-expanded) .create-fab:focus-visible .rail-mini-label {
+			max-height: 18px;
+			opacity: 1;
+			margin-top: 0.26rem;
+			transform: translateY(0);
+		}
+
+		.canva-shell:not(.sidebar-expanded) .canva-nav {
+			align-items: center;
+			gap: 0.32rem;
+		}
+
+		.canva-shell:not(.sidebar-expanded) .rail-item {
+			width: 72px;
+			min-height: 48px;
+			padding: 0.45rem 0.25rem;
+			gap: 0;
+			border-radius: 16px;
+			position: relative;
+			transition:
+				background 0.2s ease,
+				color 0.2s ease,
+				box-shadow 0.24s ease,
+				transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+		}
+
+		.canva-shell:not(.sidebar-expanded) .rail-ico {
+			font-size: 1.52rem;
+			line-height: 1;
+			transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), filter 0.22s ease;
+		}
+
+		/* Oculta texto dos ícones por padrão no modo barra de ícones desktop; revela no hover */
+		.canva-shell:not(.sidebar-expanded) .rail-label {
+			max-height: 0;
+			max-width: 72px;
+			opacity: 0;
+			overflow: hidden;
+			margin-top: 0;
+			font-size: 0.66rem;
+			font-weight: 700;
+			line-height: 1.15;
+			text-align: center;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+			transform: translateY(-3px);
+			transition: max-height 0.2s ease, opacity 0.2s ease, margin-top 0.2s ease, transform 0.2s ease;
+		}
+
+		.canva-shell:not(.sidebar-expanded) .rail-item:hover,
+		.canva-shell:not(.sidebar-expanded) .rail-item:focus-visible {
+			background: color-mix(in srgb, var(--brand-primary) 20%, var(--surface));
+			color: var(--text);
+			transform: translateY(-1px);
+			box-shadow:
+				0 0 20px color-mix(in srgb, var(--brand-primary) 45%, transparent),
+				inset 0 0 0 1px color-mix(in srgb, var(--brand-accent) 55%, transparent);
+		}
+
+		.canva-shell:not(.sidebar-expanded) .rail-item:hover .rail-ico,
+		.canva-shell:not(.sidebar-expanded) .rail-item:focus-visible .rail-ico {
+			transform: scale(1.14);
+			filter: drop-shadow(0 0 8px color-mix(in srgb, var(--brand-accent) 75%, transparent));
+		}
+
+		.canva-shell:not(.sidebar-expanded) .rail-item:hover .rail-label,
+		.canva-shell:not(.sidebar-expanded) .rail-item:focus-visible .rail-label {
+			max-height: 18px;
+			opacity: 1;
+			margin-top: 0.24rem;
+			transform: translateY(0);
+		}
+
+		.canva-shell:not(.sidebar-expanded) .rail-item.active {
+			background: color-mix(in srgb, var(--brand-primary) 24%, var(--surface));
+			color: var(--brand-accent);
+			box-shadow:
+				0 0 18px color-mix(in srgb, var(--brand-primary) 42%, transparent),
+				inset 0 0 0 1.5px color-mix(in srgb, var(--brand-accent) 55%, transparent);
+		}
+
+		.canva-shell:not(.sidebar-expanded) .rail-item.active .rail-ico {
+			filter: drop-shadow(0 0 6px color-mix(in srgb, var(--brand-primary) 70%, transparent));
+		}
+
+		.canva-shell:not(.sidebar-expanded) .rail-sep {
+			width: 48px;
+			margin: 0.3rem auto;
+		}
+
+		.canva-shell:not(.sidebar-expanded) .rail-bottom {
+			align-items: center;
+			gap: 0.3rem;
+		}
+
+		.canva-shell:not(.sidebar-expanded) .rail-user-btn {
+			padding: 0.35rem;
+			border-radius: 16px;
+			transition: transform 0.2s ease, box-shadow 0.22s ease;
+		}
+
+		.canva-shell:not(.sidebar-expanded) .rail-user-btn:hover {
+			transform: scale(1.08);
+			box-shadow: 0 0 18px color-mix(in srgb, var(--brand-primary) 45%, transparent);
+		}
+
+		.canva-shell:not(.sidebar-expanded) .canva-avatar {
+			width: 42px;
+			height: 42px;
+			font-size: 0.9rem;
+		}
+
+		.canva-shell:not(.sidebar-expanded) .rail-privacy-link {
+			flex-direction: column;
+			width: 72px;
+			padding: 0.35rem 0.2rem;
+			gap: 0;
+			border-radius: 12px;
+			font-size: 1.15rem;
+		}
+
+		.canva-shell:not(.sidebar-expanded) .rail-privacy-link span:last-child {
+			max-height: 0;
+			opacity: 0;
+			overflow: hidden;
+			font-size: 0.6rem;
+			white-space: nowrap;
+			transition: max-height 0.2s ease, opacity 0.2s ease, margin-top 0.2s ease;
+		}
+
+		.canva-shell:not(.sidebar-expanded) .rail-privacy-link:hover {
+			box-shadow: 0 0 14px color-mix(in srgb, var(--brand-primary) 38%, transparent);
+		}
+
+		.canva-shell:not(.sidebar-expanded) .rail-privacy-link:hover span:last-child {
+			max-height: 16px;
+			opacity: 1;
+			margin-top: 0.18rem;
+		}
 	}
 
 	.canva-stage {
