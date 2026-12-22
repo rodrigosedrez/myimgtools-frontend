@@ -702,11 +702,7 @@
 
 			{#if bgMode === 'solid'}
 				<div class="ecom-bg-sub">
-					<ColorPalettePicker
-						value={solidBgColor}
-						onChange={(hex) => (solidBgColor = hex)}
-						label={appState.L('Cor do fundo sólido', 'Solid background color', 'Color de fondo sólido')}
-					/>
+					<ColorPalettePicker bind:value={solidBgColor} />
 				</div>
 			{:else if bgMode === 'image'}
 				<div class="ecom-bg-sub ecom-bg-upload-row">
