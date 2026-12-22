@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { appState } from '$lib/stores.svelte';
-	import { buildLocalizedUrl, localeToLangSlug } from '$lib/i18n';
+	import { buildLocalizedUrl, type UrlLangSlug } from '$lib/i18n';
 
 	let { mode }: { mode: 'termos' | 'faq' | 'contato' } = $props();
 
-	let langSlug = $derived(localeToLangSlug(appState.locale));
+	let langSlug = $derived<UrlLangSlug>(
+		appState.locale === 'pt-BR' ? 'ptbr' : appState.locale === 'es-419' ? 'esp' : 'eng'
+	);
 
 	function goBack() {
 		if (typeof window !== 'undefined' && window.history.length > 1) {
