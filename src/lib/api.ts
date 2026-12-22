@@ -2239,5 +2239,65 @@ export const api = {
 			body: JSON.stringify({ maxProjectsFree, maxProjectsPaid })
 		});
 		return parseJsonOrThrow(res);
+	},
+
+	async generateEcommerceProductShot(
+		token: string,
+		file: File,
+		opts: { scenePreset: string; scenePrompt?: string; width?: number; height?: number }
+	): Promise<{ file: File; blobUrl: string; providerUsed: string; note?: string | null; storageKey: string }> {
+		const form = new FormData();
+		form.append('file', file);
+		form.append('scenePreset', opts.scenePreset || 'marble_luxury');
+		if (opts.scenePrompt?.trim()) form.append('scenePrompt', opts.scenePrompt.trim());
+		if (opts.width) form.append('width', String(opts.width));
+		if (opts.height) form.append('height', String(opts.height));
+		form.append('syncMainApi', 'true');
+
+		const res = await fetch(`${API_BASE}/api/v1/gateway/ai/ai/ecommerce-product-shot`, {
+			method: 'POST',
+			headers: authHeaders(token),
+			body: form
+		});
+		const meta = await parseJsonOrThrow<{
+			outputFileName: string;
+			storageKey: string;
+			contentType: string;
+			outputWidth: number;
+			outputHeight: number;
+			providerUsed: string;
+			note?: string | null;
+		}>(res);
+
+		const fetched = await fetchAuthenticatedFile('ai', meta.storageKey, token, meta.outputFileName, meta.contentType || 'image/png');
+		const blob = await fetch(fetched.blobUrl).then((r) => r.blob());
+		const outFile = new File([blob], meta.outputFileName || 'ecommerce_studio.png', {
+			type: meta.contentType || 'image/png'
+		});
+
+		// Salva automaticamente na pasta "Criações IA" da Biblioteca do usuário
+		void this.saveLibraryItem(token, {
+			category: 'criacoes-ia',
+			folderName: 'Criações IA',
+			subFolder: 'E-commerce Estúdio IA',
+			title: `E-commerce IA · ${opts.scenePreset}`,
+			operationType: 'ecommerce-product-shot',
+			changeDetails: `Fotografia comercial IA (${meta.providerUsed}) · ${opts.scenePrompt?.trim() || opts.scenePreset}`,
+			sourceService: 'ai',
+			thumbnailStorageKey: meta.storageKey,
+			assetStorageKey: meta.storageKey,
+			assetFileName: meta.outputFileName || 'ecommerce_studio.png',
+			assetContentType: meta.contentType || 'image/png',
+			width: meta.outputWidth,
+			height: meta.outputHeight
+		}).catch(() => {});
+
+		return {
+			file: outFile,
+			blobUrl: fetched.blobUrl,
+			providerUsed: meta.providerUsed,
+			note: meta.note,
+			storageKey: meta.storageKey
+		};
 	}
 };
