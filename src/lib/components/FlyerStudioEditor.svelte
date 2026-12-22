@@ -26,6 +26,14 @@
 	} from '$lib/studioProjects';
 	import AutoGrowPromptBox from '$lib/components/AutoGrowPromptBox.svelte';
 	import { buildToneCssFilter, createAdjustedImageCanvas } from '$lib/imageAdjustments';
+	import {
+		applyCenterSnap,
+		beginPinchGesture,
+		createDoubleTapDetector,
+		createIdlePinchSession,
+		updatePinchGesture,
+		type PinchSession
+	} from '$lib/mobileGestures';
 	import { UNIVERSAL_IMAGE_ACCEPT, resolveBrowserSafePreview } from '$lib/localThumbnailCache';
 	import { appState } from '$lib/stores.svelte';
 
@@ -827,10 +835,22 @@
 		}
 	}
 
+	let pinchSession: PinchSession = createIdlePinchSession();
+	let snapCenterX = $state(false);
+	let snapCenterY = $state(false);
+	const detectDoubleTap = createDoubleTapDetector(300);
+
 	function startDragBackground(e: PointerEvent) {
 		if (bgLocked || !bgImageUrl) return;
+		if (pinchSession.active) return;
 		e.stopPropagation();
 		selectedId = 'background';
+		if (detectDoubleTap('__bg__')) {
+			bgX = 50;
+			bgY = 50;
+			bgScale = 100;
+			return;
+		}
 		interactionMode = 'move';
 		activeLayerId = '__bg__';
 		dragStartX = e.clientX;
@@ -840,6 +860,7 @@
 	}
 
 	function startDrag(layer: FlyerLayer, e: PointerEvent) {
+		if (pinchSession.active) return;
 		e.stopPropagation();
 		selectedId = layer.id;
 		if (layer.kind === 'image' && layer.isFrame) {
@@ -847,12 +868,78 @@
 		} else if (editingFrameId && editingFrameId !== layer.id) {
 			editingFrameId = null;
 		}
+		if (detectDoubleTap(layer.id)) {
+			layer.x = 50;
+			layer.y = 50;
+			layer.rotation = 0;
+			return;
+		}
 		interactionMode = 'move';
 		activeLayerId = layer.id;
 		dragStartX = e.clientX;
 		dragStartY = e.clientY;
 		dragOrigX = layer.x;
 		dragOrigY = layer.y;
+		try {
+			(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+		} catch {}
+	}
+
+	function onTouchStartStage(e: TouchEvent) {
+		if (e.touches.length < 2) return;
+		interactionMode = null;
+		activeLayerId = null;
+		if (selectedId === 'background' && !bgLocked && bgImageUrl) {
+			const s = beginPinchGesture(e, {
+				x: bgX,
+				y: bgY,
+				size: bgScale,
+				rotation: 0,
+				minSize: 30,
+				maxSize: 260,
+				allowRotate: false
+			});
+			if (s) pinchSession = s;
+			return;
+		}
+		const target = layers.find((l) => l.id === selectedId) ?? layers[layers.length - 1];
+		if (!target) return;
+		selectedId = target.id;
+		const s = beginPinchGesture(e, {
+			x: target.x,
+			y: target.y,
+			size: target.kind === 'text' ? target.fontSize : target.scale,
+			rotation: target.rotation,
+			minSize: target.kind === 'text' ? 14 : 12,
+			maxSize: 180,
+			allowRotate: true
+		});
+		if (s) pinchSession = s;
+	}
+
+	function onTouchMoveStage(e: TouchEvent) {
+		if (!pinchSession.active || e.touches.length < 2) return;
+		const upd = updatePinchGesture(e, pinchSession, stageEl);
+		if (!upd) return;
+		if (selectedId === 'background' && !bgLocked && bgImageUrl) {
+			bgX = upd.x;
+			bgY = upd.y;
+			bgScale = upd.size;
+			return;
+		}
+		const target = layers.find((l) => l.id === selectedId);
+		if (!target) return;
+		target.x = upd.x;
+		target.y = upd.y;
+		target.rotation = upd.rotation;
+		if (target.kind === 'text') target.fontSize = upd.size;
+		else target.scale = upd.size;
+	}
+
+	function onTouchEndStage(e: TouchEvent) {
+		if (e.touches.length < 2 && pinchSession.active) {
+			pinchSession = createIdlePinchSession();
+		}
 	}
 
 	function startResize(layer: FlyerLayer, e: PointerEvent) {
@@ -902,8 +989,13 @@
 			const rect = stageEl.getBoundingClientRect();
 			const dx = ((e.clientX - dragStartX) / rect.width) * 100;
 			const dy = ((e.clientY - dragStartY) / rect.height) * 100;
-			layer.x = Math.round(Math.max(4, Math.min(96, dragOrigX + dx)) * 10) / 10;
-			layer.y = Math.round(Math.max(4, Math.min(96, dragOrigY + dy)) * 10) / 10;
+			const rawX = Math.max(4, Math.min(96, dragOrigX + dx));
+			const rawY = Math.max(4, Math.min(96, dragOrigY + dy));
+			const snapped = applyCenterSnap(rawX, rawY);
+			layer.x = snapped.x;
+			layer.y = snapped.y;
+			snapCenterX = snapped.snappedX;
+			snapCenterY = snapped.snappedY;
 		} else if (interactionMode === 'resize') {
 			const curDist = Math.max(8, Math.hypot(e.clientX - dragCenterClientX, e.clientY - dragCenterClientY));
 			const factor = curDist / dragStartDist;
@@ -922,6 +1014,8 @@
 	function endInteraction() {
 		interactionMode = null;
 		activeLayerId = null;
+		snapCenterX = false;
+		snapCenterY = false;
 	}
 
 	function loadHtmlImg(src: string): Promise<HTMLImageElement> {
@@ -1787,6 +1881,9 @@
 
 		<!-- PALCO CENTRAL FLUIDO (OBEDECE SEMPRE ÀS LATERAIS DO DISPOSITIVO) -->
 		<section class="card flyer-stage-card">
+			<div class="mobile-gesture-hint">
+				🤏 {appState.L('Pinça: tamanho', 'Pinch: resize', 'Pellizco: tamaño')} · 🔄 {appState.L('2 dedos: girar', '2 fingers: rotate', '2 dedos: rotar')} · ✋ {appState.L('Arraste: mover', 'Drag: move', 'Arrastra: mover')} · 👆2× {appState.L('Centralizar', 'Center', 'Centrar')}
+			</div>
 			<div class="flyer-stage-viewport">
 				<div
 					bind:this={stageEl}
@@ -1796,10 +1893,20 @@
 					role="application"
 					aria-label="Palco de Edição de Flyer"
 					onpointermove={onPointerMoveStage}
+					ontouchstart={onTouchStartStage}
+					ontouchmove={onTouchMoveStage}
+					ontouchend={onTouchEndStage}
+					ontouchcancel={onTouchEndStage}
 					oncontextmenu={(e) => e.preventDefault()}
 					ondragstart={(e) => e.preventDefault()}
 					onclick={() => (selectedId = 'background')}
 				>
+					{#if snapCenterX}
+						<div class="snap-guide-v" aria-hidden="true"></div>
+					{/if}
+					{#if snapCenterY}
+						<div class="snap-guide-h" aria-hidden="true"></div>
+					{/if}
 					<!-- Filtros SVG de Gama em tempo real para o fundo e cada camada de imagem -->
 					<svg style="position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;" aria-hidden="true">
 						<defs>
@@ -2826,19 +2933,68 @@
 		.planner-test-row select {
 			width: 100%;
 		}
+		.flyer-stage,
 		.flyer-item,
 		.f-handle,
 		.f-rotate {
 			touch-action: none;
+			user-select: none;
+			-webkit-user-select: none;
 		}
 		.f-handle {
-			width: 22px;
-			height: 22px;
+			width: 24px;
+			height: 24px;
 		}
-		.f-handle.nw { top: -11px; left: -11px; }
-		.f-handle.ne { top: -11px; right: -11px; }
-		.f-handle.sw { bottom: -11px; left: -11px; }
-		.f-handle.se { bottom: -11px; right: -11px; }
+		.f-handle.nw { top: -12px; left: -12px; }
+		.f-handle.ne { top: -12px; right: -12px; }
+		.f-handle.sw { bottom: -12px; left: -12px; }
+		.f-handle.se { bottom: -12px; right: -12px; }
+		.f-rotate {
+			width: 30px;
+			height: 30px;
+			top: -36px;
+		}
+	}
+	.flyer-stage {
+		touch-action: none;
+	}
+	.mobile-gesture-hint {
+		display: none;
+		font-size: 0.72rem;
+		font-weight: 600;
+		color: var(--text-muted);
+		text-align: center;
+		padding: 0.3rem 0.6rem;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--brand-primary) 10%, var(--surface-2));
+		border: 1px solid color-mix(in srgb, var(--brand-primary) 26%, var(--border));
+	}
+	@media (max-width: 900px), (pointer: coarse) {
+		.mobile-gesture-hint {
+			display: block;
+		}
+	}
+	.snap-guide-v,
+	.snap-guide-h {
+		position: absolute;
+		pointer-events: none;
+		z-index: 60;
+		background: rgba(6, 182, 212, 0.85);
+		box-shadow: 0 0 6px rgba(6, 182, 212, 0.65);
+	}
+	.snap-guide-v {
+		top: 0;
+		bottom: 0;
+		left: 50%;
+		width: 1.5px;
+		transform: translateX(-50%);
+	}
+	.snap-guide-h {
+		left: 0;
+		right: 0;
+		top: 50%;
+		height: 1.5px;
+		transform: translateY(-50%);
 	}
 	.create-new-box {
 		border: 1.5px solid color-mix(in srgb, var(--brand-primary) 42%, var(--border));

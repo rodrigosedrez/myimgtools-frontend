@@ -3,6 +3,13 @@
 	import { appState } from '$lib/stores.svelte';
 	import ToneAdjustmentsPanel from '$lib/components/ToneAdjustmentsPanel.svelte';
 	import { applyToneAdjustmentsToCanvas } from '$lib/imageAdjustments';
+	import {
+		beginPinchGesture,
+		createDoubleTapDetector,
+		createIdlePinchSession,
+		updatePinchGesture,
+		type PinchSession
+	} from '$lib/mobileGestures';
 
 	/**
 	 * Editor Visual de Posicionamento e Redimensionamento para E-commerce.
@@ -400,14 +407,57 @@
 		};
 	});
 
+	let pinchSession: PinchSession = createIdlePinchSession();
+	const detectDoubleTap = createDoubleTapDetector(300);
+
 	function startMove(e: PointerEvent) {
+		if (pinchSession.active) return;
 		e.preventDefault();
 		e.stopPropagation();
+		if (detectDoubleTap('ecom-subject')) {
+			posX = 50;
+			posY = 50;
+			scalePct = 100;
+			return;
+		}
 		dragMode = 'move';
 		startClientX = e.clientX;
 		startClientY = e.clientY;
 		startPosX = posX;
 		startPosY = posY;
+		try {
+			(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+		} catch {}
+	}
+
+	function onTouchStartStage(e: TouchEvent) {
+		if (e.touches.length < 2) return;
+		dragMode = null;
+		const s = beginPinchGesture(e, {
+			x: posX,
+			y: posY,
+			size: scalePct,
+			rotation: 0,
+			minSize: 20,
+			maxSize: 150,
+			allowRotate: false
+		});
+		if (s) pinchSession = s;
+	}
+
+	function onTouchMoveStage(e: TouchEvent) {
+		if (!pinchSession.active || e.touches.length < 2) return;
+		const upd = updatePinchGesture(e, pinchSession, stageEl);
+		if (!upd) return;
+		posX = Math.max(5, Math.min(95, upd.x));
+		posY = Math.max(5, Math.min(95, upd.y));
+		scalePct = upd.size;
+	}
+
+	function onTouchEndStage(e: TouchEvent) {
+		if (e.touches.length < 2 && pinchSession.active) {
+			pinchSession = createIdlePinchSession();
+		}
 	}
 
 	function startResize(e: PointerEvent) {
@@ -481,6 +531,9 @@
 	</div>
 
 	<!-- PALCO INTERATIVO (ARRRASTAR + REDIMENSIONAR PELOS 4 CANTOS) -->
+	<div class="mobile-gesture-hint">
+		🤏 {appState.L('Pinça: tamanho', 'Pinch: resize', 'Pellizco: tamaño')} · ✋ {appState.L('Arraste: mover', 'Drag: move', 'Arrastra: mover')} · 👆2× {appState.L('Centralizar', 'Center', 'Centrar')}
+	</div>
 	<div class="ecom-stage-wrap">
 		<div
 			bind:this={stageEl}
@@ -488,6 +541,10 @@
 			style="aspect-ratio: {targetWidth} / {targetHeight};"
 			role="application"
 			aria-label={appState.t.ecomEditorTitle}
+			ontouchstart={onTouchStartStage}
+			ontouchmove={onTouchMoveStage}
+			ontouchend={onTouchEndStage}
+			ontouchcancel={onTouchEndStage}
 			oncontextmenu={(e) => e.preventDefault()}
 			ondragstart={(e) => e.preventDefault()}
 		>
@@ -734,14 +791,40 @@
 		.ecom-stage {
 			max-width: 100%;
 			max-height: 56dvh;
+			touch-action: none;
+			user-select: none;
+			-webkit-user-select: none;
+		}
+		.ecom-selection-box,
+		.ecom-handle {
+			touch-action: none;
 		}
 		.ecom-handle {
-			width: 22px;
-			height: 22px;
+			width: 24px;
+			height: 24px;
 		}
-		.ecom-handle.nw { top: -11px; left: -11px; }
-		.ecom-handle.ne { top: -11px; right: -11px; }
-		.ecom-handle.sw { bottom: -11px; left: -11px; }
-		.ecom-handle.se { bottom: -11px; right: -11px; }
+		.ecom-handle.nw { top: -12px; left: -12px; }
+		.ecom-handle.ne { top: -12px; right: -12px; }
+		.ecom-handle.sw { bottom: -12px; left: -12px; }
+		.ecom-handle.se { bottom: -12px; right: -12px; }
+	}
+	.ecom-stage {
+		touch-action: none;
+	}
+	.mobile-gesture-hint {
+		display: none;
+		font-size: 0.72rem;
+		font-weight: 600;
+		color: var(--text-muted);
+		text-align: center;
+		padding: 0.3rem 0.6rem;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--brand-primary) 10%, var(--surface-2));
+		border: 1px solid color-mix(in srgb, var(--brand-primary) 26%, var(--border));
+	}
+	@media (max-width: 900px), (pointer: coarse) {
+		.mobile-gesture-hint {
+			display: block;
+		}
 	}
 </style>

@@ -27,6 +27,14 @@
 		type SavedStudioProject
 	} from '$lib/studioProjects';
 	import { buildToneCssFilter, createAdjustedImageCanvas } from '$lib/imageAdjustments';
+	import {
+		applyCenterSnap,
+		beginPinchGesture,
+		createDoubleTapDetector,
+		createIdlePinchSession,
+		updatePinchGesture,
+		type PinchSession
+	} from '$lib/mobileGestures';
 
 	type ReelsPreset = 'impact' | 'pill' | 'translucent' | 'neon' | 'classic';
 
@@ -798,16 +806,68 @@
 		if (selectedId === id) selectedId = layers[layers.length - 1]?.id ?? 'background';
 	}
 
+	let pinchSession: PinchSession = createIdlePinchSession();
+	let snapCenterX = $state(false);
+	let snapCenterY = $state(false);
+	const detectDoubleTap = createDoubleTapDetector(300);
+
 	function startDragLayer(layer: StudioLayer, e: PointerEvent) {
+		if (pinchSession.active) return;
 		e.stopPropagation();
 		selectedId = layer.id;
+		if (detectDoubleTap(layer.id)) {
+			layer.x = 50;
+			layer.y = 50;
+			layer.rotation = 0;
+			return;
+		}
 		interactionMode = 'move';
 		activeLayerId = layer.id;
 		dragStartX = e.clientX;
 		dragStartY = e.clientY;
 		dragOrigX = layer.x;
 		dragOrigY = layer.y;
-		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+		try {
+			(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+		} catch {}
+	}
+
+	function onTouchStartStage(e: TouchEvent) {
+		if (e.touches.length < 2) return;
+		interactionMode = null;
+		activeLayerId = null;
+		const target = layers.find((l) => l.id === selectedId) ?? layers[layers.length - 1];
+		if (!target) return;
+		selectedId = target.id;
+		const s = beginPinchGesture(e, {
+			x: target.x,
+			y: target.y,
+			size: target.kind === 'image' ? target.scale : target.fontSize,
+			rotation: target.rotation,
+			minSize: target.kind === 'image' ? 20 : 18,
+			maxSize: target.kind === 'image' ? 220 : 150,
+			allowRotate: true
+		});
+		if (s) pinchSession = s;
+	}
+
+	function onTouchMoveStage(e: TouchEvent) {
+		if (!pinchSession.active || e.touches.length < 2) return;
+		const upd = updatePinchGesture(e, pinchSession, stageEl);
+		if (!upd) return;
+		const target = layers.find((l) => l.id === selectedId);
+		if (!target) return;
+		target.x = upd.x;
+		target.y = upd.y;
+		target.rotation = upd.rotation;
+		if (target.kind === 'image') target.scale = upd.size;
+		else target.fontSize = upd.size;
+	}
+
+	function onTouchEndStage(e: TouchEvent) {
+		if (e.touches.length < 2 && pinchSession.active) {
+			pinchSession = createIdlePinchSession();
+		}
 	}
 
 	function startResizeLayer(layer: StudioLayer, e: PointerEvent) {
@@ -849,8 +909,13 @@
 			const rect = stageEl.getBoundingClientRect();
 			const dxPct = ((e.clientX - dragStartX) / rect.width) * 100;
 			const dyPct = ((e.clientY - dragStartY) / rect.height) * 100;
-			layer.x = Math.round(Math.max(0, Math.min(100, dragOrigX + dxPct)));
-			layer.y = Math.round(Math.max(0, Math.min(100, dragOrigY + dyPct)));
+			const rawX = Math.max(0, Math.min(100, dragOrigX + dxPct));
+			const rawY = Math.max(0, Math.min(100, dragOrigY + dyPct));
+			const snapped = applyCenterSnap(rawX, rawY);
+			layer.x = snapped.x;
+			layer.y = snapped.y;
+			snapCenterX = snapped.snappedX;
+			snapCenterY = snapped.snappedY;
 		} else if (interactionMode === 'resize') {
 			const currDist = Math.max(12, Math.hypot(e.clientX - dragCenterClientX, e.clientY - dragCenterClientY));
 			const factor = currDist / dragStartDist;
@@ -869,6 +934,8 @@
 	function endDragLayer() {
 		interactionMode = null;
 		activeLayerId = null;
+		snapCenterX = false;
+		snapCenterY = false;
 	}
 
 	async function loadImgElement(src: string): Promise<HTMLImageElement> {
@@ -1547,6 +1614,9 @@
 				</button>
 			</div>
 
+			<div class="mobile-gesture-hint">
+				🤏 {appState.L('Pinça: tamanho', 'Pinch: resize', 'Pellizco: tamaño')} · 🔄 {appState.L('2 dedos: girar', '2 fingers: rotate', '2 dedos: rotar')} · ✋ {appState.L('Arraste: mover', 'Drag: move', 'Arrastra: mover')} · 👆2× {appState.L('Centralizar', 'Center', 'Centrar')}
+			</div>
 			<div class="stage-viewport">
 				<div
 					bind:this={stageEl}
@@ -1555,10 +1625,20 @@
 					role="application"
 					aria-label="Palco de Camadas"
 					onpointermove={onPointerMoveStage}
+					ontouchstart={onTouchStartStage}
+					ontouchmove={onTouchMoveStage}
+					ontouchend={onTouchEndStage}
+					ontouchcancel={onTouchEndStage}
 					oncontextmenu={(e) => e.preventDefault()}
 					ondragstart={(e) => e.preventDefault()}
 					onclick={() => (selectedId = 'background')}
 				>
+				{#if snapCenterX}
+					<div class="snap-guide-v" aria-hidden="true"></div>
+				{/if}
+				{#if snapCenterY}
+					<div class="snap-guide-h" aria-hidden="true"></div>
+				{/if}
 				<!-- Filtros SVG de Gama em tempo real para o fundo e cada camada de imagem -->
 				<svg style="position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;" aria-hidden="true">
 					<defs>
@@ -2463,14 +2543,58 @@
 		.ratio-group > * {
 			flex-shrink: 0;
 		}
+		.layer-stage,
 		.stage-item,
 		.box-handle {
 			touch-action: none;
+			user-select: none;
+			-webkit-user-select: none;
 		}
 		.box-handle {
-			width: 22px;
-			height: 22px;
+			width: 24px;
+			height: 24px;
 		}
+	}
+	.layer-stage {
+		touch-action: none;
+	}
+	.mobile-gesture-hint {
+		display: none;
+		font-size: 0.72rem;
+		font-weight: 600;
+		color: var(--text-muted);
+		text-align: center;
+		padding: 0.3rem 0.6rem;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--brand-primary) 10%, var(--surface-2));
+		border: 1px solid color-mix(in srgb, var(--brand-primary) 26%, var(--border));
+	}
+	@media (max-width: 900px), (pointer: coarse) {
+		.mobile-gesture-hint {
+			display: block;
+		}
+	}
+	.snap-guide-v,
+	.snap-guide-h {
+		position: absolute;
+		pointer-events: none;
+		z-index: 60;
+		background: rgba(6, 182, 212, 0.85);
+		box-shadow: 0 0 6px rgba(6, 182, 212, 0.65);
+	}
+	.snap-guide-v {
+		top: 0;
+		bottom: 0;
+		left: 50%;
+		width: 1.5px;
+		transform: translateX(-50%);
+	}
+	.snap-guide-h {
+		left: 0;
+		right: 0;
+		top: 50%;
+		height: 1.5px;
+		transform: translateY(-50%);
 	}
 	.create-new-box {
 		border: 1.5px solid color-mix(in srgb, var(--brand-primary) 42%, var(--border));

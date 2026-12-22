@@ -24,6 +24,14 @@
 		type SavedStudioProject
 	} from '$lib/studioProjects';
 	import { buildToneCssFilter, createAdjustedImageCanvas } from '$lib/imageAdjustments';
+	import {
+		applyCenterSnap,
+		beginPinchGesture,
+		createDoubleTapDetector,
+		createIdlePinchSession,
+		updatePinchGesture,
+		type PinchSession
+	} from '$lib/mobileGestures';
 	import { UNIVERSAL_IMAGE_ACCEPT, resolveBrowserSafePreview } from '$lib/localThumbnailCache';
 	import { appState } from '$lib/stores.svelte';
 
@@ -1499,7 +1507,13 @@
 		visualLayers = copy;
 	}
 
+	let pinchSession: PinchSession = createIdlePinchSession();
+	let snapCenterX = $state(false);
+	let snapCenterY = $state(false);
+	const detectDoubleTap = createDoubleTapDetector(300);
+
 	function startDrag(layer: VisualLayer, e: PointerEvent) {
+		if (pinchSession.active) return;
 		e.stopPropagation();
 		selectedId = layer.id;
 		if (layer.kind === 'image' && layer.isFrame) {
@@ -1507,12 +1521,59 @@
 		} else if (editingFrameId && editingFrameId !== layer.id) {
 			editingFrameId = null;
 		}
+		if (detectDoubleTap(layer.id)) {
+			layer.x = 50;
+			layer.y = 50;
+			layer.rotation = 0;
+			return;
+		}
 		draggingId = layer.id;
 		interactionMode = 'drag';
 		dragStartX = e.clientX;
 		dragStartY = e.clientY;
 		dragOrigX = layer.x;
 		dragOrigY = layer.y;
+		try {
+			(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+		} catch {}
+	}
+
+	function onTouchStartStage(e: TouchEvent) {
+		if (e.touches.length < 2) return;
+		draggingId = null;
+		interactionMode = null;
+		const target = visualLayers.find((l) => l.id === selectedId) ?? visualLayers[visualLayers.length - 1];
+		if (!target) return;
+		selectedId = target.id;
+		const s = beginPinchGesture(e, {
+			x: target.x,
+			y: target.y,
+			size: target.kind === 'image' ? target.scale : target.fontSize,
+			rotation: target.rotation,
+			minSize: target.kind === 'image' ? 15 : 18,
+			maxSize: target.kind === 'image' ? 200 : 160,
+			allowRotate: true
+		});
+		if (s) pinchSession = s;
+	}
+
+	function onTouchMoveStage(e: TouchEvent) {
+		if (!pinchSession.active || e.touches.length < 2) return;
+		const upd = updatePinchGesture(e, pinchSession, stageEl);
+		if (!upd) return;
+		const target = visualLayers.find((l) => l.id === selectedId);
+		if (!target) return;
+		target.x = upd.x;
+		target.y = upd.y;
+		target.rotation = upd.rotation;
+		if (target.kind === 'image') target.scale = upd.size;
+		else target.fontSize = upd.size;
+	}
+
+	function onTouchEndStage(e: TouchEvent) {
+		if (e.touches.length < 2 && pinchSession.active) {
+			pinchSession = createIdlePinchSession();
+		}
 	}
 
 	function startRotate(layer: VisualLayer, e: PointerEvent) {
@@ -1553,8 +1614,13 @@
 		if (interactionMode === 'drag') {
 			const dx = ((e.clientX - dragStartX) / Math.max(1, rect.width)) * 100;
 			const dy = ((e.clientY - dragStartY) / Math.max(1, rect.height)) * 100;
-			layer.x = Math.max(0, Math.min(100, Math.round(dragOrigX + dx)));
-			layer.y = Math.max(0, Math.min(100, Math.round(dragOrigY + dy)));
+			const rawX = Math.max(0, Math.min(100, dragOrigX + dx));
+			const rawY = Math.max(0, Math.min(100, dragOrigY + dy));
+			const snapped = applyCenterSnap(rawX, rawY);
+			layer.x = snapped.x;
+			layer.y = snapped.y;
+			snapCenterX = snapped.snappedX;
+			snapCenterY = snapped.snappedY;
 		} else if (interactionMode === 'rotate') {
 			const curAngle = Math.atan2(e.clientY - rotateCenterY, e.clientX - rotateCenterX);
 			const deg = ((curAngle - rotateStartAngle) * 180) / Math.PI;
@@ -1575,6 +1641,8 @@
 	function endDrag() {
 		draggingId = null;
 		interactionMode = null;
+		snapCenterX = false;
+		snapCenterY = false;
 	}
 
 	function handleStageKeydown(e: KeyboardEvent) {
@@ -2106,6 +2174,9 @@
 
 			<!-- PALCO CENTRAL + MINI-LINHA DO TEMPO DE ÁUDIO E VÍDEO -->
 			<section class="card social-stage-card">
+				<div class="mobile-gesture-hint">
+					🤏 {appState.L('Pinça: tamanho', 'Pinch: resize', 'Pellizco: tamaño')} · 🔄 {appState.L('2 dedos: girar', '2 fingers: rotate', '2 dedos: rotar')} · ✋ {appState.L('Arraste: mover', 'Drag: move', 'Arrastra: mover')} · 👆2× {appState.L('Centralizar', 'Center', 'Centrar')}
+				</div>
 				<div class="social-stage-viewport">
 					<div
 						bind:this={stageEl}
@@ -2114,8 +2185,18 @@
 						style="aspect-ratio: {canvasW} / {canvasH}; --stage-ratio: {canvasW / canvasH}; background: {bgImageUrl ? '#0b0f19' : bgGradient};"
 						role="application"
 						onpointermove={onPointerMoveStage}
+						ontouchstart={onTouchStartStage}
+						ontouchmove={onTouchMoveStage}
+						ontouchend={onTouchEndStage}
+						ontouchcancel={onTouchEndStage}
 						onclick={() => (selectedId = 'background')}
 					>
+						{#if snapCenterX}
+							<div class="snap-guide-v" aria-hidden="true"></div>
+						{/if}
+						{#if snapCenterY}
+							<div class="snap-guide-h" aria-hidden="true"></div>
+						{/if}
 						{#if videoLayer?.visible}
 							<video
 								bind:this={stageVideoEl}
@@ -3813,6 +3894,64 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		pointer-events: none;
+	}
+	.social-stage {
+		touch-action: none;
+		user-select: none;
+		-webkit-user-select: none;
+	}
+	.mobile-gesture-hint {
+		display: none;
+		font-size: 0.72rem;
+		font-weight: 600;
+		color: var(--text-muted);
+		text-align: center;
+		padding: 0.3rem 0.6rem;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--brand-primary) 10%, var(--surface-2));
+		border: 1px solid color-mix(in srgb, var(--brand-primary) 26%, var(--border));
+	}
+	@media (max-width: 900px), (pointer: coarse) {
+		.mobile-gesture-hint {
+			display: block;
+		}
+	}
+	.social-item,
+	.social-box-handle,
+	.social-rotate-btn {
+		touch-action: none;
+	}
+	.snap-guide-v,
+	.snap-guide-h {
+		position: absolute;
+		pointer-events: none;
+		z-index: 60;
+		background: rgba(6, 182, 212, 0.85);
+		box-shadow: 0 0 6px rgba(6, 182, 212, 0.65);
+	}
+	.snap-guide-v {
+		top: 0;
+		bottom: 0;
+		left: 50%;
+		width: 1.5px;
+		transform: translateX(-50%);
+	}
+	.snap-guide-h {
+		left: 0;
+		right: 0;
+		top: 50%;
+		height: 1.5px;
+		transform: translateY(-50%);
+	}
+	@media (max-width: 720px), (pointer: coarse) {
+		.social-box-handle {
+			width: 24px !important;
+			height: 24px !important;
+		}
+		.social-rotate-btn {
+			width: 30px !important;
+			height: 30px !important;
+		}
 	}
 	@media (max-width: 720px) {
 		.tl-ruler-row,
