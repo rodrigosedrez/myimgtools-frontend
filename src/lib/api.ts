@@ -2117,5 +2117,106 @@ export const api = {
 			zipDownload: null,
 			rawMeta: {}
 		};
+	},
+
+	// ===== PAINEL ADMINISTRATIVO (CONFIGURAÇÕES, IAS, CUSTOS, PLANOS, VISITANTES, E-MAILS, APIS & FINANCEIRO) =====
+	async getAdminSettings(token: string, adminKey?: string): Promise<any> {
+		const headers: Record<string, string> = { ...authHeaders(token) };
+		if (adminKey) headers['X-Admin-Key'] = adminKey;
+		const res = await fetch(`${API_BASE}/api/v1/admin/settings`, { headers });
+		return parseJsonOrThrow(res);
+	},
+
+	async getAdminOverview(token: string, adminKey?: string): Promise<any> {
+		const headers: Record<string, string> = { ...authHeaders(token) };
+		if (adminKey) headers['X-Admin-Key'] = adminKey;
+		const res = await fetch(`${API_BASE}/api/v1/admin/settings/overview`, { headers });
+		return parseJsonOrThrow(res);
+	},
+
+	async updateAdminAiSettings(token: string, aiAssignments: Record<string, string>, adminKey?: string): Promise<any> {
+		const headers: Record<string, string> = { 'Content-Type': 'application/json', ...authHeaders(token) };
+		if (adminKey) headers['X-Admin-Key'] = adminKey;
+		const res = await fetch(`${API_BASE}/api/v1/admin/settings/ai`, {
+			method: 'PUT',
+			headers,
+			body: JSON.stringify({ aiAssignments })
+		});
+		return parseJsonOrThrow(res);
+	},
+
+	async updateAdminCosts(token: string, serviceCostOverrides: Record<string, number>, adminKey?: string): Promise<any> {
+		const headers: Record<string, string> = { 'Content-Type': 'application/json', ...authHeaders(token) };
+		if (adminKey) headers['X-Admin-Key'] = adminKey;
+		const res = await fetch(`${API_BASE}/api/v1/admin/settings/costs`, {
+			method: 'PUT',
+			headers,
+			body: JSON.stringify({ serviceCostOverrides })
+		});
+		return parseJsonOrThrow(res);
+	},
+
+	async updateAdminPlans(
+		token: string,
+		offers: Array<{ region: string; offerCode: string; displayAmount: number; creditsGranted: number }>,
+		adminKey?: string
+	): Promise<any> {
+		const headers: Record<string, string> = { 'Content-Type': 'application/json', ...authHeaders(token) };
+		if (adminKey) headers['X-Admin-Key'] = adminKey;
+		const res = await fetch(`${API_BASE}/api/v1/admin/settings/plans`, {
+			method: 'PUT',
+			headers,
+			body: JSON.stringify({ offers })
+		});
+		return parseJsonOrThrow(res);
+	},
+
+	async updateAdminEmailSettings(token: string, payload: Record<string, any>, adminKey?: string): Promise<any> {
+		const headers: Record<string, string> = { 'Content-Type': 'application/json', ...authHeaders(token) };
+		if (adminKey) headers['X-Admin-Key'] = adminKey;
+		const res = await fetch(`${API_BASE}/api/v1/admin/settings/email`, {
+			method: 'PUT',
+			headers,
+			body: JSON.stringify(payload)
+		});
+		return parseJsonOrThrow(res);
+	},
+
+	async sendAdminEmailCampaign(
+		token: string,
+		payload: { testEmail?: string | null; subject?: string; body?: string },
+		adminKey?: string
+	): Promise<any> {
+		const headers: Record<string, string> = { 'Content-Type': 'application/json', ...authHeaders(token) };
+		if (adminKey) headers['X-Admin-Key'] = adminKey;
+		const res = await fetch(`${API_BASE}/api/v1/admin/settings/email/send-campaign`, {
+			method: 'POST',
+			headers,
+			body: JSON.stringify(payload)
+		});
+		return parseJsonOrThrow(res);
+	},
+
+	async createAdminTestVisitor(
+		token: string,
+		payload: {
+			username: string;
+			email: string;
+			password?: string | null;
+			planTier: 'Free' | 'Paid';
+			credits: number;
+			preferredLocale: string;
+			sendWelcomeEmail: boolean;
+		},
+		adminKey?: string
+	): Promise<any> {
+		const headers: Record<string, string> = { 'Content-Type': 'application/json', ...authHeaders(token) };
+		if (adminKey) headers['X-Admin-Key'] = adminKey;
+		const res = await fetch(`${API_BASE}/api/v1/admin/settings/test-visitor`, {
+			method: 'POST',
+			headers,
+			body: JSON.stringify(payload)
+		});
+		return parseJsonOrThrow(res);
 	}
 };

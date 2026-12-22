@@ -17,7 +17,8 @@ export type SectionKey =
 	| 'privacidade'
 	| 'termos'
 	| 'faq'
-	| 'contato';
+	| 'contato'
+	| 'configuracoes';
 
 const LOCALIZED_SECTION_SLUGS: Record<UrlLangSlug, Record<SectionKey, string>> = {
 	ptbr: {
@@ -36,7 +37,8 @@ const LOCALIZED_SECTION_SLUGS: Record<UrlLangSlug, Record<SectionKey, string>> =
 		privacidade: 'privacidade',
 		termos: 'termos',
 		faq: 'faq',
-		contato: 'contato'
+		contato: 'contato',
+		configuracoes: 'configuracoes'
 	},
 	eng: {
 		inicio: 'home',
@@ -54,7 +56,8 @@ const LOCALIZED_SECTION_SLUGS: Record<UrlLangSlug, Record<SectionKey, string>> =
 		privacidade: 'privacy',
 		termos: 'terms',
 		faq: 'faq',
-		contato: 'contact'
+		contato: 'contact',
+		configuracoes: 'settings'
 	},
 	esp: {
 		inicio: 'inicio',
@@ -72,7 +75,8 @@ const LOCALIZED_SECTION_SLUGS: Record<UrlLangSlug, Record<SectionKey, string>> =
 		privacidade: 'privacidad',
 		termos: 'terminos',
 		faq: 'faq',
-		contato: 'contacto'
+		contato: 'contacto',
+		configuracoes: 'configuracion'
 	}
 };
 
@@ -116,7 +120,10 @@ const SLUG_TO_SECTION_MAP: Record<string, SectionKey> = {
 	faq: 'faq',
 	contato: 'contato',
 	contact: 'contato',
-	contacto: 'contato'
+	contacto: 'contato',
+	configuracoes: 'configuracoes',
+	settings: 'configuracoes',
+	configuracion: 'configuracoes'
 };
 
 export function sectionToLocalizedSlug(section: SectionKey, langSlug: UrlLangSlug): string {

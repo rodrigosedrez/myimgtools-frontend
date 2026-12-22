@@ -24,6 +24,7 @@
 	import AutoGrowPromptBox from '$lib/components/AutoGrowPromptBox.svelte';
 	import PrivacyPolicyView from '$lib/components/PrivacyPolicyView.svelte';
 	import PublicLegalAndSupportView from '$lib/components/PublicLegalAndSupportView.svelte';
+	import AdminSettingsPanel from '$lib/components/AdminSettingsPanel.svelte';
 	import {
 		searchInternalServices,
 		type SearchableInternalService
@@ -2088,6 +2089,20 @@
 
 			<!-- Rodapé do menu lateral -->
 			<div class="rail-bottom">
+				{#if appState.user?.isAdmin}
+					<a
+						class="rail-item"
+						class:active={section === 'configuracoes'}
+						aria-current={section === 'configuracoes' ? 'page' : undefined}
+						href={buildLocalizedUrl(langSlug, 'configuracoes')}
+						title={appState.L('Configurações (Admin)', 'Admin Settings', 'Configuración (Admin)')}
+						onclick={() => (mobileMenuOpen = false)}
+					>
+						<span class="rail-ico">⚙️</span>
+						<span class="rail-label">{appState.L('Configurações', 'Settings', 'Configuración')}</span>
+					</a>
+				{/if}
+
 				<button
 					class="rail-item"
 					onclick={() => appState.toggleColorScheme()}
@@ -4056,6 +4071,10 @@
 
 				{#if section === 'termos' || section === 'faq' || section === 'contato'}
 					<PublicLegalAndSupportView mode={section} />
+				{/if}
+
+				{#if section === 'configuracoes' && appState.user?.isAdmin}
+					<AdminSettingsPanel token={appState.token} />
 				{/if}
 
 				<!-- FECHA O ELSE DO PREVIEW VIEW -->
