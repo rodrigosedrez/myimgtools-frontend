@@ -2401,34 +2401,10 @@
 										{appState.t.reopenInEditor}
 									</button>
 								{/if}
-								{#if activePreviewItem}
+								{#if previewResult.zipDownload}
 									<button
 										type="button"
 										class="btn btn-primary"
-										onclick={() =>
-											activePreviewItem &&
-											void triggerProtectedDownload(activePreviewItem.blob, activePreviewItem.fileName)}
-									>
-										⬇️ {appState.t.downloadResult}
-									</button>
-								{:else if previewResult.zipDownload}
-									<button
-										type="button"
-										class="btn btn-primary"
-										onclick={() =>
-											previewResult?.zipDownload &&
-											void triggerProtectedZipDownload(
-												previewResult.zipDownload.blobUrl,
-												previewResult.zipDownload.fileName
-											)}
-									>
-										⬇️ {appState.t.downloadResult}
-									</button>
-								{/if}
-								{#if activePreviewItem && previewResult.zipDownload}
-									<button
-										type="button"
-										class="btn btn-secondary"
 										disabled={packZipFiltering}
 										onclick={() =>
 											previewResult?.zipDownload &&
@@ -2439,15 +2415,19 @@
 									>
 										{#if packZipFiltering}
 											⏳ {appState.L('Montando ZIP...', 'Building ZIP...', 'Creando ZIP...')}
-										{:else if selectedPackFileNames.length > 0}
-											📦 {appState.L(
-												`Baixar Selecionadas (${selectedPackFileNames.length}) (.ZIP)`,
-												`Download Selected (${selectedPackFileNames.length}) (.ZIP)`,
-												`Descargar Seleccionadas (${selectedPackFileNames.length}) (.ZIP)`
-											)}
 										{:else}
-											{appState.t.downloadZipBundle}
+											⬇️ {appState.L('Baixar Arquivo ZIP', 'Download ZIP File', 'Descargar Archivo ZIP')}
 										{/if}
+									</button>
+								{:else if activePreviewItem}
+									<button
+										type="button"
+										class="btn btn-primary"
+										onclick={() =>
+											activePreviewItem &&
+											void triggerProtectedDownload(activePreviewItem.blob, activePreviewItem.fileName)}
+									>
+										⬇️ {appState.t.downloadResult}
 									</button>
 								{/if}
 							</div>
