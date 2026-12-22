@@ -413,6 +413,12 @@ async function parseJsonOrThrow<T>(res: Response): Promise<T> {
 	}
 
 	if (!res.ok) {
+		if (res.status === 401) {
+			if (typeof window !== 'undefined') {
+				window.dispatchEvent(new CustomEvent('myimgtools:session-expired'));
+			}
+			throw new Error('Sua sessão expirou. Faça login novamente para continuar.');
+		}
 		if (res.status >= 500 || res.status === 404 || res.status === 405 || res.status === 408 || res.status === 429) {
 			throw new Error(CONNECTION_ERROR_SENTINEL);
 		}

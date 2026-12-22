@@ -197,6 +197,12 @@ class AppState {
 		if (this.token) {
 			void this.refreshUserSession();
 		}
+
+		window.addEventListener('myimgtools:session-expired', () => {
+			if (this.token) {
+				this.logout();
+			}
+		});
 	}
 
 	applyDomAttributes() {

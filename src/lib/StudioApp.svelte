@@ -113,6 +113,19 @@
 	let selectedPackFileNames = $state<string[]>([]);
 	let packZipFiltering = $state(false);
 
+	function isSelectablePackVariation(item: ProcessedPreviewItem): boolean {
+		const fn = item.fileName || '';
+		const fmt = item.format || '';
+		return (
+			/_(Top|Middle|Bottom|Left|Center|Right)_/i.test(fn) ||
+			/\((Topo|Meio|Baixo|Esquerda|Centro|Direita)\)/i.test(fmt)
+		);
+	}
+
+	let hasSelectableVariationsInGallery = $derived(
+		Boolean(previewResult?.zipDownload && (previewResult?.gallery ?? []).some(isSelectablePackVariation))
+	);
+
 	function togglePackItemSelection(fileName: string) {
 		if (selectedPackFileNames.includes(fileName)) {
 			selectedPackFileNames = selectedPackFileNames.filter((n) => n !== fileName);
@@ -1137,11 +1150,16 @@
 		if (selectedPackFileNames.length > 0 && rawZipKey && appState.token) {
 			packZipFiltering = true;
 			try {
-				const filteredName = fileName.replace(/\.zip$/i, '') + `_selecionadas_${selectedPackFileNames.length}.zip`;
+				// Sempre inclui os itens fixos (não-variações, ex.: produto 1:1) + apenas as variações selecionadas de Banner / Capa de Vídeo
+				const fixedFiles = (previewResult?.gallery ?? [])
+					.filter((g) => !isSelectablePackVariation(g))
+					.map((g) => g.fileName);
+				const finalList = Array.from(new Set([...fixedFiles, ...selectedPackFileNames]));
+				const filteredName = fileName.replace(/\.zip$/i, '') + `_selecionadas_${finalList.length}.zip`;
 				const filteredBlob = await api.filterEcommerceBundleZip(
 					appState.token,
 					rawZipKey,
-					selectedPackFileNames,
+					finalList,
 					filteredName
 				);
 				await triggerProtectedDownload(filteredBlob, filteredName);
@@ -2554,18 +2572,18 @@
 						{/if}
 
 						{#if previewResult.gallery.length > 1}
-							{#if previewResult.zipDownload}
+							{#if hasSelectableVariationsInGallery}
 								<div class="pack-select-bar">
 									<span>
 										☑️ {appState.L(
-											'Clique nas imagens abaixo para escolher quais deseja baixar no pack (se não selecionar nenhuma, todas serão baixadas).',
-											'Click images below to pick which ones to include in the pack download (if none are selected, all will be downloaded).',
-											'Haz clic en las imágenes abajo para elegir cuáles descargar en el pack (si no seleccionas ninguna, se descargarán todas).'
+											'Clique nas variações de Banner ou Capa de Vídeo/Vertical para escolher quais deseja baixar (formatos padrão já vão inclusos; se não selecionar nenhuma variação, todas serão baixadas).',
+											'Click Banner or Video Cover/Vertical variations to pick which ones to download (standard formats are always included; if no variation is selected, all will be downloaded).',
+											'Haz clic en las variaciones de Banner o Portada/Vertical para elegir cuáles descargar (los formatos estándar siempre se incluyen; si no seleccionas ninguna, se descargarán todas).'
 										)}
 									</span>
 									{#if selectedPackFileNames.length > 0}
 										<div class="pack-select-actions">
-											<span class="badge badge-ok">{selectedPackFileNames.length} {appState.L('selecionada(s)', 'selected', 'seleccionada(s)')}</span>
+											<span class="badge badge-ok">{selectedPackFileNames.length} {appState.L('variação(ões) selecionada(s)', 'variation(s) selected', 'variación(es) seleccionada(s)')}</span>
 											<button
 												type="button"
 												class="btn"
@@ -2584,7 +2602,8 @@
 								ondragstart={(e) => e.preventDefault()}
 							>
 								{#each previewResult.gallery as item}
-									{@const isPicked = selectedPackFileNames.includes(item.fileName)}
+									{@const isSelectable = Boolean(previewResult.zipDownload) && isSelectablePackVariation(item)}
+									{@const isPicked = isSelectable && selectedPackFileNames.includes(item.fileName)}
 									<button
 										type="button"
 										class="gallery-thumb"
@@ -2594,15 +2613,17 @@
 											previewFineTuneActive = false;
 											previewFineTuneFile = null;
 											activePreviewItem = item;
-											if (previewResult?.zipDownload) {
+											if (isSelectable) {
 												togglePackItemSelection(item.fileName);
 											}
 										}}
 									>
-										{#if previewResult.zipDownload}
+										{#if isSelectable}
 											<span class="pack-check-badge" class:checked={isPicked} aria-hidden="true">
 												{isPicked ? '✓' : ''}
 											</span>
+										{:else if hasSelectableVariationsInGallery}
+											<span class="pack-fixed-badge" title={appState.L('Sempre incluso no pack', 'Always included in pack', 'Siempre incluido en el pack')}>📌</span>
 										{/if}
 										<ProtectedPreviewCanvas blob={item.blob} alt={item.fileName} compact={true} />
 										<span class="mono">{item.format?.toUpperCase() || item.fileName}</span>
@@ -6872,6 +6893,17 @@
 		border-color: var(--brand-accent);
 		background: var(--brand-gradient);
 		box-shadow: 0 2px 8px rgba(6, 182, 212, 0.45);
+	}
+	.pack-fixed-badge {
+		position: absolute;
+		top: 6px;
+		right: 6px;
+		font-size: 0.72rem;
+		padding: 1px 4px;
+		border-radius: 6px;
+		background: rgba(11, 15, 25, 0.65);
+		z-index: 4;
+		pointer-events: none;
 	}
 	@media (max-width: 600px) {
 		.create-launcher-grid {
