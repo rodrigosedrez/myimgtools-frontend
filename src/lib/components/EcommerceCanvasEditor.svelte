@@ -811,6 +811,31 @@
 	.ecom-stage {
 		touch-action: none;
 	}
+	.ecom-editor-shell,
+	.ecom-stage-wrap,
+	.ecom-editor-controls {
+		scrollbar-width: thin;
+		scrollbar-color: var(--brand-primary) color-mix(in srgb, var(--brand-primary) 10%, var(--surface-2));
+	}
+	.ecom-editor-shell ::-webkit-scrollbar {
+		width: 8px;
+		height: 8px;
+	}
+	.ecom-editor-shell ::-webkit-scrollbar-track {
+		background: color-mix(in srgb, var(--brand-primary) 10%, var(--surface-2));
+		border-radius: 999px;
+	}
+	.ecom-editor-shell ::-webkit-scrollbar-thumb {
+		background: var(--brand-gradient);
+		border-radius: 999px;
+		border: 2px solid transparent;
+		background-clip: content-box;
+	}
+	.ecom-editor-shell ::-webkit-scrollbar-thumb:hover {
+		background: color-mix(in srgb, var(--brand-accent) 40%, var(--brand-primary));
+		border: 1px solid transparent;
+		background-clip: content-box;
+	}
 	.mobile-gesture-hint {
 		display: none;
 		font-size: 0.72rem;

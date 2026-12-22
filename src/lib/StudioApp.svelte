@@ -25,6 +25,7 @@
 	import PrivacyPolicyView from '$lib/components/PrivacyPolicyView.svelte';
 	import PublicLegalAndSupportView from '$lib/components/PublicLegalAndSupportView.svelte';
 	import AdminSettingsPanel from '$lib/components/AdminSettingsPanel.svelte';
+	import OutOfCreditsModal from '$lib/components/OutOfCreditsModal.svelte';
 	import {
 		searchInternalServices,
 		type SearchableInternalService
@@ -836,14 +837,16 @@
 			clearInterval(buttonLoadTimer);
 			buttonLoadTimer = null;
 		}
-		buttonLoadProgress = 12;
+		buttonLoadProgress = 6;
 		buttonLoadTimer = setInterval(() => {
-			if (buttonLoadProgress < 70) {
-				buttonLoadProgress = Math.min(70, buttonLoadProgress + 10);
-			} else if (buttonLoadProgress < 92) {
-				buttonLoadProgress = Math.min(92, buttonLoadProgress + 3);
+			if (buttonLoadProgress < 45) {
+				buttonLoadProgress = Math.min(45, buttonLoadProgress + 3);
+			} else if (buttonLoadProgress < 78) {
+				buttonLoadProgress = Math.min(78, buttonLoadProgress + 2);
+			} else if (buttonLoadProgress < 94) {
+				buttonLoadProgress = Math.min(94, buttonLoadProgress + 1);
 			}
-		}, 260);
+		}, 680);
 	}
 
 	function stopButtonLoadProgress() {
@@ -4092,6 +4095,9 @@
 				</footer>
 			</main>
 		</div>
+
+		<!-- MODAL DE CRÉDITOS ESGOTADOS (PRO -> PACOTES DE CRÉDITOS | FREE -> SEJA PRO) -->
+		<OutOfCreditsModal />
 
 		<!-- POPUP GLOBAL COM DESFOQUE NO FUNDO E BARRA DE LOAD (ETAPAS FINAIS PARA DOWNLOAD) -->
 		{#if appState.globalLoadingActive}

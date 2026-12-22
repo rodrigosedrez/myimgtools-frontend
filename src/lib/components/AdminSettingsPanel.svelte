@@ -20,6 +20,8 @@
 	// Estados editáveis
 	let aiDraft = $state<Record<string, string>>({});
 	let costDraft = $state<Record<string, number>>({});
+	let maxProjectsFreeDraft = $state(3);
+	let maxProjectsPaidDraft = $state(30);
 	let planDraft = $state<Array<{ region: string; offerCode: string; name: string; currency: string; displayAmount: number; creditsGranted: number }>>([]);
 	let emailDraft = $state({
 		contactEmail: 'contact@myimgtools.net',
@@ -71,6 +73,11 @@
 				nextCosts[c.operationCode] = c.creditsCost;
 			}
 			costDraft = nextCosts;
+
+			if (s.projectLimits) {
+				maxProjectsFreeDraft = Number(s.projectLimits.maxProjectsFree) || 3;
+				maxProjectsPaidDraft = Number(s.projectLimits.maxProjectsPaid) || 30;
+			}
 
 			const nextPlans: typeof planDraft = [];
 			for (const reg of ['BR', 'US', 'LATAM']) {
@@ -430,6 +437,48 @@
 			</div>
 		</section>
 	{:else if activeTab === 'pricing' && settingsData}
+		<section class="card">
+			<h3>📁 Limite de Projetos Salvos por Plano</h3>
+			<p class="muted" style="font-size:0.84rem; margin-bottom: 0.75rem;">
+				Define quantos projetos salvos (Flyers, Thumbnails e Social Mídia) cada plano pode manter simultaneamente. Usuários pagantes que cancelarem mantêm arquivos na biblioteca por 1 ano (365 dias).
+			</p>
+			<div class="limits-grid">
+				<label class="field-box">
+					<span>Máximo de projetos (Plano Free)</span>
+					<input type="number" min="1" max="500" bind:value={maxProjectsFreeDraft} />
+				</label>
+				<label class="field-box">
+					<span>Máximo de projetos (Plano Pro / Paid)</span>
+					<input type="number" min="1" max="5000" bind:value={maxProjectsPaidDraft} />
+				</label>
+			</div>
+			<div style="margin-top: 0.85rem; display:flex; justify-content:flex-end;">
+				<button
+					type="button"
+					class="btn btn-primary"
+					disabled={saving}
+					onclick={async () => {
+						if (!token) return;
+						saving = true;
+						errorMsg = null;
+						successMsg = null;
+						try {
+							const res = await api.updateAdminProjectLimits(token, maxProjectsFreeDraft, maxProjectsPaidDraft, appState.adminKey);
+							appState.maxProjectsFree = res.maxProjectsFree;
+							appState.maxProjectsPaid = res.maxProjectsPaid;
+							successMsg = `Limites atualizados: Free até ${res.maxProjectsFree} projeto(s) · Pro até ${res.maxProjectsPaid} projeto(s).`;
+						} catch (e) {
+							errorMsg = toUserSafeError(e, appState.locale);
+						} finally {
+							saving = false;
+						}
+					}}
+				>
+					💾 {saving ? 'Salvando...' : 'Salvar Limite de Projetos'}
+				</button>
+			</div>
+		</section>
+
 		<section class="card">
 			<h3>🪙 Custos de Créditos por Atividade</h3>
 			<div class="table-wrap">

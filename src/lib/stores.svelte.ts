@@ -80,6 +80,27 @@ class AppState {
 	projectTotalEdits = $state<number>(0);
 	projectCreditsSpent = $state<number>(0);
 
+	// Limites de projetos salvos (configuráveis pelo Admin) e modal de créditos esgotados
+	maxProjectsFree = $state<number>(3);
+	maxProjectsPaid = $state<number>(30);
+	outOfCreditsModalOpen = $state<boolean>(false);
+
+	get maxProjectsForCurrentUser(): number {
+		if (this.user?.isAdmin || this.user?.planTier === 'Paid') return this.maxProjectsPaid;
+		return this.maxProjectsFree;
+	}
+
+	triggerOutOfCreditsModal() {
+		if (!this.user) return;
+		this.outOfCreditsModalOpen = true;
+	}
+
+	checkCreditsDepleted(balance?: number | null) {
+		if (this.user && typeof balance === 'number' && balance <= 0) {
+			this.outOfCreditsModalOpen = true;
+		}
+	}
+
 	// Overlay global de carregamento com fundo desfocado para etapas finais que levam ao download
 	globalLoadingActive = $state<boolean>(false);
 	globalLoadingLabel = $state<string>('');
@@ -107,14 +128,16 @@ class AppState {
 				'Preparing your final result for download. Please wait a moment.',
 				'Preparando el resultado final para descargar. Espera unos instantes.'
 			);
-		this.globalLoadingProgress = 12;
+		this.globalLoadingProgress = 6;
 		this.globalLoadingTimer = setInterval(() => {
-			if (this.globalLoadingProgress < 72) {
-				this.globalLoadingProgress = Math.min(72, this.globalLoadingProgress + 8);
-			} else if (this.globalLoadingProgress < 92) {
-				this.globalLoadingProgress = Math.min(92, this.globalLoadingProgress + 2);
+			if (this.globalLoadingProgress < 45) {
+				this.globalLoadingProgress = Math.min(45, this.globalLoadingProgress + 3);
+			} else if (this.globalLoadingProgress < 78) {
+				this.globalLoadingProgress = Math.min(78, this.globalLoadingProgress + 2);
+			} else if (this.globalLoadingProgress < 94) {
+				this.globalLoadingProgress = Math.min(94, this.globalLoadingProgress + 1);
 			}
-		}, 380);
+		}, 750);
 	}
 
 	stopGlobalLoading() {
@@ -234,7 +257,17 @@ class AppState {
 	}
 
 	async refreshPublicData() {
-		await Promise.all([this.loadCatalog(), this.loadHealth()]);
+		await Promise.all([this.loadCatalog(), this.loadHealth(), this.loadPortalLimits()]);
+	}
+
+	async loadPortalLimits() {
+		try {
+			const lim = await api.getPortalLimits();
+			if (lim?.maxProjectsFree > 0) this.maxProjectsFree = lim.maxProjectsFree;
+			if (lim?.maxProjectsPaid > 0) this.maxProjectsPaid = lim.maxProjectsPaid;
+		} catch {
+			// mantém valores padrão (3 Free / 30 Paid)
+		}
 	}
 
 	async loadCatalog() {
@@ -457,23 +490,43 @@ class AppState {
 
 		// Atingiu o limite do ciclo (2ª tentativa formato = 1/2/4 cr | 4ª tentativa IA = 2 cr | 8ª tentativa normal = 1 cr) -> debita via MainApi
 		if (this.token) {
+			if (this.user && this.user.creditBalance < creditCost) {
+				this.triggerOutOfCreditsModal();
+				throw new Error(
+					this.L(
+						'Saldo de créditos insuficiente para concluir esta ação.',
+						'Insufficient credit balance to complete this action.',
+						'Saldo de créditos insuficiente para completar esta acción.'
+					)
+				);
+			}
 			const cycleNumber = this.projectCreditsSpent + 1;
 			const safeLayer = layerKey ? `:${layerKey}` : '';
 			const extRef = `project:${this.projectId}:${kind}${safeLayer}:cycle:${cycleNumber}:${Date.now()}`;
-			const tx = await api.consumeMyCredits(
-				this.token,
-				creditCost,
-				isAi
-					? `IA (${cycleLimit} tentativas · ${creditCost} créditos): ${reason}`
-					: isConverter
-						? `Troca de formato (${cycleLimit} tentativas · ${creditCost} crédito(s)): ${reason}`
-						: `Processamento (${cycleLimit} tentativas · ${creditCost} créditos): ${reason}`,
-				extRef
-			);
+			let tx;
+			try {
+				tx = await api.consumeMyCredits(
+					this.token,
+					creditCost,
+					isAi
+						? `IA (${cycleLimit} tentativas · ${creditCost} créditos): ${reason}`
+						: isConverter
+							? `Troca de formato (${cycleLimit} tentativas · ${creditCost} crédito(s)): ${reason}`
+							: `Processamento (${cycleLimit} tentativas · ${creditCost} créditos): ${reason}`,
+					extRef
+				);
+			} catch (err) {
+				const msg = err instanceof Error ? err.message.toLowerCase() : '';
+				if (msg.includes('insuficien') || msg.includes('crédit') || msg.includes('credit') || msg.includes('402')) {
+					this.triggerOutOfCreditsModal();
+				}
+				throw err;
+			}
 
 			if (this.user) {
 				this.user = { ...this.user, creditBalance: tx.balanceAfter };
 			}
+			this.checkCreditsDepleted(tx.balanceAfter);
 			if (this.creditsSummary) {
 				this.creditsSummary = {
 					...this.creditsSummary,
@@ -533,6 +586,7 @@ class AppState {
 			if (this.user) {
 				this.user = { ...this.user, creditBalance: tx.balanceAfter };
 			}
+			this.checkCreditsDepleted(tx.balanceAfter);
 			if (this.creditsSummary) {
 				this.creditsSummary = {
 					...this.creditsSummary,
@@ -555,11 +609,31 @@ class AppState {
 	 */
 	async chargePremiumCredits(amount: number, reason: string, refTag: string): Promise<void> {
 		if (!this.token || amount <= 0) return;
+		if (this.user && this.user.creditBalance < amount) {
+			this.triggerOutOfCreditsModal();
+			throw new Error(
+				this.L(
+					'Saldo de créditos insuficiente para esta ação.',
+					'Insufficient credit balance for this action.',
+					'Saldo de créditos insuficiente para esta acción.'
+				)
+			);
+		}
 		const extRef = `premium:${this.projectId}:${refTag}:${Date.now()}`;
-		const tx = await api.consumeMyCredits(this.token, amount, `${reason} (${amount} créditos)`, extRef);
+		let tx;
+		try {
+			tx = await api.consumeMyCredits(this.token, amount, `${reason} (${amount} créditos)`, extRef);
+		} catch (err) {
+			const msg = err instanceof Error ? err.message.toLowerCase() : '';
+			if (msg.includes('insuficien') || msg.includes('crédit') || msg.includes('credit') || msg.includes('402')) {
+				this.triggerOutOfCreditsModal();
+			}
+			throw err;
+		}
 		if (this.user) {
 			this.user = { ...this.user, creditBalance: tx.balanceAfter };
 		}
+		this.checkCreditsDepleted(tx.balanceAfter);
 		if (this.creditsSummary) {
 			this.creditsSummary = {
 				...this.creditsSummary,

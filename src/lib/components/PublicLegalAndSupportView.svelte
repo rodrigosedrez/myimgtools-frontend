@@ -1,10 +1,35 @@
 <script lang="ts">
 	import { appState } from '$lib/stores.svelte';
+	import { buildLocalizedUrl, localeToLangSlug } from '$lib/i18n';
 
 	let { mode }: { mode: 'termos' | 'faq' | 'contato' } = $props();
+
+	let langSlug = $derived(localeToLangSlug(appState.locale));
+
+	function goBack() {
+		if (typeof window !== 'undefined' && window.history.length > 1) {
+			window.history.back();
+		} else if (typeof window !== 'undefined') {
+			window.location.href = buildLocalizedUrl(langSlug, 'inicio');
+		}
+	}
 </script>
 
 <section class="card public-doc-card">
+	<div class="doc-nav-bar">
+		<button type="button" class="btn btn-secondary doc-back-btn" onclick={goBack}>
+			← {appState.L('Voltar', 'Back', 'Volver')}
+		</button>
+		<div class="doc-nav-links">
+			<a class="btn btn-secondary doc-nav-link" href={buildLocalizedUrl(langSlug, 'inicio')}>
+				🏠 {appState.L('Ir para o Início', 'Go to Home', 'Ir al Inicio')}
+			</a>
+			<a class="btn btn-primary doc-nav-link" href={buildLocalizedUrl(langSlug, 'planos')}>
+				💳 {appState.L('Ver Planos', 'View Plans', 'Ver Planes')}
+			</a>
+		</div>
+	</div>
+
 	{#if mode === 'termos'}
 		<h2>📜 {appState.L('Termos de Uso — MyImgTools', 'Terms of Service — MyImgTools', 'Términos de Uso — MyImgTools')}</h2>
 		<p class="muted" style="margin-bottom: 1rem;">
@@ -112,6 +137,17 @@
 					)}
 				</p>
 			</details>
+
+			<details class="faq-item">
+				<summary>{appState.L('Por quanto tempo meus arquivos ficam salvos se eu cancelar o Plano Pro?', 'How long are my library files kept if I cancel the Pro Plan?', '¿Cuánto tiempo se conservan mis archivos si cancelo el Plan Pro?')}</summary>
+				<p>
+					{appState.L(
+						'Usuários pagantes (Plano Pro) que cancelarem ou deixarem de renovar a assinatura mantêm automaticamente todos os seus arquivos salvos na biblioteca por até 1 ano (365 dias) em nosso sistema, para que você possa baixar ou reativar sua conta com tranquilidade. Já contas exclusivamente gratuitas mantêm até 4 arquivos por 30 dias.',
+						'Paying (Pro Plan) users who cancel or stop renewing automatically keep all their existing library files stored in our system for up to 1 year (365 days), giving you plenty of time to download them or reactivate. Free-only accounts store up to 4 files for 30 days.',
+						'Los usuarios de pago (Plan Pro) que cancelen o dejen de renovar conservan automáticamente todos sus archivos guardados en la biblioteca hasta por 1 año (365 días) en nuestro sistema. Las cuentas exclusivamente gratuitas guardan hasta 4 archivos durante 30 días.'
+					)}
+				</p>
+			</details>
 		</div>
 	{:else}
 		<h2>✉️ {appState.L('Contato & Suporte', 'Contact & Support', 'Contacto y Soporte')}</h2>
@@ -140,9 +176,45 @@
 			</div>
 		</div>
 	{/if}
+
+	<div class="doc-nav-bar doc-nav-bottom">
+		<button type="button" class="btn btn-secondary doc-back-btn" onclick={goBack}>
+			← {appState.L('Voltar para a página anterior', 'Back to previous page', 'Volver a la página anterior')}
+		</button>
+		<a class="btn btn-primary doc-nav-link" href={buildLocalizedUrl(langSlug, 'inicio')}>
+			✨ {appState.L('Retornar ao Estúdio', 'Return to Studio', 'Volver al Estudio')}
+		</a>
+	</div>
 </section>
 
 <style>
+	.doc-nav-bar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.6rem;
+		padding-bottom: 0.75rem;
+		border-bottom: 1px solid var(--border);
+	}
+	.doc-nav-bottom {
+		padding-bottom: 0;
+		padding-top: 0.85rem;
+		margin-top: 0.5rem;
+		border-bottom: none;
+		border-top: 1px solid var(--border);
+	}
+	.doc-nav-links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+	.doc-back-btn,
+	.doc-nav-link {
+		text-decoration: none;
+		font-size: 0.84rem;
+		padding: 0.45rem 0.85rem;
+	}
 	.public-doc-card {
 		display: flex;
 		flex-direction: column;

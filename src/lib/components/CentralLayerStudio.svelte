@@ -452,7 +452,7 @@
 					frameChildBlobs,
 					layers: serializedLayers
 				}
-			});
+			}, appState.maxProjectsForCurrentUser);
 			await refreshSavedProjects();
 			studioInfo = appState.L(
 				`Projeto "${safeTitle}" salvo com sucesso!`,
@@ -460,7 +460,17 @@
 				`¡Proyecto "${safeTitle}" guardado con éxito!`
 			);
 		} catch (err) {
-			studioError = toUserSafeError(err, appState.locale);
+			const msg = err instanceof Error ? err.message : '';
+			if (msg.startsWith('PROJECT_LIMIT_REACHED:')) {
+				const max = appState.maxProjectsForCurrentUser;
+				studioError = appState.L(
+					`Limite máximo de ${max} projeto(s) salvos atingido para o seu plano. Exclua um projeto antigo ou faça upgrade para o Plano Pro.`,
+					`Maximum limit of ${max} saved project(s) reached for your plan. Delete an old project or upgrade to the Pro Plan.`,
+					`Límite máximo de ${max} proyecto(s) guardados alcanzado para tu plan. Elimina un proyecto antiguo o pásate al Plan Pro.`
+				);
+			} else {
+				studioError = toUserSafeError(err, appState.locale);
+			}
 		} finally {
 			savingProject = false;
 		}

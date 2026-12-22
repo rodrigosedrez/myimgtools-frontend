@@ -2218,5 +2218,26 @@ export const api = {
 			body: JSON.stringify(payload)
 		});
 		return parseJsonOrThrow(res);
+	},
+
+	async getPortalLimits(): Promise<{ maxProjectsFree: number; maxProjectsPaid: number; paidPostCancelRetentionDays: number }> {
+		const res = await fetch(`${API_BASE}/api/v1/billing/limits`);
+		return parseJsonOrThrow(res);
+	},
+
+	async updateAdminProjectLimits(
+		token: string,
+		maxProjectsFree: number,
+		maxProjectsPaid: number,
+		adminKey?: string
+	): Promise<{ saved: boolean; maxProjectsFree: number; maxProjectsPaid: number }> {
+		const headers: Record<string, string> = { 'Content-Type': 'application/json', ...authHeaders(token) };
+		if (adminKey) headers['X-Admin-Key'] = adminKey;
+		const res = await fetch(`${API_BASE}/api/v1/admin/settings/project-limits`, {
+			method: 'PUT',
+			headers,
+			body: JSON.stringify({ maxProjectsFree, maxProjectsPaid })
+		});
+		return parseJsonOrThrow(res);
 	}
 };

@@ -64,9 +64,31 @@ export async function listStudioProjects<TState = unknown>(
 }
 
 export async function saveStudioProject<TState = unknown>(
-	project: SavedStudioProject<TState>
+	project: SavedStudioProject<TState>,
+	maxProjectsLimit?: number
 ): Promise<SavedStudioProject<TState>> {
 	const db = await openProjectsDb();
+
+	if (typeof maxProjectsLimit === 'number' && maxProjectsLimit > 0) {
+		const existingAll = await new Promise<SavedStudioProject[]>((resolve, reject) => {
+			const tx = db.transaction(STORE_NAME, 'readonly');
+			const store = tx.objectStore(STORE_NAME);
+			const req = store.getAll();
+			req.onsuccess = () => {
+				const all = ((req.result as SavedStudioProject[]) ?? []).filter(
+					(p) => (p.userId || 'guest') === (project.userId || 'guest')
+				);
+				resolve(all);
+			};
+			req.onerror = () => reject(req.error ?? new Error('Erro ao verificar limite de projetos.'));
+		});
+
+		const isUpdatingExisting = existingAll.some((p) => p.id === project.id);
+		if (!isUpdatingExisting && existingAll.length >= maxProjectsLimit) {
+			throw new Error(`PROJECT_LIMIT_REACHED:${existingAll.length}:${maxProjectsLimit}`);
+		}
+	}
+
 	return await new Promise((resolve, reject) => {
 		const tx = db.transaction(STORE_NAME, 'readwrite');
 		const store = tx.objectStore(STORE_NAME);
