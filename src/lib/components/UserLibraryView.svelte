@@ -166,7 +166,7 @@
 		return result;
 	});
 
-	export async function loadLibrary() {
+	export async function loadLibrary(preferredSelectId?: string | null) {
 		if (!token) return;
 		loading = true;
 		errorMsg = null;
@@ -185,7 +185,10 @@
 			expandedCategories = nextCats;
 			expandedSubFolders = nextSubs;
 
-			if (selectedItem) {
+			if (preferredSelectId) {
+				const preferred = data.items.find((x) => x.id === preferredSelectId) ?? null;
+				selectedItem = preferred ?? data.items[0] ?? null;
+			} else if (selectedItem) {
 				const stillThere = data.items.find((x) => x.id === selectedItem?.id) ?? null;
 				if (!stillThere) {
 					selectedItem = data.items[0] ?? null;
@@ -414,13 +417,35 @@
 		if (!token) return;
 		errorMsg = null;
 		infoMsg = null;
+
+		// Calcula o arquivo logo acima na ordem visual da árvore; se não houver acima, pega o logo abaixo
+		let nextPreferredId: string | null = null;
+		const wasSelected = selectedItem?.id === item.id;
+		if (wasSelected) {
+			const visualOrder: UserLibraryItemDto[] = [];
+			for (const cat of treeNodes) {
+				for (const sub of cat.subFolders) {
+					for (const entry of sub.items) {
+						visualOrder.push(entry);
+					}
+				}
+			}
+			const list = visualOrder.length > 0 ? visualOrder : filteredItems;
+			const idx = list.findIndex((x) => x.id === item.id);
+			if (idx > 0) {
+				nextPreferredId = list[idx - 1].id;
+			} else if (idx === 0 && list.length > 1) {
+				nextPreferredId = list[1].id;
+			}
+		}
+
 		try {
 			await api.deleteLibraryItem(token, item.id);
-			if (selectedItem?.id === item.id) {
+			if (wasSelected) {
 				selectedItem = null;
 				previewBlob = null;
 			}
-			await loadLibrary();
+			await loadLibrary(nextPreferredId);
 			infoMsg = `"${item.title}" removido da biblioteca.`;
 		} catch (err) {
 			errorMsg = toUserSafeError(err, appState.locale);
@@ -1066,6 +1091,37 @@
 		padding: 0.95rem;
 		max-height: 760px;
 		overflow-y: auto;
+		scrollbar-width: thin;
+		scrollbar-color: var(--brand-primary) color-mix(in srgb, var(--brand-primary) 10%, var(--surface-2));
+	}
+
+	.library-tree-pane::-webkit-scrollbar,
+	.library-shell ::-webkit-scrollbar {
+		width: 8px;
+		height: 8px;
+	}
+
+	.library-tree-pane::-webkit-scrollbar-track,
+	.library-shell ::-webkit-scrollbar-track {
+		background: color-mix(in srgb, var(--brand-primary) 10%, var(--surface-2));
+		border-radius: 999px;
+		margin: 6px 0;
+	}
+
+	.library-tree-pane::-webkit-scrollbar-thumb,
+	.library-shell ::-webkit-scrollbar-thumb {
+		background: var(--brand-gradient);
+		border-radius: 999px;
+		border: 2px solid transparent;
+		background-clip: content-box;
+		min-height: 36px;
+	}
+
+	.library-tree-pane::-webkit-scrollbar-thumb:hover,
+	.library-shell ::-webkit-scrollbar-thumb:hover {
+		background: color-mix(in srgb, var(--brand-accent) 40%, var(--brand-primary));
+		border: 1px solid transparent;
+		background-clip: content-box;
 	}
 
 	.tree-pane-header {
