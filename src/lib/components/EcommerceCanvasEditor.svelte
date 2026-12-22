@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { resolveBrowserSafePreview } from '$lib/localThumbnailCache';
+	import { UNIVERSAL_IMAGE_ACCEPT, resolveBrowserSafePreview } from '$lib/localThumbnailCache';
 	import { appState } from '$lib/stores.svelte';
 	import ToneAdjustmentsPanel from '$lib/components/ToneAdjustmentsPanel.svelte';
+	import ColorPalettePicker from '$lib/components/ColorPalettePicker.svelte';
 	import { applyToneAdjustmentsToCanvas } from '$lib/imageAdjustments';
 	import {
 		beginPinchGesture,
@@ -52,6 +53,47 @@
 	let brightness = $state(100);
 	let contrast = $state(100);
 	let gamma = $state(1);
+
+	// Manipulação de Fundo: Contextual Automático | Sólido (Cores) | Carregar Imagem de Fundo
+	type EcomBgMode = 'auto' | 'solid' | 'image';
+	let bgMode = $state<EcomBgMode>('auto');
+	let solidBgColor = $state<string>('#FFFFFF');
+	let customBgImg = $state<HTMLImageElement | null>(null);
+	let customBgUrl = $state<string | null>(null);
+	let customBgName = $state<string | null>(null);
+	let customBgInput: HTMLInputElement | null = $state(null);
+
+	async function handleUploadCustomBg(e: Event) {
+		const input = e.currentTarget as HTMLInputElement;
+		const f = input.files?.[0];
+		if (!f) return;
+		try {
+			const safe = await resolveBrowserSafePreview(f, { maxDim: 2048 });
+			const nextUrl = safe?.url ?? URL.createObjectURL(f);
+			const img = await loadImage(nextUrl);
+			if (customBgUrl) {
+				try { URL.revokeObjectURL(customBgUrl); } catch {}
+			}
+			customBgUrl = nextUrl;
+			customBgImg = img;
+			customBgName = f.name;
+			bgMode = 'image';
+		} catch {
+			// ignora imagem inválida
+		} finally {
+			input.value = '';
+		}
+	}
+
+	function clearCustomBg() {
+		if (customBgUrl) {
+			try { URL.revokeObjectURL(customBgUrl); } catch {}
+		}
+		customBgUrl = null;
+		customBgImg = null;
+		customBgName = null;
+		if (bgMode === 'image') bgMode = 'auto';
+	}
 
 	// Cores amostradas das bordas da imagem original para fundo contextual automático
 	interface BorderPalette {
@@ -148,6 +190,9 @@
 		const b = brightness;
 		const c = contrast;
 		const g = gamma;
+		const mode = bgMode;
+		const sColor = solidBgColor;
+		const cBg = customBgImg;
 
 		if (!img || !canvas) return;
 
@@ -159,7 +204,18 @@
 		if (canvas.width !== cw) canvas.width = cw;
 		if (canvas.height !== ch) canvas.height = ch;
 
-		renderComposition(canvas, img, cw, ch, x, y, s, palette, { brightness: b, contrast: c, gamma: g });
+		renderComposition(
+			canvas,
+			img,
+			cw,
+			ch,
+			x,
+			y,
+			s,
+			palette,
+			{ brightness: b, contrast: c, gamma: g },
+			{ mode, solidColor: sColor, customImg: cBg }
+		);
 	});
 
 	function loadImage(src: string): Promise<HTMLImageElement> {
@@ -283,56 +339,75 @@
 		yPct: number,
 		sPct: number,
 		palette: BorderPalette,
-		tone?: { brightness: number; contrast: number; gamma: number }
+		tone?: { brightness: number; contrast: number; gamma: number },
+		bgOpts?: { mode: EcomBgMode; solidColor: string; customImg: HTMLImageElement | null }
 	) {
 		const ctx = canvas.getContext('2d');
 		if (!ctx) return;
 
 		ctx.clearRect(0, 0, cw, ch);
 
-		// 1. Base contextual com gradiente vertical + horizontal fiel às bordas da foto original
-		const vGrad = ctx.createLinearGradient(0, 0, 0, ch);
-		vGrad.addColorStop(0, palette.top);
-		vGrad.addColorStop(0.5, palette.avg);
-		vGrad.addColorStop(1, palette.bottom);
-		ctx.fillStyle = vGrad;
-		ctx.fillRect(0, 0, cw, ch);
+		const effectiveMode: EcomBgMode =
+			bgOpts?.mode === 'image' && bgOpts.customImg
+				? 'image'
+				: bgOpts?.mode === 'solid'
+					? 'solid'
+					: 'auto';
 
-		const hGrad = ctx.createLinearGradient(0, 0, cw, 0);
-		hGrad.addColorStop(0, palette.left);
-		hGrad.addColorStop(0.5, 'rgba(0,0,0,0)');
-		hGrad.addColorStop(1, palette.right);
-		ctx.save();
-		ctx.globalAlpha = 0.45;
-		ctx.fillStyle = hGrad;
-		ctx.fillRect(0, 0, cw, ch);
-		ctx.restore();
-
-		// 2. Extensão ambiente desfocada da própria cena para manter textura e iluminação reais
-		if (!palette.isTransparentBorder) {
-			ctx.save();
-			const blurPx = Math.max(18, Math.round(Math.max(cw, ch) * 0.055));
-			ctx.filter = `blur(${blurPx}px) saturate(1.06)`;
-			ctx.globalAlpha = 0.68;
-			const coverScale = Math.max(cw / Math.max(1, img.naturalWidth), ch / Math.max(1, img.naturalHeight)) * 1.18;
-			const bgW = img.naturalWidth * coverScale;
-			const bgH = img.naturalHeight * coverScale;
-			ctx.drawImage(img, (cw - bgW) / 2, (ch - bgH) / 2, bgW, bgH);
-			ctx.restore();
-
-			// Véu suave com a cor média das bordas para uniformizar transições
-			ctx.save();
-			ctx.globalAlpha = 0.34;
-			ctx.fillStyle = palette.avg;
+		if (effectiveMode === 'solid') {
+			ctx.fillStyle = bgOpts?.solidColor || '#FFFFFF';
 			ctx.fillRect(0, 0, cw, ch);
-			ctx.restore();
+		} else if (effectiveMode === 'image' && bgOpts?.customImg) {
+			const bgImg = bgOpts.customImg;
+			const coverScale = Math.max(cw / Math.max(1, bgImg.naturalWidth), ch / Math.max(1, bgImg.naturalHeight));
+			const bgW = bgImg.naturalWidth * coverScale;
+			const bgH = bgImg.naturalHeight * coverScale;
+			ctx.drawImage(bgImg, (cw - bgW) / 2, (ch - bgH) / 2, bgW, bgH);
 		} else {
-			// Recorte transparente: iluminação radial suave de estúdio
-			const rad = ctx.createRadialGradient(cw * 0.5, ch * 0.46, cw * 0.08, cw * 0.5, ch * 0.5, Math.max(cw, ch) * 0.72);
-			rad.addColorStop(0, '#ffffff');
-			rad.addColorStop(1, '#e6ecf5');
-			ctx.fillStyle = rad;
+			// 1. Base contextual com gradiente vertical + horizontal fiel às bordas da foto original
+			const vGrad = ctx.createLinearGradient(0, 0, 0, ch);
+			vGrad.addColorStop(0, palette.top);
+			vGrad.addColorStop(0.5, palette.avg);
+			vGrad.addColorStop(1, palette.bottom);
+			ctx.fillStyle = vGrad;
 			ctx.fillRect(0, 0, cw, ch);
+
+			const hGrad = ctx.createLinearGradient(0, 0, cw, 0);
+			hGrad.addColorStop(0, palette.left);
+			hGrad.addColorStop(0.5, 'rgba(0,0,0,0)');
+			hGrad.addColorStop(1, palette.right);
+			ctx.save();
+			ctx.globalAlpha = 0.45;
+			ctx.fillStyle = hGrad;
+			ctx.fillRect(0, 0, cw, ch);
+			ctx.restore();
+
+			// 2. Extensão ambiente desfocada da própria cena para manter textura e iluminação reais
+			if (!palette.isTransparentBorder) {
+				ctx.save();
+				const blurPx = Math.max(18, Math.round(Math.max(cw, ch) * 0.055));
+				ctx.filter = `blur(${blurPx}px) saturate(1.06)`;
+				ctx.globalAlpha = 0.68;
+				const coverScale = Math.max(cw / Math.max(1, img.naturalWidth), ch / Math.max(1, img.naturalHeight)) * 1.18;
+				const bgW = img.naturalWidth * coverScale;
+				const bgH = img.naturalHeight * coverScale;
+				ctx.drawImage(img, (cw - bgW) / 2, (ch - bgH) / 2, bgW, bgH);
+				ctx.restore();
+
+				// Véu suave com a cor média das bordas para uniformizar transições
+				ctx.save();
+				ctx.globalAlpha = 0.34;
+				ctx.fillStyle = palette.avg;
+				ctx.fillRect(0, 0, cw, ch);
+				ctx.restore();
+			} else {
+				// Recorte transparente: iluminação radial suave de estúdio
+				const rad = ctx.createRadialGradient(cw * 0.5, ch * 0.46, cw * 0.08, cw * 0.5, ch * 0.5, Math.max(cw, ch) * 0.72);
+				rad.addColorStop(0, '#ffffff');
+				rad.addColorStop(1, '#e6ecf5');
+				ctx.fillStyle = rad;
+				ctx.fillRect(0, 0, cw, ch);
+			}
 		}
 
 		// 3. Desenha a foto principal na posição e tamanho escolhidos pelo usuário
@@ -349,8 +424,8 @@
 		} else {
 			ctx.drawImage(img, drawX, drawY, drawW, drawH);
 
-			// Se a imagem foi reduzida dentro do quadro, suaviza levemente o encontro das bordas com o fundo contextual
-			if (sPct < 96) {
+			// Se a imagem foi reduzida no modo contextual automático, suaviza levemente o encontro das bordas
+			if (effectiveMode === 'auto' && sPct < 96) {
 				const feather = Math.max(6, Math.round(Math.min(drawW, drawH) * 0.045));
 				ctx.save();
 				ctx.strokeStyle = palette.avg;
@@ -381,11 +456,18 @@
 		off.width = outW;
 		off.height = outH;
 
-		renderComposition(off, loadedImg, outW, outH, posX, posY, scalePct, borderPalette, {
-			brightness,
-			contrast,
-			gamma
-		});
+		renderComposition(
+			off,
+			loadedImg,
+			outW,
+			outH,
+			posX,
+			posY,
+			scalePct,
+			borderPalette,
+			{ brightness, contrast, gamma },
+			{ mode: bgMode, solidColor: solidBgColor, customImg: customBgImg }
+		);
 
 		const blob = await new Promise<Blob | null>((resolve) => off.toBlob((b) => resolve(b), 'image/png', 0.96));
 		if (!blob) return file;
@@ -574,8 +656,75 @@
 		</div>
 	</div>
 
-	<!-- CONTROLES RÁPIDOS DE ESCALA, POSIÇÃO, LUZ/COR E TROCA DE IMAGEM -->
+	<!-- CONTROLES RÁPIDOS DE FUNDO, ESCALA, POSIÇÃO, LUZ/COR E TROCA DE IMAGEM -->
 	<div class="ecom-editor-controls">
+		<div class="ecom-bg-panel">
+			<div class="ecom-bg-header">
+				<strong>🎨 {appState.L('Fundo da Cena', 'Scene Background', 'Fondo de la Escena')}</strong>
+				<div class="ecom-bg-mode-tabs">
+					<button
+						type="button"
+						class="ecom-bg-tab"
+						class:active={bgMode === 'auto'}
+						onclick={() => (bgMode = 'auto')}
+					>
+						✨ {appState.L('Contextual Automático', 'Auto Contextual', 'Contextual Automático')}
+					</button>
+					<button
+						type="button"
+						class="ecom-bg-tab"
+						class:active={bgMode === 'solid'}
+						onclick={() => (bgMode = 'solid')}
+					>
+						🎨 {appState.L('Fundo Sólido', 'Solid Color', 'Fondo Sólido')}
+					</button>
+					<button
+						type="button"
+						class="ecom-bg-tab"
+						class:active={bgMode === 'image'}
+						onclick={() => {
+							bgMode = 'image';
+							if (!customBgImg) customBgInput?.click();
+						}}
+					>
+						🖼️ {appState.L('Carregar Fundo', 'Upload Background', 'Cargar Fondo')}
+					</button>
+				</div>
+			</div>
+
+			<input
+				bind:this={customBgInput}
+				type="file"
+				accept={UNIVERSAL_IMAGE_ACCEPT}
+				style="display: none;"
+				onchange={handleUploadCustomBg}
+			/>
+
+			{#if bgMode === 'solid'}
+				<div class="ecom-bg-sub">
+					<ColorPalettePicker
+						value={solidBgColor}
+						onChange={(hex) => (solidBgColor = hex)}
+						label={appState.L('Cor do fundo sólido', 'Solid background color', 'Color de fondo sólido')}
+					/>
+				</div>
+			{:else if bgMode === 'image'}
+				<div class="ecom-bg-sub ecom-bg-upload-row">
+					<button type="button" class="btn btn-secondary" onclick={() => customBgInput?.click()}>
+						📁 {customBgImg
+							? appState.L('Trocar imagem de fundo', 'Change background image', 'Cambiar imagen de fondo')
+							: appState.L('Selecionar imagem de fundo', 'Select background image', 'Seleccionar imagen de fondo')}
+					</button>
+					{#if customBgName}
+						<span class="badge mono ecom-bg-filename">{customBgName}</span>
+						<button type="button" class="btn" onclick={clearCustomBg}>
+							🗑️ {appState.L('Remover fundo', 'Remove background', 'Quitar fondo')}
+						</button>
+					{/if}
+				</div>
+			{/if}
+		</div>
+
 		<ToneAdjustmentsPanel bind:brightness bind:contrast bind:gamma compact />
 
 		<div class="ecom-scale-field">
@@ -810,6 +959,63 @@
 	}
 	.ecom-stage {
 		touch-action: none;
+	}
+	.ecom-bg-panel {
+		display: flex;
+		flex-direction: column;
+		gap: 0.55rem;
+		padding: 0.65rem 0.75rem;
+		border-radius: 12px;
+		background: var(--surface);
+		border: 1px solid var(--border);
+	}
+	.ecom-bg-header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+		font-size: 0.82rem;
+	}
+	.ecom-bg-mode-tabs {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+	}
+	.ecom-bg-tab {
+		padding: 0.36rem 0.68rem;
+		border-radius: 9px;
+		border: 1px solid var(--border);
+		background: var(--surface-2);
+		color: var(--text);
+		font-size: 0.76rem;
+		font-weight: 700;
+		cursor: pointer;
+		transition: border-color 0.15s ease, background 0.15s ease;
+	}
+	.ecom-bg-tab:hover {
+		border-color: var(--brand-primary);
+	}
+	.ecom-bg-tab.active {
+		background: color-mix(in srgb, var(--brand-primary) 20%, var(--surface));
+		border-color: var(--brand-primary);
+		color: var(--brand-accent);
+	}
+	.ecom-bg-sub {
+		padding-top: 0.35rem;
+		border-top: 1px dashed var(--border);
+	}
+	.ecom-bg-upload-row {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 0.45rem;
+	}
+	.ecom-bg-filename {
+		max-width: 240px;
+		overflow-wrap: anywhere;
+		word-break: break-word;
+		white-space: normal;
 	}
 	.ecom-editor-shell,
 	.ecom-stage-wrap,
