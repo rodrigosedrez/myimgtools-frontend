@@ -16,7 +16,7 @@ export interface SeoMetadata {
 	jsonLd: Record<string, unknown>[];
 }
 
-const PRIVATE_SECTIONS: Set<SectionKey> = new Set(['conta', 'biblioteca']);
+const PRIVATE_SECTIONS: Set<SectionKey> = new Set(['conta', 'biblioteca', 'configuracoes']);
 
 const SECTION_SEO: Record<
 	SupportedLocale,
@@ -104,6 +104,36 @@ const SECTION_SEO: Record<
 			description: 'Gerencie sua conta, senha, conexões sociais e histórico de créditos.',
 			keywords: 'conta myimgtools, extrato de créditos',
 			breadcrumb: 'Conta'
+		},
+		privacidade: {
+			title: 'Política de Privacidade (LGPD) | MyImgTools',
+			description: 'Saiba como o MyImgTools protege seus dados pessoais, arquivos processados, cookies e direitos previstos na LGPD.',
+			keywords: 'política de privacidade myimgtools, lgpd, proteção de dados',
+			breadcrumb: 'Privacidade'
+		},
+		termos: {
+			title: 'Termos de Uso | MyImgTools',
+			description: 'Consulte os Termos de Uso, regras de créditos, assinaturas, propriedade intelectual e retenção de arquivos do MyImgTools.',
+			keywords: 'termos de uso myimgtools, condições de serviço',
+			breadcrumb: 'Termos de Uso'
+		},
+		faq: {
+			title: 'Perguntas Frequentes (FAQ) | MyImgTools',
+			description: 'Tire dúvidas sobre créditos, formatos de e-commerce, remoção de fundo com IA, planos, cancelamento e retenção de arquivos.',
+			keywords: 'faq myimgtools, dúvidas frequentes, ajuda edição de imagem ia',
+			breadcrumb: 'FAQ'
+		},
+		contato: {
+			title: 'Contato e Suporte | MyImgTools',
+			description: 'Entre em contato com a equipe do MyImgTools para suporte técnico, dúvidas sobre planos, parcerias ou privacidade.',
+			keywords: 'contato myimgtools, suporte técnico',
+			breadcrumb: 'Contato'
+		},
+		configuracoes: {
+			title: 'Configurações do Administrador | MyImgTools',
+			description: 'Painel restrito de administração do MyImgTools.',
+			keywords: 'admin',
+			breadcrumb: 'Configurações'
 		}
 	},
 	'en-US': {
@@ -188,6 +218,36 @@ const SECTION_SEO: Record<
 			description: 'Manage your account security, linked logins and credit history.',
 			keywords: 'account settings, credit history',
 			breadcrumb: 'Account'
+		},
+		privacidade: {
+			title: 'Privacy Policy (GDPR / CCPA) | MyImgTools',
+			description: 'Learn how MyImgTools protects your personal data, uploaded media, cookies and privacy rights under GDPR and CCPA.',
+			keywords: 'myimgtools privacy policy, gdpr, ccpa, data protection',
+			breadcrumb: 'Privacy Policy'
+		},
+		termos: {
+			title: 'Terms of Service | MyImgTools',
+			description: 'Review MyImgTools Terms of Service, credit usage, subscriptions, intellectual property and library retention policies.',
+			keywords: 'myimgtools terms of service, user agreement',
+			breadcrumb: 'Terms of Service'
+		},
+		faq: {
+			title: 'Frequently Asked Questions (FAQ) | MyImgTools',
+			description: 'Find answers about credits, e-commerce photo packs, AI background removal, billing plans and file retention.',
+			keywords: 'myimgtools faq, help center, ai image studio questions',
+			breadcrumb: 'FAQ'
+		},
+		contato: {
+			title: 'Contact & Support | MyImgTools',
+			description: 'Reach the MyImgTools team for technical support, billing inquiries, partnerships or privacy requests.',
+			keywords: 'contact myimgtools, customer support',
+			breadcrumb: 'Contact'
+		},
+		configuracoes: {
+			title: 'Admin Settings | MyImgTools',
+			description: 'Restricted MyImgTools administrator panel.',
+			keywords: 'admin',
+			breadcrumb: 'Settings'
 		}
 	},
 	'es-419': {
@@ -272,6 +332,36 @@ const SECTION_SEO: Record<
 			description: 'Administra tu cuenta, contraseña, accesos sociales e historial de créditos.',
 			keywords: 'cuenta myimgtools, historial de créditos',
 			breadcrumb: 'Cuenta'
+		},
+		privacidade: {
+			title: 'Política de Privacidad | MyImgTools',
+			description: 'Conoce cómo MyImgTools protege tus datos personales, archivos procesados, cookies y derechos de privacidad en Latinoamérica y España.',
+			keywords: 'política de privacidad myimgtools, protección de datos',
+			breadcrumb: 'Privacidad'
+		},
+		termos: {
+			title: 'Términos de Uso | MyImgTools',
+			description: 'Consulta los Términos de Uso, reglas de créditos, suscripciones, propiedad intelectual y retención de archivos en MyImgTools.',
+			keywords: 'términos de uso myimgtools, condiciones del servicio',
+			breadcrumb: 'Términos de Uso'
+		},
+		faq: {
+			title: 'Preguntas Frecuentes (FAQ) | MyImgTools',
+			description: 'Resuelve dudas sobre créditos, packs de fotos para e-commerce, eliminación de fondo con IA, planes y conservación de archivos.',
+			keywords: 'faq myimgtools, preguntas frecuentes, ayuda estudio ia',
+			breadcrumb: 'FAQ'
+		},
+		contato: {
+			title: 'Contacto y Soporte | MyImgTools',
+			description: 'Comunícate con el equipo de MyImgTools para soporte técnico, consultas sobre planes, alianzas o privacidad.',
+			keywords: 'contacto myimgtools, soporte técnico',
+			breadcrumb: 'Contacto'
+		},
+		configuracoes: {
+			title: 'Configuración de Administrador | MyImgTools',
+			description: 'Panel restringido de administración de MyImgTools.',
+			keywords: 'admin',
+			breadcrumb: 'Configuración'
 		}
 	}
 };

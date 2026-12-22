@@ -3,6 +3,27 @@
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>MyImgTools — AI Image Studio for E-Commerce, Thumbnails, Flyers &amp; Format Converter</title>
+		<meta
+			name="description"
+			content="Convert image formats (PNG, JPG, WebP, AVIF, ICO), prepare marketplace product photos (Mercado Livre, Shopee, Amazon), remove backgrounds with AI, and design layered thumbnails &amp; flyers."
+		/>
+		<meta property="og:type" content="website" />
+		<meta property="og:site_name" content="MyImgTools" />
+		<meta property="og:url" content="https://myimgtools.net" />
+		<meta property="og:title" content="MyImgTools — AI Image Studio for E-Commerce, Thumbnails &amp; Flyers" />
+		<meta
+			property="og:description"
+			content="Prepare marketplace product photo packs, remove backgrounds with AI, convert batches to ZIP, and design layered flyers &amp; thumbnails online."
+		/>
+		<meta property="og:image" content="https://myimgtools.net/brand-app-icon.png" />
+		<meta name="twitter:card" content="summary_large_image" />
+		<meta name="twitter:title" content="MyImgTools — AI Image Studio for E-Commerce, Thumbnails &amp; Flyers" />
+		<meta
+			name="twitter:description"
+			content="Prepare marketplace product photo packs, remove backgrounds with AI, convert batches to ZIP, and design layered flyers &amp; thumbnails online."
+		/>
+		<meta name="twitter:image" content="https://myimgtools.net/brand-app-icon.png" />
 		<meta name="theme-color" content="#4f46e5" />
 		<meta name="application-name" content="MyImgTools" />
 		<meta name="apple-mobile-web-app-title" content="MyImgTools" />
@@ -16,6 +37,10 @@
 		<script>
 			(function () {
 				try {
+					var p = (window.location.pathname || '').toLowerCase();
+					if (p.indexOf('/eng') === 0) document.documentElement.lang = 'en-US';
+					else if (p.indexOf('/esp') === 0) document.documentElement.lang = 'es-419';
+					else if (p.indexOf('/ptbr') === 0) document.documentElement.lang = 'pt-BR';
 					var t = localStorage.getItem('myimgtools:theme:guest');
 					if (t === 'light' || t === 'dark') {
 						document.documentElement.setAttribute('data-theme', t);

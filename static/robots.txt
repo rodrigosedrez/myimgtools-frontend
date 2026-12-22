@@ -5,15 +5,18 @@ Allow: /ptbr/
 Allow: /eng/
 Allow: /esp/
 
-# Bloqueia rotas privadas, autenticação e endpoints de API
+# Bloqueia rotas privadas, autenticação, administração e endpoints de API
 Disallow: /api/
 Disallow: /auth/
 Disallow: /ptbr/conta
 Disallow: /ptbr/biblioteca
+Disallow: /ptbr/configuracoes
 Disallow: /eng/account
 Disallow: /eng/library
+Disallow: /eng/settings
 Disallow: /esp/cuenta
 Disallow: /esp/biblioteca
+Disallow: /esp/configuracion
 
 User-agent: Googlebot
 Allow: /
