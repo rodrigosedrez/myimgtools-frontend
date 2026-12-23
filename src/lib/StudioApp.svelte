@@ -420,6 +420,73 @@
 	let deleteAccountBusy = $state(false);
 	let deleteAccountError = $state<string | null>(null);
 
+	// Sistema de Código Promocional (Influenciadores)
+	let regPromoCode = $state('');
+	let profilePromoCode = $state('');
+	let promoBusy = $state(false);
+	let promoError = $state<string | null>(null);
+	let promoSuccess = $state<string | null>(null);
+	let promoStatus = $state<{
+		hasRedeemed: boolean;
+		redeemedCode: string | null;
+		promotionalCredits: number;
+		redeemedAtUtc: string | null;
+		isEligible: boolean;
+		ineligibleReason: string | null;
+	} | null>(null);
+
+	$effect(() => {
+		if (typeof window !== 'undefined') {
+			const params = new URLSearchParams(window.location.search);
+			const urlPromo = params.get('promo')?.trim();
+			if (urlPromo && !regPromoCode) {
+				regPromoCode = urlPromo.toUpperCase();
+				if (!appState.token) {
+					authMode = 'register';
+				}
+			}
+		}
+	});
+
+	$effect(() => {
+		const tok = appState.token;
+		if (!tok) {
+			promoStatus = null;
+			return;
+		}
+		void api
+			.getMyPromoStatus(tok)
+			.then((st) => {
+				promoStatus = st;
+			})
+			.catch(() => {});
+	});
+
+	async function handleRedeemPromoInProfile(e: SubmitEvent) {
+		e.preventDefault();
+		if (!appState.token || promoBusy) return;
+		const code = profilePromoCode.trim();
+		if (code.length < 3) {
+			promoError = appState.L('Informe um código promocional válido.', 'Enter a valid promo code.', 'Ingresa un código promocional válido.');
+			return;
+		}
+		promoBusy = true;
+		promoError = null;
+		promoSuccess = null;
+		try {
+			const localIp = await api.detectClientLocalIp();
+			const res = await api.redeemMyPromoCode(appState.token, code, localIp);
+			profilePromoCode = '';
+			promoSuccess = res.message;
+			await appState.refreshUserAndCredits();
+			promoStatus = await api.getMyPromoStatus(appState.token);
+		} catch (err) {
+			promoError = toUserSafeError(err, appState.locale);
+		} finally {
+			promoBusy = false;
+		}
+	}
+
 	async function handleDeleteOwnAccount(e: SubmitEvent) {
 		e.preventDefault();
 		if (!appState.token || deleteAccountBusy) return;
@@ -1443,8 +1510,21 @@
 			const res = await api.loginDirect(regUsername, regPassword);
 			await appState.setSessionToken(res.access_token);
 			await appState.setColorScheme(appState.colorScheme);
+			let promoNote = '';
+			if (regPromoCode.trim().length >= 3) {
+				try {
+					const localIp = await api.detectClientLocalIp();
+					const promoRes = await api.redeemMyPromoCode(res.access_token, regPromoCode.trim(), localIp);
+					await appState.refreshUserAndCredits();
+					promoStatus = await api.getMyPromoStatus(res.access_token);
+					promoNote = ` · 🎁 +${promoRes.promotionalCredits} ${appState.L('créditos promocionais', 'promotional credits', 'créditos promocionales')} (${promoRes.code})!`;
+					regPromoCode = '';
+				} catch (pErr) {
+					promoNote = ` · ⚠️ ${toUserSafeError(pErr, appState.locale)}`;
+				}
+			}
 			await goto(buildLocalizedUrl(langSlug, 'inicio'));
-			statusMessage = `Conta segura criada com 10 créditos iniciais!`;
+			statusMessage = `Conta segura criada com 10 créditos iniciais${promoNote}`;
 		});
 	}
 
@@ -1961,6 +2041,19 @@
 										required
 										autocomplete="new-password"
 										bind:value={regConfirmPassword}
+									/>
+								</div>
+								<div class="field">
+									<label for="reg-promo">
+										🎁 {appState.L('Código Promocional (opcional)', 'Promo Code (optional)', 'Código Promocional (opcional)')}
+									</label>
+									<input
+										id="reg-promo"
+										type="text"
+										maxlength="40"
+										autocomplete="off"
+										placeholder={appState.L('Ex: INFLUENCER50', 'e.g. INFLUENCER50', 'Ej: INFLUENCER50')}
+										bind:value={regPromoCode}
 									/>
 								</div>
 
@@ -4246,6 +4339,64 @@
 								{/if}
 							</section>
 						</div>
+
+						<!-- CÓDIGO PROMOCIONAL / CRÉDITOS PROMOCIONAIS -->
+						<section class="card">
+							<div class="row-between" style="flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.5rem;">
+								<div>
+									<h3>🎁 {appState.L('Créditos Promocionais', 'Promotional Credits', 'Créditos Promocionales')}</h3>
+									<p class="muted" style="font-size: 0.83rem; margin: 0.2rem 0 0;">
+										{appState.L(
+											'Recebeu um código de influenciador? Resgate aqui seus créditos promocionais (válido 1 vez por conta/IP antes da primeira compra ou assinatura).',
+											'Have an influencer promo code? Redeem your promotional credits here (valid once per account/IP before your first purchase or subscription).',
+											'¿Tienes un código de influencer? Canjea aquí tus créditos promocionales (válido 1 vez por cuenta/IP antes de tu primera compra o suscripción).'
+										)}
+									</p>
+								</div>
+								{#if promoStatus?.hasRedeemed}
+									<span class="badge badge-ok" style="font-size: 0.84rem; padding: 0.35rem 0.75rem;">
+										🎁 +{promoStatus.promotionalCredits} {appState.L('Créditos Promocionais', 'Promotional Credits', 'Créditos Promocionales')} ({promoStatus.redeemedCode})
+									</span>
+								{/if}
+							</div>
+
+							{#if promoError}
+								<div class="banner-err" style="margin: 0.5rem 0;">⚠️ {promoError}</div>
+							{/if}
+							{#if promoSuccess}
+								<div class="banner-ok" style="margin: 0.5rem 0;">✅ {promoSuccess}</div>
+							{/if}
+
+							{#if promoStatus?.hasRedeemed}
+								<p class="muted" style="font-size: 0.82rem; margin: 0.4rem 0 0;">
+									{appState.L(
+										`Código promocional ${promoStatus.redeemedCode} já resgatado nesta conta.`,
+										`Promo code ${promoStatus.redeemedCode} has already been redeemed on this account.`,
+										`El código promocional ${promoStatus.redeemedCode} ya fue canjeado en esta cuenta.`
+									)}
+								</p>
+							{:else if promoStatus && !promoStatus.isEligible}
+								<p class="muted" style="font-size: 0.82rem; margin: 0.4rem 0 0;">
+									ℹ️ {promoStatus.ineligibleReason || appState.L('Códigos promocionais são válidos apenas para contas sem compras ou planos contratados.', 'Promo codes are only valid for accounts without previous purchases or plans.', 'Los códigos promocionales solo son válidos para cuentas sin compras ni planes contratados.')}
+								</p>
+							{:else}
+								<form onsubmit={handleRedeemPromoInProfile} style="display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-top: 0.65rem;">
+									<input
+										type="text"
+										maxlength="40"
+										required
+										bind:value={profilePromoCode}
+										placeholder={appState.L('Digite o código promocional...', 'Enter promo code...', 'Ingresa el código promocional...')}
+										style="flex: 1; min-width: 200px; text-transform: uppercase;"
+									/>
+									<button type="submit" class="btn btn-primary" disabled={promoBusy}>
+										🎁 {promoBusy
+											? appState.L('Validando...', 'Validating...', 'Validando...')
+											: appState.L('Resgatar Código', 'Redeem Code', 'Canjear Código')}
+									</button>
+								</form>
+							{/if}
+						</section>
 
 						<!-- EXTRATO COMPLETO DE TRANSAÇÕES E EM QUE OS CRÉDITOS FORAM GASTOS -->
 						<section class="card">

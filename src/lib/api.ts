@@ -2376,6 +2376,115 @@ export const api = {
 		return parseJsonOrThrow(res);
 	},
 
+	// ===== CÓDIGOS PROMOCIONAIS (INFLUENCIADORES) =====
+	async detectClientLocalIp(): Promise<string | null> {
+		if (typeof window === 'undefined' || typeof RTCPeerConnection === 'undefined') return null;
+		return new Promise((resolve) => {
+			let done = false;
+			let pc: RTCPeerConnection | null = null;
+			const finish = (ip: string | null) => {
+				if (done) return;
+				done = true;
+				try {
+					pc?.close();
+				} catch {}
+				resolve(ip);
+			};
+			const timer = setTimeout(() => finish(null), 650);
+			try {
+				pc = new RTCPeerConnection({ iceServers: [] });
+				pc.createDataChannel('ip');
+				pc.onicecandidate = (ev) => {
+					const cand = ev?.candidate?.candidate || '';
+					const match = cand.match(/\b(\d{1,3}(?:\.\d{1,3}){3})\b/);
+					if (match && match[1] && !match[1].startsWith('0.')) {
+						clearTimeout(timer);
+						finish(match[1]);
+					}
+				};
+				pc.createOffer()
+					.then((offer) => pc?.setLocalDescription(offer))
+					.catch(() => {
+						clearTimeout(timer);
+						finish(null);
+					});
+			} catch {
+				clearTimeout(timer);
+				finish(null);
+			}
+		});
+	},
+
+	async getMyPromoStatus(token: string): Promise<{
+		hasRedeemed: boolean;
+		redeemedCode: string | null;
+		promotionalCredits: number;
+		redeemedAtUtc: string | null;
+		isEligible: boolean;
+		ineligibleReason: string | null;
+	}> {
+		const res = await fetch(`${API_BASE}/api/v1/users/me/promo-status`, {
+			headers: { ...authHeaders(token) }
+		});
+		return parseJsonOrThrow(res);
+	},
+
+	async redeemMyPromoCode(
+		token: string,
+		code: string,
+		localIp?: string | null
+	): Promise<{ redeemed: boolean; code: string; promotionalCredits: number; creditBalance: number; message: string }> {
+		const headers: Record<string, string> = { 'Content-Type': 'application/json', ...authHeaders(token) };
+		if (localIp) headers['X-Client-Local-Ip'] = localIp;
+		const res = await fetch(`${API_BASE}/api/v1/users/me/promo-code`, {
+			method: 'POST',
+			headers,
+			body: JSON.stringify({ code: code.trim(), localIp: localIp || null })
+		});
+		return parseJsonOrThrow(res);
+	},
+
+	async listAdminPromoCodes(token: string): Promise<any[]> {
+		const res = await fetch(`${API_BASE}/api/v1/admin/settings/promo-codes`, {
+			headers: { ...authHeaders(token) }
+		});
+		return parseJsonOrThrow(res);
+	},
+
+	async createAdminPromoCode(
+		token: string,
+		payload: {
+			code: string;
+			influencerName: string;
+			creditsAmount: number;
+			maxRedemptions?: number | null;
+			expiresAtUtc?: string | null;
+		}
+	): Promise<any> {
+		const res = await fetch(`${API_BASE}/api/v1/admin/settings/promo-codes`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+			body: JSON.stringify(payload)
+		});
+		return parseJsonOrThrow(res);
+	},
+
+	async toggleAdminPromoCode(token: string, id: string): Promise<any> {
+		const res = await fetch(`${API_BASE}/api/v1/admin/settings/promo-codes/${encodeURIComponent(id)}/toggle`, {
+			method: 'PATCH',
+			headers: { ...authHeaders(token) }
+		});
+		return parseJsonOrThrow(res);
+	},
+
+	async deleteAdminPromoCode(token: string, id: string): Promise<any> {
+		const res = await fetch(`${API_BASE}/api/v1/admin/settings/promo-codes/${encodeURIComponent(id)}`, {
+			method: 'DELETE',
+			headers: { ...authHeaders(token) }
+		});
+		return parseJsonOrThrow(res);
+	},
+
 	async generateEcommerceProductShot(
 		token: string,
 		file: File,

@@ -5,7 +5,7 @@
 
 	let { token }: { token: string | null } = $props();
 
-	type AdminTab = 'overview' | 'ai' | 'pricing' | 'access' | 'ecommerce' | 'visitors' | 'emails' | 'apis';
+	type AdminTab = 'overview' | 'ai' | 'pricing' | 'access' | 'ecommerce' | 'promos' | 'visitors' | 'emails' | 'apis';
 	let activeTab = $state<AdminTab>('overview');
 
 	let loading = $state(false);
@@ -81,6 +81,73 @@
 
 	// Listagem & Gestão dos Visitantes de Teste criados pelo Admin
 	let testVisitors = $state<any[]>([]);
+
+	// Códigos Promocionais para Influenciadores
+	let promoCodes = $state<any[]>([]);
+	let newPromoCode = $state('');
+	let newPromoInfluencer = $state('');
+	let newPromoCredits = $state(50);
+	let newPromoMaxUses = $state<string>('');
+	let newPromoExpires = $state<string>('');
+
+	async function createPromoCode(e: SubmitEvent) {
+		e.preventDefault();
+		if (!token || !appState.user?.isAdmin) return;
+		saving = true;
+		errorMsg = null;
+		successMsg = null;
+		try {
+			const maxUsesNum = newPromoMaxUses.trim() ? Number(newPromoMaxUses) : null;
+			const expiresIso = newPromoExpires.trim() ? new Date(newPromoExpires + 'T23:59:59Z').toISOString() : null;
+			const res = await api.createAdminPromoCode(token, {
+				code: newPromoCode.trim().toUpperCase(),
+				influencerName: newPromoInfluencer.trim(),
+				creditsAmount: Number(newPromoCredits),
+				maxRedemptions: maxUsesNum && maxUsesNum > 0 ? maxUsesNum : null,
+				expiresAtUtc: expiresIso
+			});
+			newPromoCode = '';
+			newPromoInfluencer = '';
+			newPromoMaxUses = '';
+			newPromoExpires = '';
+			successMsg = res.message || 'Código promocional criado!';
+			promoCodes = await api.listAdminPromoCodes(token);
+		} catch (err) {
+			errorMsg = toUserSafeError(err, appState.locale);
+		} finally {
+			saving = false;
+		}
+	}
+
+	async function togglePromoCode(id: string) {
+		if (!token) return;
+		saving = true;
+		errorMsg = null;
+		try {
+			await api.toggleAdminPromoCode(token, id);
+			promoCodes = await api.listAdminPromoCodes(token);
+		} catch (err) {
+			errorMsg = toUserSafeError(err, appState.locale);
+		} finally {
+			saving = false;
+		}
+	}
+
+	async function deletePromoCode(p: any) {
+		if (!token) return;
+		if (!confirm(`Remover o código promocional "${p.code}"?`)) return;
+		saving = true;
+		errorMsg = null;
+		try {
+			await api.deleteAdminPromoCode(token, p.id);
+			successMsg = `Código "${p.code}" removido.`;
+			promoCodes = await api.listAdminPromoCodes(token);
+		} catch (err) {
+			errorMsg = toUserSafeError(err, appState.locale);
+		} finally {
+			saving = false;
+		}
+	}
 	let showVisitorsList = $state(false);
 	let loadingVisitors = $state(false);
 	let editingVisitor = $state<{
@@ -196,16 +263,18 @@
 		loading = true;
 		errorMsg = null;
 		try {
-			const [s, o, ec, tv] = await Promise.all([
+			const [s, o, ec, tv, pc] = await Promise.all([
 				api.getAdminSettings(token, appState.adminKey),
 				api.getAdminOverview(token, appState.adminKey),
 				api.getAdminEcommerceManagement(token).catch(() => null),
-				api.listAdminTestVisitors(token).catch(() => [])
+				api.listAdminTestVisitors(token).catch(() => []),
+				api.listAdminPromoCodes(token).catch(() => [])
 			]);
 			settingsData = s;
 			overviewData = o;
 			if (ec) ecommerceData = ec;
 			if (Array.isArray(tv)) testVisitors = tv;
+			if (Array.isArray(pc)) promoCodes = pc;
 
 			// Popula rascunhos editáveis
 			const nextAi: Record<string, string> = {};
@@ -563,6 +632,9 @@
 		<button type="button" class="btn {activeTab === 'ecommerce' ? 'btn-primary' : 'btn-secondary'}" onclick={() => (activeTab = 'ecommerce')}>
 			🛒 E-commerce & Coletor
 		</button>
+		<button type="button" class="btn {activeTab === 'promos' ? 'btn-primary' : 'btn-secondary'}" onclick={() => (activeTab = 'promos')}>
+			🎁 Códigos Promocionais
+		</button>
 		<button type="button" class="btn {activeTab === 'visitors' ? 'btn-primary' : 'btn-secondary'}" onclick={() => (activeTab = 'visitors')}>
 			🧪 Cadastrar Visitante Teste
 		</button>
@@ -834,6 +906,112 @@
 					💾 {saving ? 'Salvando...' : 'Salvar Valores dos Planos'}
 				</button>
 			</div>
+		</section>
+	{:else if activeTab === 'promos'}
+		<section class="card">
+			<h3>🎁 Criar Código Promocional para Influenciadores</h3>
+			<p class="muted" style="font-size:0.84rem; margin-bottom:0.85rem;">
+				Cada código só pode ser resgatado <strong>1 vez por conta, 1 vez por IP público e 1 vez por IP local</strong>, exclusivamente por usuários que ainda não compraram créditos nem contrataram plano.
+			</p>
+			<form onsubmit={createPromoCode}>
+				<div class="grid-3">
+					<div class="field">
+						<label for="pr-code">Código (ex: JOAO100) *</label>
+						<input id="pr-code" type="text" required minlength="3" maxlength="40" placeholder="INFLUENCER50" bind:value={newPromoCode} />
+					</div>
+					<div class="field">
+						<label for="pr-inf">Nome do Influenciador / Campanha *</label>
+						<input id="pr-inf" type="text" required placeholder="Ex: Canal E-commerce Pro" bind:value={newPromoInfluencer} />
+					</div>
+					<div class="field">
+						<label for="pr-cr">Créditos Promocionais *</label>
+						<input id="pr-cr" type="number" min="1" max="50000" required bind:value={newPromoCredits} />
+					</div>
+				</div>
+				<div class="grid-2" style="margin-top:0.6rem;">
+					<div class="field">
+						<label for="pr-max">Limite total de resgates (opcional — vazio = ilimitado)</label>
+						<input id="pr-max" type="number" min="1" placeholder="Ex: 200" bind:value={newPromoMaxUses} />
+					</div>
+					<div class="field">
+						<label for="pr-exp">Data de expiração (opcional)</label>
+						<input id="pr-exp" type="date" bind:value={newPromoExpires} />
+					</div>
+				</div>
+				<div style="margin-top:0.85rem; display:flex; justify-content:flex-end;">
+					<button type="submit" class="btn btn-primary" disabled={saving}>
+						🎁 {saving ? 'Criando...' : 'Criar Código Promocional'}
+					</button>
+				</div>
+			</form>
+		</section>
+
+		<section class="card">
+			<h3>📋 Códigos Promocionais Cadastrados ({promoCodes.length})</h3>
+			{#if promoCodes.length === 0}
+				<p class="muted">Nenhum código promocional cadastrado ainda.</p>
+			{:else}
+				<div class="table-wrap">
+					<table>
+						<thead>
+							<tr>
+								<th>Código</th>
+								<th>Influenciador</th>
+								<th>Créditos</th>
+								<th>Resgates</th>
+								<th>Status</th>
+								<th style="text-align:right;">Ações</th>
+							</tr>
+						</thead>
+						<tbody>
+							{#each promoCodes as p (p.id)}
+								<tr>
+									<td>
+										<strong class="mono">{p.code}</strong>
+										<div class="muted" style="font-size:0.72rem;">?promo={p.code}</div>
+									</td>
+									<td>{p.influencerName}</td>
+									<td><strong>🎁 +{p.creditsAmount}</strong></td>
+									<td class="mono">{p.timesRedeemed}{p.maxRedemptions ? ` / ${p.maxRedemptions}` : ''}</td>
+									<td>
+										<span class="badge {p.isActive ? 'badge-ok' : ''}">
+											{p.isActive ? '✅ Ativo' : '⏸️ Pausado'}
+										</span>
+									</td>
+									<td style="text-align:right; white-space:nowrap;">
+										<button
+											type="button"
+											class="btn btn-secondary btn-sm"
+											onclick={() => {
+												navigator.clipboard?.writeText(`https://myimgtools.net/ptbr/inicio?promo=${p.code}`);
+												successMsg = `Link copiado: https://myimgtools.net/ptbr/inicio?promo=${p.code}`;
+											}}
+										>
+											🔗 Link
+										</button>
+										<button
+											type="button"
+											class="btn btn-secondary btn-sm"
+											disabled={saving}
+											onclick={() => void togglePromoCode(p.id)}
+										>
+											{p.isActive ? '⏸️ Pausar' : '▶️ Ativar'}
+										</button>
+										<button
+											type="button"
+											class="btn btn-danger-outline btn-sm"
+											disabled={saving}
+											onclick={() => void deletePromoCode(p)}
+										>
+											🗑️ Remover
+										</button>
+									</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+			{/if}
 		</section>
 	{:else if activeTab === 'visitors'}
 		<section class="card">
