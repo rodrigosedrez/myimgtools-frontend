@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { appState } from '$lib/stores.svelte';
 	import { buildLocalizedUrl, type UrlLangSlug } from '$lib/i18n';
 
@@ -7,6 +8,55 @@
 	let langSlug = $derived<UrlLangSlug>(
 		appState.locale === 'pt-BR' ? 'ptbr' : appState.locale === 'es-419' ? 'esp' : 'eng'
 	);
+
+	let plansUrl = $derived(buildLocalizedUrl(langSlug, 'planos'));
+
+	function formatCurrency(amount: number, currency: string): string {
+		try {
+			return new Intl.NumberFormat(appState.locale, {
+				style: 'currency',
+				currency: currency || (appState.region === 'BR' ? 'BRL' : 'USD')
+			}).format(amount);
+		} catch {
+			return `${currency} ${amount.toFixed(2)}`;
+		}
+	}
+
+	let paidOffer = $derived(
+		(appState.catalog?.offers ?? []).find((o) => o.offerType === 'Subscription') ?? null
+	);
+
+	let creditPackOffers = $derived(
+		(appState.catalog?.offers ?? []).filter((o) => o.offerType === 'CreditPack')
+	);
+
+	let serviceCosts = $derived(appState.catalog?.serviceCosts ?? []);
+
+	let retentionDays = $derived(appState.portalLimits?.paidPostCancelRetentionDays ?? 365);
+
+	let creditPacksSummary = $derived.by(() => {
+		if (creditPackOffers.length === 0) return '';
+		const crLabel = appState.L('créditos', 'credits', 'créditos');
+		return creditPackOffers
+			.map(
+				(o) =>
+					`${o.creditsGranted.toLocaleString(appState.locale)} ${crLabel} (${formatCurrency(o.displayAmount, o.currency)})`
+			)
+			.join(' · ');
+	});
+
+	let paidPlanSummary = $derived.by(() => {
+		if (!paidOffer) return '';
+		const crLabel = appState.L('créditos/mês', 'credits/mo', 'créditos/mes');
+		return `${formatCurrency(paidOffer.displayAmount, paidOffer.currency)} — ${paidOffer.creditsGranted.toLocaleString(appState.locale)} ${crLabel}`;
+	});
+
+	onMount(() => {
+		if (!appState.catalog) {
+			void appState.loadCatalog();
+		}
+		void appState.loadPortalLimits();
+	});
 
 	function goBack() {
 		if (typeof window !== 'undefined' && window.history.length > 1) {
@@ -57,9 +107,29 @@
 			<h3>2. {appState.L('Contas, Planos e Créditos', 'Accounts, Plans & Credits', 'Cuentas, Planes y Créditos')}</h3>
 			<p>
 				{appState.L(
-					'Novas contas recebem créditos gratuitos iniciais no Plano Free (10 créditos + armazenamento temporário de até 4 itens por 30 dias). Assinaturas mensais (Plano Paid) concedem renovação mensal de créditos, fila prioritária e biblioteca expandida (até 250 itens). Pacotes avulsos de créditos não expiram. Pagamentos são processados com segurança via Stripe (cartão de crédito e Pix, conforme região).',
-					'New accounts start on the Free Plan (10 credits + up to 4 items stored for 30 days). Monthly subscriptions (Paid Plan) grant monthly credit refills, priority processing, and expanded library storage (up to 250 items). One-time credit packs do not expire. Payments are securely processed via Stripe.',
-					'Las cuentas nuevas comienzan en el Plan Free (10 créditos + hasta 4 archivos guardados por 30 días). Las suscripciones mensuales (Plan Paid) otorgan recarga mensual de créditos, cola prioritaria y biblioteca ampliada (hasta 250 archivos). Los paquetes de créditos no vencen. Los pagos se procesan de forma segura mediante Stripe.'
+					'Novas contas iniciam no Plano Free (10 créditos gratuitos + armazenamento temporário de até 4 itens por 30 dias). A assinatura mensal ',
+					'New accounts start on the Free Plan (10 free credits + up to 4 items stored for 30 days). The monthly ',
+					'Las cuentas nuevas comienzan en el Plan Free (10 créditos gratis + hasta 4 archivos guardados por 30 días). La suscripción mensual '
+				)}
+				<a class="inline-plan-link" href={plansUrl}>
+					{appState.L('Plano Paid', 'Paid Plan', 'Plan Paid')}
+					{#if paidPlanSummary} ({paidPlanSummary}){/if}
+				</a>
+				{appState.L(
+					' concede renovação mensal de créditos, fila prioritária e biblioteca expandida (até 250 itens). Os ',
+					' grants monthly credit refills, priority processing, and expanded library storage (up to 250 items). ',
+					' otorga recarga mensual de créditos, cola prioritaria y biblioteca ampliada (hasta 250 archivos). Los '
+				)}
+				<a class="inline-plan-link" href={plansUrl}>
+					{appState.L('pacotes avulsos de créditos', 'one-time credit packs', 'paquetes de créditos')}
+				</a>
+				{#if creditPacksSummary}
+					{' '}({creditPacksSummary})
+				{/if}
+				{appState.L(
+					' não expiram. Pagamentos são processados com segurança via Stripe (cartão de crédito e Pix, conforme região).',
+					' never expire. Payments are securely processed via Stripe.',
+					' nunca vencen. Los pagos se procesan de forma segura mediante Stripe.'
 				)}
 			</p>
 		</div>
@@ -97,24 +167,55 @@
 
 		<div class="faq-list">
 			<details class="faq-item" open>
-				<summary>{appState.L('Como funcionam os créditos no MyImgTools?', 'How do credits work on MyImgTools?', '¿Cómo funcionan los créditos en MyImgTools?')}</summary>
+				<summary>{appState.L('Como funcionam os créditos e valores atuais no MyImgTools?', 'How do credits and current pricing work on MyImgTools?', '¿Cómo funcionan los créditos y precios actuales en MyImgTools?')}</summary>
 				<p>
 					{appState.L(
-						'Cada operação consome uma pequena quantidade de créditos: troca de formato e recorte custam 1 crédito, remoção de fundo/cenário/camadas com IA custam 2 créditos, e narrações/vídeos Pro em Social Mídia consomem de 5 a 15 créditos. Elementos transparentes, molduras, músicas livres e formatos de marketplaces são 100% gratuitos.',
-						'Each action uses a small number of credits: format conversion and cropping cost 1 credit, AI background removal/scenes/layers cost 2 credits, and Pro Social Media voiceovers/videos use 5–15 credits. Transparent elements, frames, free music, and marketplace format presets are 100% free.',
-						'Cada operación consume una pequeña cantidad de créditos: conversión y recorte cuestan 1 crédito, fondo/escenario/capas con IA cuestan 2 créditos, y narraciones/videos Pro en Social Media consumen de 5 a 15 créditos. Los elementos transparentes, marcos, música gratis y formatos de marketplaces son 100% gratuitos.'
+						'Os valores abaixo são carregados em tempo real do nosso catálogo oficial. Você pode consultar todos os detalhes na página de ',
+						'The values below are loaded in real time from our official catalog. You can review all options on the ',
+						'Los valores a continuación se cargan en tiempo real desde nuestro catálogo oficial. Puedes ver todos los detalles en la página de '
 					)}
+					<a class="inline-plan-link" href={plansUrl}>{appState.L('Planos e Créditos', 'Plans & Credits', 'Planes y Créditos')}</a>.
 				</p>
+				{#if serviceCosts.length > 0}
+					<div class="live-costs-grid">
+						{#each serviceCosts as sc (sc.operationCode)}
+							<div class="live-cost-pill">
+								<span>{sc.description}</span>
+								<strong>
+									{sc.creditsCost === 0
+										? appState.L('Grátis', 'Free', 'Gratis')
+										: `${sc.creditsCost} ${appState.L('crédito(s)', 'credit(s)', 'crédito(s)')}`}
+								</strong>
+							</div>
+						{/each}
+					</div>
+				{:else}
+					<p class="muted" style="margin-top:0.4rem;">
+						{appState.L('Carregando tabela atualizada de créditos...', 'Loading live credit table...', 'Cargando tabla actualizada de créditos...')}
+					</p>
+				{/if}
 			</details>
 
 			<details class="faq-item">
-				<summary>{appState.L('Os créditos de pacotes avulsos expiram?', 'Do one-time credit packs expire?', '¿Los paquetes de créditos vencen?')}</summary>
+				<summary>{appState.L('Quais são os planos e pacotes avulsos disponíveis hoje? Os créditos expiram?', 'What plans and credit packs are available today? Do credits expire?', '¿Cuáles son los planes y paquetes disponibles hoy? ¿Los créditos vencen?')}</summary>
 				<p>
 					{appState.L(
-						'Não! Os créditos comprados em pacotes avulsos (200, 700 ou 2.000 créditos) nunca expiram e ficam disponíveis na sua conta pelo tempo que precisar.',
-						'No! Credits purchased in one-time packs (200, 700, or 2,000 credits) never expire and stay in your account as long as you need.',
-						'¡No! Los créditos comprados en paquetes únicos (200, 700 o 2.000 créditos) nunca vencen y permanecen disponibles en tu cuenta.'
+						'Os créditos comprados em pacotes avulsos nunca expiram! Valores atuais na sua região: ',
+						'Credits purchased in one-time packs never expire! Current pricing for your region: ',
+						'¡Los créditos comprados en paquetes únicos nunca vencen! Precios actuales para tu región: '
 					)}
+					{#if paidPlanSummary}
+						<a class="inline-plan-link" href={plansUrl}>
+							{appState.L('Assinatura Mensal Paid', 'Paid Monthly Subscription', 'Suscripción Mensual Paid')}: {paidPlanSummary}
+						</a>
+					{/if}
+					{#if creditPacksSummary}
+						{' · '}
+						<a class="inline-plan-link" href={plansUrl}>
+							{appState.L('Pacotes Avulsos', 'One-Time Packs', 'Paquetes Únicos')}: {creditPacksSummary}
+						</a>
+					{/if}
+					.
 				</p>
 			</details>
 
@@ -122,9 +223,15 @@
 				<summary>{appState.L('Posso pagar com Pix ou Cartão?', 'What payment methods are accepted?', '¿Qué métodos de pago se aceptan?')}</summary>
 				<p>
 					{appState.L(
-						'Sim! No Brasil, pacotes avulsos aceitam Pix e Cartão de Crédito via Stripe, e a assinatura mensal Paid aceita Cartão de Crédito. Internacionalmente, aceitamos os principais cartões de crédito e débito via Stripe.',
-						'Yes! Payments are securely processed via Stripe, accepting major credit/debit cards worldwide and Pix for one-time credit packs in Brazil.',
-						'¡Sí! Los pagos se procesan de forma segura mediante Stripe con las principales tarjetas internacionales (y Pix para paquetes en Brasil).'
+						'Sim! No Brasil, pacotes avulsos aceitam Pix e Cartão de Crédito via Stripe, e a assinatura mensal ',
+						'Yes! Payments are securely processed via Stripe, accepting major credit/debit cards worldwide and Pix for one-time credit packs in Brazil. Check ',
+						'¡Sí! Los pagos se procesan de forma segura mediante Stripe con las principales tarjetas internacionales (y Pix para paquetes en Brasil). Consulta '
+					)}
+					<a class="inline-plan-link" href={plansUrl}>{appState.L('Planos e Pacotes', 'Plans & Packs', 'Planes y Paquetes')}</a>
+					{appState.L(
+						' aceita Cartão de Crédito. Internacionalmente, aceitamos os principais cartões de crédito e débito via Stripe.',
+						' for available regional methods.',
+						' para ver los métodos disponibles en tu región.'
 					)}
 				</p>
 			</details>
@@ -144,10 +251,11 @@
 				<summary>{appState.L('Por quanto tempo meus arquivos ficam salvos se eu cancelar o Plano Pro?', 'How long are my library files kept if I cancel the Pro Plan?', '¿Cuánto tiempo se conservan mis archivos si cancelo el Plan Pro?')}</summary>
 				<p>
 					{appState.L(
-						'Usuários pagantes (Plano Pro) que cancelarem ou deixarem de renovar a assinatura mantêm automaticamente todos os seus arquivos salvos na biblioteca por até 1 ano (365 dias) em nosso sistema, para que você possa baixar ou reativar sua conta com tranquilidade. Já contas exclusivamente gratuitas mantêm até 4 arquivos por 30 dias.',
-						'Paying (Pro Plan) users who cancel or stop renewing automatically keep all their existing library files stored in our system for up to 1 year (365 days), giving you plenty of time to download them or reactivate. Free-only accounts store up to 4 files for 30 days.',
-						'Los usuarios de pago (Plan Pro) que cancelen o dejen de renovar conservan automáticamente todos sus archivos guardados en la biblioteca hasta por 1 año (365 días) en nuestro sistema. Las cuentas exclusivamente gratuitas guardan hasta 4 archivos durante 30 días.'
+						`Usuários pagantes (${paidOffer ? paidOffer.name : 'Plano Paid'}) que cancelarem ou deixarem de renovar a assinatura mantêm automaticamente todos os seus arquivos salvos na biblioteca por até ${retentionDays} dias (1 ano) em nosso sistema, para que você possa baixar ou reativar sua conta com tranquilidade. Já contas exclusivamente gratuitas mantêm até 4 arquivos por 30 dias. `,
+						`Paying (${paidOffer ? paidOffer.name : 'Paid Plan'}) users who cancel or stop renewing automatically keep all their existing library files stored in our system for up to ${retentionDays} days (1 year), giving you plenty of time to download them or reactivate. Free-only accounts store up to 4 files for 30 days. `,
+						`Los usuarios de pago (${paidOffer ? paidOffer.name : 'Plan Paid'}) que cancelen o dejen de renovar conservan automáticamente todos sus archivos guardados en la biblioteca hasta por ${retentionDays} días (1 año) en nuestro sistema. Las cuentas exclusivamente gratuitas guardan hasta 4 archivos durante 30 días. `
 					)}
+					<a class="inline-plan-link" href={plansUrl}>{appState.L('Comparar planos →', 'Compare plans →', 'Comparar planes →')}</a>
 				</p>
 			</details>
 		</div>
@@ -275,5 +383,35 @@
 	}
 	.contact-link:hover {
 		text-decoration: underline;
+	}
+	.inline-plan-link {
+		color: var(--brand-primary);
+		font-weight: 700;
+		text-decoration: underline;
+		text-underline-offset: 2px;
+	}
+	.inline-plan-link:hover {
+		opacity: 0.85;
+	}
+	.live-costs-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+		gap: 0.5rem;
+		margin-top: 0.7rem;
+	}
+	.live-cost-pill {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 0.6rem;
+		padding: 0.5rem 0.7rem;
+		border-radius: 10px;
+		border: 1px solid var(--border);
+		background: var(--bg);
+		font-size: 0.82rem;
+	}
+	.live-cost-pill strong {
+		color: var(--brand-primary);
+		white-space: nowrap;
 	}
 </style>

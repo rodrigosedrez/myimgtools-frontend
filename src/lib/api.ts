@@ -2301,6 +2301,15 @@ export const api = {
 		return parseJsonOrThrow(res);
 	},
 
+	async deleteOwnAccount(token: string, confirmText: string, password?: string | null): Promise<{ deleted: boolean; message: string }> {
+		const res = await fetch(`${API_BASE}/api/v1/users/me`, {
+			method: 'DELETE',
+			headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+			body: JSON.stringify({ confirmText, password: password || null })
+		});
+		return parseJsonOrThrow(res);
+	},
+
 	async generateEcommerceProductShot(
 		token: string,
 		file: File,

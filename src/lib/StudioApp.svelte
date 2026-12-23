@@ -413,6 +413,50 @@
 		selectedPrimaryId: string;
 	} | null>(null);
 
+	// Exclusão permanente de conta (Perfil do Usuário)
+	let deleteAccountOpen = $state(false);
+	let deleteAccountConfirmText = $state('');
+	let deleteAccountPassword = $state('');
+	let deleteAccountBusy = $state(false);
+	let deleteAccountError = $state<string | null>(null);
+
+	async function handleDeleteOwnAccount(e: SubmitEvent) {
+		e.preventDefault();
+		if (!appState.token || deleteAccountBusy) return;
+		const expectedWord = appState.L('EXCLUIR', 'DELETE', 'ELIMINAR');
+		const typed = deleteAccountConfirmText.trim().toUpperCase();
+		if (typed !== 'EXCLUIR' && typed !== 'DELETE' && typed !== 'ELIMINAR') {
+			deleteAccountError = appState.L(
+				`Digite ${expectedWord} para confirmar a exclusão definitiva.`,
+				`Type ${expectedWord} to confirm permanent deletion.`,
+				`Escribe ${expectedWord} para confirmar la eliminación permanente.`
+			);
+			return;
+		}
+		deleteAccountBusy = true;
+		deleteAccountError = null;
+		try {
+			await api.deleteOwnAccount(
+				appState.token,
+				typed,
+				deleteAccountPassword.trim() || null
+			);
+			deleteAccountOpen = false;
+			deleteAccountConfirmText = '';
+			deleteAccountPassword = '';
+			appState.logout();
+			statusMessage = appState.L(
+				'Sua conta foi excluída permanentemente.',
+				'Your account has been permanently deleted.',
+				'Tu cuenta ha sido eliminada permanentemente.'
+			);
+		} catch (err) {
+			deleteAccountError = toUserSafeError(err, appState.locale);
+		} finally {
+			deleteAccountBusy = false;
+		}
+	}
+
 	let totalCreditsSpent = $derived(
 		appState.creditsSummary?.totalCreditsSpent ??
 			(appState.creditsSummary?.recentTransactions ?? [])
@@ -1693,27 +1737,45 @@
 				<p class="muted" style="margin-top: 0.65rem; line-height: 1.55;">{appState.t.heroSubtitle}</p>
 
 				<div class="showcase-features">
-					<div class="feature-item">
-						<span class="feature-dot">🔄</span>
-						<div>
-							<strong>{appState.t.primaryActionConverter}</strong>
-							<div class="muted">{appState.t.primaryActionConverterDesc}</div>
-						</div>
-					</div>
-					<div class="feature-item">
+					<a class="feature-item feature-item-link" href={buildLocalizedUrl(langSlug, 'ecommerce')}>
 						<span class="feature-dot">🛒</span>
 						<div>
-							<strong>{appState.t.primaryActionEcommerce}</strong>
-							<div class="muted">{appState.t.primaryActionEcommerceDesc}</div>
+							<strong>{appState.L('E-commerce', 'E-Commerce', 'E-commerce')}</strong>
+							<div class="muted">
+								{appState.L(
+									'Prepare fotos de produtos para Mercado Livre, Shopee, Amazon e outros marketplaces com 3 variações automáticas de banner e capa vertical.',
+									'Prepare product photos for Amazon, Shopify, Shopee, and marketplaces with automatic 3-variation banners and vertical covers.',
+									'Prepara fotos de productos para Mercado Libre, Shopee, Amazon y marketplaces con 3 variaciones automáticas de banner y portada vertical.'
+								)}
+							</div>
 						</div>
-					</div>
-					<div class="feature-item">
-						<span class="feature-dot">✨</span>
+					</a>
+					<a class="feature-item feature-item-link" href={buildLocalizedUrl(langSlug, 'thumbnails')}>
+						<span class="feature-dot">🎬</span>
 						<div>
-							<strong>{appState.t.primaryActionAi}</strong>
-							<div class="muted">{appState.t.primaryActionAiDesc}</div>
+							<strong>{appState.L('Thumbnails', 'Thumbnails', 'Miniaturas')}</strong>
+							<div class="muted">
+								{appState.L(
+									'Crie capas chamativas em camadas para YouTube, Reels e Shorts com textos estilizados, elementos transparentes e recorte IA.',
+									'Design high-CTR layered thumbnails for YouTube, Reels, and Shorts with styled typography, transparent elements, and AI cutout.',
+									'Crea miniaturas llamativas en capas para YouTube, Reels y Shorts con textos estilizados, elementos transparentes y recorte IA.'
+								)}
+							</div>
 						</div>
-					</div>
+					</a>
+					<a class="feature-item feature-item-link" href={buildLocalizedUrl(langSlug, 'social-midia')}>
+						<span class="feature-dot">📱</span>
+						<div>
+							<strong>{appState.L('Social Mídia', 'Social Media', 'Redes Sociales')}</strong>
+							<div class="muted">
+								{appState.L(
+									'Monte posts, Reels e vídeos curtos em camadas com narração por IA, troca de narrador, músicas livres e linha do tempo.',
+									'Build layered social posts, Reels, and short videos with AI voiceover, voice switching, royalty-free music, and multi-track timeline.',
+									'Crea posts, Reels y videos cortos en capas con narración por IA, cambio de voz, música libre y línea de tiempo.'
+								)}
+							</div>
+						</div>
+					</a>
 				</div>
 
 				<div class="row-gap" style="margin-top: 1rem; flex-wrap: wrap;">
@@ -4171,6 +4233,99 @@
 								<p class="muted">{appState.L('Nenhuma transação registrada ainda.', 'No transactions recorded yet.', 'Aún no hay transacciones registradas.')}</p>
 							{/if}
 						</section>
+
+						<!-- ZONA DE PERIGO: EXCLUSÃO DEFINITIVA DA CONTA -->
+						{#if !appState.user.isAdmin}
+							<section class="card danger-zone-card">
+								<div class="row-between" style="flex-wrap: wrap; gap: 0.75rem;">
+									<div>
+										<h3 style="color: #ef4444; margin-bottom: 0.25rem;">
+											🗑️ {appState.L('Excluir Minha Conta', 'Delete My Account', 'Eliminar Mi Cuenta')}
+										</h3>
+										<p class="muted" style="font-size: 0.84rem; margin: 0;">
+											{appState.L(
+												'Remove permanentemente sua conta, créditos restantes, histórico de transações e arquivos salvos na biblioteca. Esta ação não pode ser desfeita.',
+												'Permanently removes your account, remaining credits, transaction history, and saved library files. This action cannot be undone.',
+												'Elimina permanentemente tu cuenta, créditos restantes, historial de transacciones y archivos guardados en la biblioteca. Esta acción no se puede deshacer.'
+											)}
+										</p>
+									</div>
+									{#if !deleteAccountOpen}
+										<button
+											type="button"
+											class="btn danger-outline-btn"
+											onclick={() => {
+												deleteAccountOpen = true;
+												deleteAccountError = null;
+												deleteAccountConfirmText = '';
+												deleteAccountPassword = '';
+											}}
+										>
+											🗑️ {appState.L('Excluir conta...', 'Delete account...', 'Eliminar cuenta...')}
+										</button>
+									{/if}
+								</div>
+
+								{#if deleteAccountOpen}
+									<form class="delete-account-form" onsubmit={handleDeleteOwnAccount}>
+										{#if deleteAccountError}
+											<div class="banner-err">⚠️ {deleteAccountError}</div>
+										{/if}
+										<div class="grid-2" style="gap: 0.75rem;">
+											<div class="field">
+												<label for="delete-confirm-word">
+													{appState.L(
+														'Digite EXCLUIR para confirmar *',
+														'Type DELETE to confirm *',
+														'Escribe ELIMINAR para confirmar *'
+													)}
+												</label>
+												<input
+													id="delete-confirm-word"
+													bind:value={deleteAccountConfirmText}
+													required
+													autocomplete="off"
+													placeholder={appState.L('EXCLUIR', 'DELETE', 'ELIMINAR')}
+												/>
+											</div>
+											<div class="field">
+												<label for="delete-account-pass">
+													{appState.L(
+														'Senha atual (opcional para login Google/Facebook)',
+														'Current password (optional for Google/Facebook login)',
+														'Contraseña actual (opcional para inicio con Google/Facebook)'
+													)}
+												</label>
+												<input
+													id="delete-account-pass"
+													type="password"
+													bind:value={deleteAccountPassword}
+													autocomplete="current-password"
+												/>
+											</div>
+										</div>
+										<div class="row-gap" style="justify-content: flex-end; margin-top: 0.75rem;">
+											<button
+												type="button"
+												class="btn"
+												disabled={deleteAccountBusy}
+												onclick={() => {
+													deleteAccountOpen = false;
+													deleteAccountError = null;
+												}}
+											>
+												{appState.L('Cancelar', 'Cancel', 'Cancelar')}
+											</button>
+											<button type="submit" class="btn danger-solid-btn" disabled={deleteAccountBusy}>
+												{deleteAccountBusy
+													? appState.L('Excluindo...', 'Deleting...', 'Eliminando...')
+													: appState.L('Confirmar Exclusão Permanente', 'Confirm Permanent Deletion', 'Confirmar Eliminación Permanente')}
+											</button>
+										</div>
+									</form>
+								{/if}
+							</section>
+						{/if}
 					</div>
 				{/if}
 
@@ -4900,6 +5055,52 @@
 		border-radius: 12px;
 		background: var(--surface-2);
 		border: 1px solid var(--border);
+	}
+
+	.feature-item-link {
+		text-decoration: none;
+		color: inherit;
+		transition: border-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
+	}
+
+	.feature-item-link:hover {
+		border-color: var(--brand-primary);
+		transform: translateY(-1px);
+		box-shadow: 0 6px 18px rgba(79, 70, 229, 0.14);
+	}
+
+	.danger-zone-card {
+		border: 1px solid rgba(239, 68, 68, 0.45);
+		background: rgba(239, 68, 68, 0.04);
+	}
+
+	.delete-account-form {
+		margin-top: 1rem;
+		padding-top: 1rem;
+		border-top: 1px dashed rgba(239, 68, 68, 0.35);
+		display: flex;
+		flex-direction: column;
+		gap: 0.65rem;
+	}
+
+	.danger-outline-btn {
+		border: 1px solid rgba(239, 68, 68, 0.6);
+		color: #ef4444;
+		background: transparent;
+	}
+
+	.danger-outline-btn:hover:not(:disabled) {
+		background: rgba(239, 68, 68, 0.12);
+	}
+
+	.danger-solid-btn {
+		background: #dc2626;
+		border-color: #dc2626;
+		color: #ffffff;
+	}
+
+	.danger-solid-btn:hover:not(:disabled) {
+		background: #b91c1c;
 	}
 
 	.feature-dot {
