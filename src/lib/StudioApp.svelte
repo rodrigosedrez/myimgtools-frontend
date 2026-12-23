@@ -1052,10 +1052,29 @@
 
 	async function changeLanguage(newLocale: SupportedLocale) {
 		langMenuOpen = false;
+		// Usuários logados comuns não podem transitar entre idiomas diferentes (somente Admin)
+		if (appState.token && appState.user && !appState.user.isAdmin) {
+			const locked = (appState.user.creditRegionLocale || appState.user.preferredLocale || appState.locale) as SupportedLocale;
+			if (newLocale !== locked) {
+				return;
+			}
+		}
 		const nextSlug = localeToUrlSlug(newLocale);
 		await appState.setLocale(newLocale, true);
 		await goto(buildLocalizedUrl(nextSlug, section), { replaceState: false });
 	}
+
+	// Mantém usuários comuns logados no idioma da própria conta (somente Admin pode alternar idiomas livremente)
+	$effect(() => {
+		if (!appState.token || !appState.user || appState.user.isAdmin) return;
+		const allowedLocale = (appState.user.creditRegionLocale || appState.user.preferredLocale) as SupportedLocale | undefined;
+		if (!allowedLocale || allowedLocale === appState.locale) return;
+		const allowedSlug = localeToUrlSlug(allowedLocale);
+		if (langSlug !== allowedSlug) {
+			void appState.setLocale(allowedLocale, false);
+			void goto(buildLocalizedUrl(allowedSlug, section), { replaceState: true });
+		}
+	});
 
 	function clearOutput() {
 		errorMessage = null;
@@ -2406,7 +2425,7 @@
 					<button
 						type="button"
 						class="btn btn-primary btn-sm"
-						onclick={() => void selectLanguage(appState.user!.creditRegionLocale as SupportedLocale)}
+						onclick={() => void changeLanguage(appState.user!.creditRegionLocale as SupportedLocale)}
 					>
 						{appState.L(
 							`Voltar para ${appState.creditLockedLanguageLabel}`,
@@ -2444,25 +2463,27 @@
 							<option value="violet-coral">Violet & Coral</option>
 						</select>
 
-						<!-- Botão dedicado de Linguagem junto ao Assine Paid -->
-						<div class="lang-dropdown">
-							<button type="button" class="lang-btn" onclick={() => (langMenuOpen = !langMenuOpen)}>
-								🌐 {currentLangLabel} ▾
-							</button>
-							{#if langMenuOpen}
-								<div class="lang-popover card">
-									<button type="button" class:active={langSlug === 'ptbr'} onclick={() => changeLanguage('pt-BR')}>
-										🇧🇷 Português (BR) <span class="mono">/ptbr</span>
-									</button>
-									<button type="button" class:active={langSlug === 'eng'} onclick={() => changeLanguage('en-US')}>
-										🇺🇸 English (US) <span class="mono">/eng</span>
-									</button>
-									<button type="button" class:active={langSlug === 'esp'} onclick={() => changeLanguage('es-419')}>
-										🌎 Español (LatAm) <span class="mono">/esp</span>
-									</button>
-								</div>
-							{/if}
-						</div>
+						<!-- Botão dedicado de Linguagem (exclusivo para Administradores quando logado) -->
+						{#if appState.user?.isAdmin}
+							<div class="lang-dropdown">
+								<button type="button" class="lang-btn" onclick={() => (langMenuOpen = !langMenuOpen)}>
+									🌐 {currentLangLabel} ▾
+								</button>
+								{#if langMenuOpen}
+									<div class="lang-popover card">
+										<button type="button" class:active={langSlug === 'ptbr'} onclick={() => changeLanguage('pt-BR')}>
+											🇧🇷 Português (BR) <span class="mono">/ptbr</span>
+										</button>
+										<button type="button" class:active={langSlug === 'eng'} onclick={() => changeLanguage('en-US')}>
+											🇺🇸 English (US) <span class="mono">/eng</span>
+										</button>
+										<button type="button" class:active={langSlug === 'esp'} onclick={() => changeLanguage('es-419')}>
+											🌎 Español (LatAm) <span class="mono">/esp</span>
+										</button>
+									</div>
+								{/if}
+							</div>
+						{/if}
 
 						{#if appState.user?.planTier !== 'Paid' && appState.user?.planTier !== 'Admin'}
 							<a class="upgrade-pill" href={buildLocalizedUrl(langSlug, 'planos')}>
