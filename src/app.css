@@ -35,8 +35,8 @@
 [data-brand-theme='violet-coral'] {
 	--brand-primary: #7c3aed;
 	--brand-accent: #ff5a5f;
-	--brand-secondary: #d97706;
-	--brand-soft: #f59e0b;
+	--brand-secondary: #9333ea;
+	--brand-soft: #c4b5fd;
 	--brand-gradient: linear-gradient(135deg, #7c3aed 0%, #ff5a5f 100%);
 	--brand-bg-dark: #140f2d;
 	--brand-surface-dark: #211947;
@@ -362,14 +362,15 @@ textarea:focus {
 }
 
 .btn-secondary {
-	background: color-mix(in srgb, var(--brand-secondary) 22%, var(--surface-2));
-	border: 1.5px solid color-mix(in srgb, var(--brand-secondary) 68%, var(--border));
+	background: color-mix(in srgb, var(--brand-primary) 14%, var(--surface-2));
+	border: 1.5px solid color-mix(in srgb, var(--brand-primary) 42%, var(--border));
 	color: var(--text);
 }
 
 .btn-secondary:hover:not(:disabled) {
-	background: color-mix(in srgb, var(--brand-secondary) 32%, var(--surface-2));
-	border-color: var(--brand-secondary);
+	background: color-mix(in srgb, var(--brand-primary) 24%, var(--surface-2));
+	border-color: var(--brand-primary);
+	box-shadow: 0 4px 14px color-mix(in srgb, var(--brand-primary) 20%, transparent);
 }
 
 .btn-accent {
