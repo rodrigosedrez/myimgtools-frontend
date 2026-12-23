@@ -201,7 +201,9 @@
 	let loadingNarrators = $state(false);
 	let narratorGenderFilter = $state<'all' | 'female' | 'male' | 'neutral'>('all');
 	let previewingVoiceId = $state<string | null>(null);
+	let loadingPreviewVoiceId = $state<string | null>(null);
 	let voicePreviewAudio: HTMLAudioElement | null = null;
+	const localizedVoicePreviewCache = new Map<string, string>();
 
 	// Músicas Free externas (Freesound CC0 + Jamendo + Local fallback)
 	interface ExternalMusicItem {
@@ -396,9 +398,8 @@
 		return narratorVoices.filter((v) => v.gender === narratorGenderFilter);
 	});
 
-	function toggleNarratorPreview(voice: OfficialNarratorVoice, e: MouseEvent) {
+	async function toggleNarratorPreview(voice: OfficialNarratorVoice, e: MouseEvent) {
 		e.stopPropagation();
-		if (!voice.previewUrl) return;
 		if (voicePreviewAudio) {
 			voicePreviewAudio.pause();
 			voicePreviewAudio = null;
@@ -407,7 +408,34 @@
 			previewingVoiceId = null;
 			return;
 		}
-		const audio = new Audio(voice.previewUrl);
+
+		const currentLocale = appState.locale || 'pt-BR';
+		let audioUrl = voice.previewUrl;
+
+		// Para Português e Espanhol, busca amostra real daquela voz no idioma ativo do site (com cache local + servidor/R2)
+		if (currentLocale !== 'en-US' && token && voice.voiceId) {
+			const cacheKey = `${voice.voiceId}:${currentLocale}`;
+			const cachedUrl = localizedVoicePreviewCache.get(cacheKey);
+			if (cachedUrl) {
+				audioUrl = cachedUrl;
+			} else {
+				loadingPreviewVoiceId = voice.voiceId;
+				try {
+					const localizedUrl = await api.getSocialVoicePreviewBlobUrl(token, voice.voiceId, currentLocale);
+					if (localizedUrl) {
+						localizedVoicePreviewCache.set(cacheKey, localizedUrl);
+						audioUrl = localizedUrl;
+					}
+				} catch {
+					// Mantém fallback da URL original caso falhe
+				} finally {
+					if (loadingPreviewVoiceId === voice.voiceId) loadingPreviewVoiceId = null;
+				}
+			}
+		}
+
+		if (!audioUrl) return;
+		const audio = new Audio(audioUrl);
 		voicePreviewAudio = audio;
 		previewingVoiceId = voice.voiceId;
 		audio.onended = () => {
@@ -2566,14 +2594,15 @@
 						<strong title={formatVoiceDisplayName(v.name)}>{formatVoiceDisplayName(v.name)}</strong>
 						<small>{formatUseCase(v.useCase) || formatUseCase(v.accent) || formatUseCase(v.gender)}</small>
 					</div>
-					{#if v.previewUrl}
+					{#if v.previewUrl || v.voiceId}
 						<button
 							type="button"
 							class="voice-preview-btn"
-							title={appState.L('Ouvir amostra real do narrador', 'Listen to narrator sample', 'Escuchar muestra del narrador')}
-							onclick={(e) => toggleNarratorPreview(v, e)}
+							disabled={loadingPreviewVoiceId === v.voiceId}
+							title={appState.L('Ouvir amostra real do narrador em Português', 'Listen to narrator sample in English', 'Escuchar muestra del narrador en Español')}
+							onclick={(e) => void toggleNarratorPreview(v, e)}
 						>
-							{previewingVoiceId === v.voiceId ? '⏹️' : '🔊'}
+							{loadingPreviewVoiceId === v.voiceId ? '⏳' : previewingVoiceId === v.voiceId ? '⏹️' : '🔊'}
 						</button>
 					{/if}
 				</div>

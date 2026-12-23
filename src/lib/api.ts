@@ -1849,6 +1849,17 @@ export const api = {
 		return parseJsonOrThrow(res);
 	},
 
+	async getSocialVoicePreviewBlobUrl(token: string, voiceId: string, locale: string): Promise<string | null> {
+		const res = await fetch(
+			`${API_BASE}/api/v1/gateway/ai/ai/social/voices/${encodeURIComponent(voiceId)}/preview?locale=${encodeURIComponent(locale)}`,
+			{ headers: authHeaders(token) }
+		);
+		if (!res.ok) return null;
+		const blob = await res.blob();
+		if (!blob || blob.size < 256) return null;
+		return URL.createObjectURL(blob);
+	},
+
 	async fetchSocialSampleDemoBlobUrl(token: string, locale: string): Promise<string> {
 		const res = await fetch(
 			`${API_BASE}/api/v1/gateway/ai/ai/social/sample-demo?locale=${encodeURIComponent(locale)}`,
