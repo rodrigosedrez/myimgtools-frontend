@@ -1381,6 +1381,7 @@
 		</section>
 	{:else if activeTab === 'emails' && settingsData}
 		<section class="card">
+			<form onsubmit={(e) => { e.preventDefault(); void saveEmailConfig(); }} autocomplete="off">
 			<div class="ecom-collector-header">
 				<div>
 					<h3>📧 Central de E-mails, Cloudflare Routing & Campanhas IA</h3>
@@ -1476,7 +1477,7 @@
 								Cloudflare API Token (Email Sending: Edit)
 								{settingsData.email?.hasCloudflareEmailToken ? ' ✅ salvo — deixe vazio para manter' : ''}
 							</label>
-							<input id="cf-tok" type="password" bind:value={emailDraft.cloudflareEmailApiToken} placeholder="Cole seu token aqui..." />
+							<input id="cf-tok" type="password" autocomplete="new-password" bind:value={emailDraft.cloudflareEmailApiToken} placeholder="Cole seu token aqui..." />
 						</div>
 					</div>
 				{:else}
@@ -1502,7 +1503,7 @@
 							<label for="smtp-pass">
 								Senha SMTP / App Password {settingsData.email?.hasSmtpPassword ? '✅ já salva — deixe vazio para manter' : ''}
 							</label>
-							<input id="smtp-pass" type="password" bind:value={emailDraft.smtpPassword} placeholder="Senha de aplicativo ou API Key..." />
+							<input id="smtp-pass" type="password" autocomplete="new-password" bind:value={emailDraft.smtpPassword} placeholder="Senha de aplicativo ou API Key..." />
 						</div>
 						<label style="display:inline-flex; align-items:center; gap:0.4rem; align-self:center; cursor:pointer;">
 							<input type="checkbox" bind:checked={emailDraft.smtpUseSsl} style="width:auto;" />
@@ -1724,10 +1725,11 @@
 			</div>
 
 			<div style="margin-top: 1rem; display:flex; justify-content:flex-end;">
-				<button type="button" class="btn btn-primary" disabled={saving} onclick={() => void saveEmailConfig()}>
+				<button type="submit" class="btn btn-primary" disabled={saving}>
 					💾 {saving ? 'Salvando...' : 'Salvar Configurações de E-mail'}
 				</button>
 			</div>
+			</form>
 		</section>
 	{:else if activeTab === 'access' && settingsData}
 		<section class="card">

@@ -1022,7 +1022,7 @@
 			thumbSubTab = 'studio';
 		}
 		if (targetSection === 'inicio') {
-			homeSearch = '';
+			searchQuery = '';
 		}
 		tabResetNonce += 1;
 	}
