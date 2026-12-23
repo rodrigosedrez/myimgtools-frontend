@@ -132,6 +132,20 @@
 					' nunca vencen. Los pagos se procesan de forma segura mediante Stripe.'
 				)}
 			</p>
+			<p style="margin-top: 0.55rem;">
+				<strong>
+					{appState.L(
+						'Regra de Idioma e Região dos Créditos:',
+						'Credit Language & Regional Binding Policy:',
+						'Regla de Idioma y Región de los Créditos:'
+					)}
+				</strong>{' '}
+				{appState.L(
+					'Como os valores dos planos e pacotes são ajustados por região/moeda, os créditos adquiridos ou concedidos via assinatura ficam vinculados exclusivamente ao idioma em que o pagamento foi realizado (Português, Inglês ou Espanhol). Caso o usuário altere o idioma do site, os créditos pagos ficarão indisponíveis até que ele retorne ao idioma original da compra.',
+					'Because plan and credit pack prices are adjusted by region and currency, purchased credits and subscription grants are strictly bound to the website language in which payment was completed (Portuguese, English, or Spanish). If you switch to a different language, those paid credits will not be available until you switch back to the original purchase language.',
+					'Dado que los precios de planes y paquetes se ajustan por región y moneda, los créditos comprados o incluidos en la suscripción quedan vinculados exclusivamente al idioma en que se realizó el pago (Portugués, Inglés o Español). Si cambias el idioma del sitio, los créditos pagos dejarán de estar disponibles hasta que vuelvas al idioma original de compra.'
+				)}
+			</p>
 		</div>
 
 		<div class="doc-section">
@@ -222,6 +236,17 @@
 						</a>
 					{/if}
 					.
+				</p>
+			</details>
+
+			<details class="faq-item">
+				<summary>{appState.L('Posso usar meus créditos pagos se eu mudar o idioma do site?', 'Can I use my paid credits if I switch the website language?', '¿Puedo usar mis créditos pagos si cambio el idioma del sitio?')}</summary>
+				<p>
+					{appState.L(
+						'Não. Os créditos adquiridos em pacotes ou assinaturas só ficam disponíveis para uso no idioma em que o pagamento foi realizado (Português, Inglês ou Espanhol), pois os valores são diferenciados por região e moeda. Se você alterar o idioma do site, seus créditos pagos ficam temporariamente indisponíveis e voltam a aparecer automaticamente assim que você retornar ao idioma original da compra.',
+						'No. Credits purchased in packs or subscriptions can only be used in the website language in which you completed payment (English, Portuguese, or Spanish), as pricing is regionally tailored by currency. If you change the site language, your paid credits become unavailable and automatically reappear as soon as you switch back to your original purchase language.',
+						'No. Los créditos adquiridos en paquetes o suscripciones solo están disponibles para usarse en el idioma en que realizaste el pago (Español, Portugués o Inglés), ya que los precios se ajustan por región y moneda. Si cambias el idioma del sitio, tus créditos pagos dejarán de estar disponibles y volverán a aparecer automáticamente al regresar al idioma original de la compra.'
+					)}
 				</p>
 			</details>
 

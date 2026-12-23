@@ -55,6 +55,7 @@ export interface UserProfile {
 	googleEmail?: string | null;
 	facebookConnected?: boolean;
 	facebookEmail?: string | null;
+	creditRegionLocale?: string | null;
 }
 
 export interface CreditTransaction {
@@ -401,6 +402,10 @@ function authHeaders(token?: string | null, adminKey?: string | null): Record<st
 	const h: Record<string, string> = {};
 	if (token) h['Authorization'] = `Bearer ${token}`;
 	if (adminKey) h['X-Admin-Key'] = adminKey;
+	if (typeof document !== 'undefined') {
+		const activeLang = document.documentElement.getAttribute('lang');
+		if (activeLang) h['X-Active-Locale'] = activeLang;
+	}
 	return h;
 }
 

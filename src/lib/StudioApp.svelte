@@ -2316,7 +2316,7 @@
 			<div class="mobile-drawer-extras">
 				{#if appState.user}
 					<div class="mobile-drawer-stats">
-						<span class="badge">🪙 {appState.user.creditBalance} {appState.t.credits}</span>
+						<span class="badge">{appState.isCreditLocaleLocked ? '🔒' : '🪙'} {appState.effectiveCreditBalance} {appState.t.credits}</span>
 						<span class="badge">🔄 {appState.converterEditCount}/{CONVERTER_EDITS_PER_CYCLE}</span>
 						<span class="badge">⚙️ {appState.projectEditCount}/{NORMAL_EDITS_PER_CYCLE}</span>
 						<span class="badge">✨ {appState.projectAiEditCount}/{AI_EDITS_PER_CYCLE}</span>
@@ -2374,7 +2374,7 @@
 					{#if appState.user}
 						<div class="rail-user-info" class:desktop-hidden={!sidebarExpanded}>
 							<strong>{appState.user.username}</strong>
-							<span>{appState.user.planTier} · 🪙 {appState.user.creditBalance}</span>
+							<span>{appState.user.planTier} · {appState.isCreditLocaleLocked ? '🔒' : '🪙'} {appState.effectiveCreditBalance}</span>
 						</div>
 					{/if}
 				</a>
@@ -2400,6 +2400,22 @@
 
 		<!-- PALCO PRINCIPAL ARREDONDADO (ESTILO CANVA) -->
 		<div class="canva-stage">
+			{#if appState.isCreditLocaleLocked && appState.user?.creditRegionLocale}
+				<div class="credit-locale-lock-banner" role="alert">
+					<span>🔒 {appState.getCreditLocaleLockMessage()}</span>
+					<button
+						type="button"
+						class="btn btn-primary btn-sm"
+						onclick={() => void selectLanguage(appState.user!.creditRegionLocale as SupportedLocale)}
+					>
+						{appState.L(
+							`Voltar para ${appState.creditLockedLanguageLabel}`,
+							`Switch to ${appState.creditLockedLanguageLabel}`,
+							`Volver a ${appState.creditLockedLanguageLabel}`
+						)}
+					</button>
+				</div>
+			{/if}
 			<header class="canva-hero">
 				<div class="hero-top-row">
 					<div class="row-gap hero-left-group">
@@ -4159,7 +4175,7 @@
 							<div class="profile-kpi-grid">
 								<div class="profile-kpi">
 									<span class="muted">{appState.L('Saldo Atual', 'Current Balance', 'Saldo Actual')}</span>
-									<strong>🪙 {appState.user.creditBalance} {appState.t.credits}</strong>
+									<strong>{appState.isCreditLocaleLocked ? '🔒' : '🪙'} {appState.effectiveCreditBalance} {appState.t.credits}</strong>
 								</div>
 								<div class="profile-kpi">
 									<span class="muted">{appState.L('Total de Créditos Gastos', 'Total Credits Spent', 'Total de Créditos Gastados')}</span>
@@ -7511,5 +7527,20 @@
 		.create-tile-icon {
 			font-size: 2.8rem;
 		}
+	}
+	.credit-locale-lock-banner {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		flex-wrap: wrap;
+		padding: 0.7rem 1rem;
+		margin: 0.6rem 1rem 0;
+		border-radius: 12px;
+		border: 1px solid rgba(245, 158, 11, 0.5);
+		background: rgba(245, 158, 11, 0.14);
+		color: var(--text);
+		font-size: 0.85rem;
+		font-weight: 500;
 	}
 </style>

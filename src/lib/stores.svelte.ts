@@ -212,6 +212,34 @@ class AppState {
 		});
 	}
 
+	get isCreditLocaleLocked(): boolean {
+		if (!this.user || this.user.isAdmin) return false;
+		const locked = this.user.creditRegionLocale;
+		if (!locked) return false;
+		return locked !== this.locale;
+	}
+
+	get effectiveCreditBalance(): number {
+		if (this.isCreditLocaleLocked) return 0;
+		return this.user?.creditBalance ?? 0;
+	}
+
+	get creditLockedLanguageLabel(): string {
+		const locked = this.user?.creditRegionLocale;
+		if (locked === 'pt-BR') return 'Português (BR)';
+		if (locked === 'es-419') return 'Español (LATAM)';
+		return 'English (US)';
+	}
+
+	getCreditLocaleLockMessage(): string {
+		const label = this.creditLockedLanguageLabel;
+		return this.L(
+			`Seus créditos pagos só podem ser utilizados no idioma em que o serviço foi pago (${label}). Ao mudar de idioma, eles ficam indisponíveis. Volte para ${label} para utilizá-los.`,
+			`Your paid credits can only be used in the language where you paid for the service (${label}). When switching languages, they become unavailable. Switch back to ${label} to use them.`,
+			`Tus créditos pagos solo pueden utilizarse en el idioma en que pagaste el servicio (${label}). Al cambiar de idioma, dejan de estar disponibles. Vuelve a ${label} para usarlos.`
+		);
+	}
+
 	applyDomAttributes() {
 		if (typeof document === 'undefined') return;
 		document.documentElement.setAttribute('data-theme', this.colorScheme);
@@ -465,6 +493,10 @@ class AppState {
 			};
 		}
 
+		if (this.isCreditLocaleLocked) {
+			throw new Error(this.getCreditLocaleLockMessage());
+		}
+
 		if (this.user && this.user.creditBalance < creditCost) {
 			this.triggerOutOfCreditsModal();
 			throw new Error(
@@ -575,6 +607,9 @@ class AppState {
 
 		// Atingiu o limite do ciclo (2ª tentativa formato = 1/2/4 cr | 4ª tentativa IA = 2 cr | 8ª tentativa normal = 1 cr) -> debita via MainApi
 		if (this.token) {
+			if (this.isCreditLocaleLocked) {
+				throw new Error(this.getCreditLocaleLockMessage());
+			}
 			if (this.user && this.user.creditBalance < creditCost) {
 				this.triggerOutOfCreditsModal();
 				throw new Error(
@@ -694,6 +729,9 @@ class AppState {
 	 */
 	async chargePremiumCredits(amount: number, reason: string, refTag: string): Promise<void> {
 		if (!this.token || amount <= 0) return;
+		if (this.isCreditLocaleLocked) {
+			throw new Error(this.getCreditLocaleLockMessage());
+		}
 		if (this.user && this.user.creditBalance < amount) {
 			this.triggerOutOfCreditsModal();
 			throw new Error(
