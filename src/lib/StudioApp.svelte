@@ -2458,6 +2458,56 @@
 								</div>
 							{/if}
 						</div>
+
+						<div class="home-spotlight-grid" aria-label={appState.L('Principais estúdios', 'Featured studios', 'Estudios destacados')}>
+							<button
+								type="button"
+								class="home-spotlight-btn"
+								onclick={() => navigateTo('ecommerce')}
+							>
+								<span class="home-spotlight-ico">🛒</span>
+								<strong class="home-spotlight-title">{appState.L('E-commerce', 'E-Commerce', 'E-commerce')}</strong>
+								<span class="home-spotlight-desc">
+									{appState.L(
+										'Gere kits de fotos para marketplaces com fundo editável e 3 variações automáticas de banner e capa vertical.',
+										'Generate marketplace photo kits with editable backgrounds and automatic 3-variation banners & vertical covers.',
+										'Genera kits de fotos para marketplaces con fondo editable y 3 variaciones automáticas de banner y portada vertical.'
+									)}
+								</span>
+							</button>
+
+							<button
+								type="button"
+								class="home-spotlight-btn"
+								onclick={() => navigateTo('thumbnails')}
+							>
+								<span class="home-spotlight-ico">🎬</span>
+								<strong class="home-spotlight-title">{appState.L('Thumbnails', 'Thumbnails', 'Miniaturas')}</strong>
+								<span class="home-spotlight-desc">
+									{appState.L(
+										'Crie capas chamativas em camadas para YouTube, Reels e Shorts com textos estilizados, elementos e recorte IA.',
+										'Design high-CTR layered covers for YouTube, Reels, and Shorts with styled typography, elements, and AI cutout.',
+										'Crea portadas llamativas en capas para YouTube, Reels y Shorts con textos estilizados, elementos y recorte IA.'
+									)}
+								</span>
+							</button>
+
+							<button
+								type="button"
+								class="home-spotlight-btn"
+								onclick={() => navigateTo('social-midia')}
+							>
+								<span class="home-spotlight-ico">📱</span>
+								<strong class="home-spotlight-title">{appState.L('Social Mídia', 'Social Media', 'Redes Sociales')}</strong>
+								<span class="home-spotlight-desc">
+									{appState.L(
+										'Monte posts e vídeos curtos em camadas com narração por IA, troca de narrador, músicas livres e linha do tempo.',
+										'Create layered social posts and short videos with AI voiceover, voice switching, free music, and timeline.',
+										'Crea posts y videos cortos en capas con narración por IA, cambio de voz, música gratis y línea de tiempo.'
+									)}
+								</span>
+							</button>
+						</div>
 					</div>
 				{/if}
 			</header>
@@ -5067,6 +5117,66 @@
 		border-color: var(--brand-primary);
 		transform: translateY(-1px);
 		box-shadow: 0 6px 18px rgba(79, 70, 229, 0.14);
+	}
+
+	.home-spotlight-grid {
+		width: 100%;
+		max-width: 920px;
+		margin: 1.35rem auto 0;
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 1rem;
+	}
+
+	.home-spotlight-btn {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		text-align: left;
+		gap: 0.45rem;
+		padding: 1.25rem 1.3rem;
+		border-radius: 16px;
+		border: 1px solid var(--border);
+		background: var(--surface);
+		color: var(--text);
+		cursor: pointer;
+		transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+	}
+
+	.home-spotlight-btn:hover {
+		transform: translateY(-3px);
+		border-color: var(--brand-primary);
+		box-shadow: 0 10px 26px rgba(79, 70, 229, 0.18);
+		background: color-mix(in srgb, var(--brand-primary) 7%, var(--surface));
+	}
+
+	.home-spotlight-ico {
+		font-size: 1.85rem;
+		line-height: 1;
+		margin-bottom: 0.15rem;
+	}
+
+	.home-spotlight-title {
+		font-family: var(--font-display);
+		font-size: 1.12rem;
+		font-weight: 800;
+		color: var(--text);
+	}
+
+	.home-spotlight-desc {
+		font-size: 0.84rem;
+		line-height: 1.45;
+		color: var(--text-muted);
+	}
+
+	@media (max-width: 780px) {
+		.home-spotlight-grid {
+			grid-template-columns: 1fr;
+			gap: 0.75rem;
+		}
+		.home-spotlight-btn {
+			padding: 1rem 1.1rem;
+		}
 	}
 
 	.danger-zone-card {
