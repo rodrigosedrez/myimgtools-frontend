@@ -54,20 +54,94 @@
 	let maxProjectsPaidDraft = $state(30);
 	let planDraft = $state<Array<{ region: string; offerCode: string; name: string; currency: string; displayAmount: number; creditsGranted: number }>>([]);
 	let emailDraft = $state({
-		contactEmail: 'contact@myimgtools.net',
+		deliveryProvider: 'smtp' as 'smtp' | 'cloudflare',
+		contactEmail: 'hello@myimgtools.net',
+		welcomeFromEmail: 'welcome@myimgtools.net',
+		promoFromEmail: 'promo@myimgtools.net',
+		forwardingDestinationEmail: 'rodrigomyimgtools@outlook.com',
 		senderName: 'MyImgTools',
 		autoSendWelcomeEmail: true,
 		welcomeSubject: '',
 		welcomeBody: '',
 		promoSubject: '',
 		promoBody: '',
-		smtpHost: '',
+		smtpHost: 'smtp-mail.outlook.com',
 		smtpPort: 587,
-		smtpUser: '',
+		smtpUser: 'rodrigomyimgtools@outlook.com',
 		smtpPassword: '',
-		smtpUseSsl: true
+		smtpUseSsl: true,
+		cloudflareAccountId: '',
+		cloudflareEmailApiToken: ''
 	});
 	let campaignTestEmail = $state('');
+
+	// Gerador Interativo de E-mails com IA (100% Editável)
+	let aiEmailGoal = $state<'promo' | 'welcome' | 'update' | 'reactivation'>('promo');
+	let aiEmailLocale = $state<'en-US' | 'pt-BR' | 'es-419'>('en-US');
+	let aiEmailTone = $state('friendly-professional');
+	let aiEmailPrompt = $state('');
+	let aiEmailTarget = $state<'promo' | 'welcome'>('promo');
+	let aiEmailGenerating = $state(false);
+	let aiEmailProviderUsed = $state<string | null>(null);
+	let showPromoPreview = $state(true);
+	let showWelcomePreview = $state(false);
+
+	function applyEmailPreset(preset: 'outlook' | 'resend' | 'cloudflare') {
+		if (preset === 'outlook') {
+			emailDraft.deliveryProvider = 'smtp';
+			emailDraft.smtpHost = 'smtp-mail.outlook.com';
+			emailDraft.smtpPort = 587;
+			emailDraft.smtpUser = emailDraft.forwardingDestinationEmail || 'rodrigomyimgtools@outlook.com';
+			emailDraft.smtpUseSsl = true;
+			successMsg = 'Preset Outlook aplicado! Informe a Senha de Aplicativo da sua conta Microsoft e salve.';
+		} else if (preset === 'resend') {
+			emailDraft.deliveryProvider = 'smtp';
+			emailDraft.smtpHost = 'smtp.resend.com';
+			emailDraft.smtpPort = 587;
+			emailDraft.smtpUser = 'resend';
+			emailDraft.smtpUseSsl = true;
+			successMsg = 'Preset Resend SMTP aplicado! Cole sua API Key do Resend no campo Senha SMTP para enviar diretamente como @myimgtools.net.';
+		} else {
+			emailDraft.deliveryProvider = 'cloudflare';
+			successMsg = 'Modo Cloudflare Email Sending selecionado! Preencha seu Account ID e API Token com permissão Email Sending: Edit.';
+		}
+	}
+
+	async function generateEmailWithAi() {
+		if (!token || !appState.user?.isAdmin) return;
+		aiEmailGenerating = true;
+		errorMsg = null;
+		successMsg = null;
+		try {
+			const res = await api.generateAdminAiEmail(token, {
+				goal: aiEmailGoal,
+				locale: aiEmailLocale,
+				tone: aiEmailTone,
+				prompt: aiEmailPrompt.trim()
+			});
+			if (aiEmailTarget === 'welcome') {
+				emailDraft.welcomeSubject = res.subject;
+				emailDraft.welcomeBody = res.body;
+				showWelcomePreview = true;
+			} else {
+				emailDraft.promoSubject = res.subject;
+				emailDraft.promoBody = res.body;
+				showPromoPreview = true;
+			}
+			aiEmailProviderUsed = res.providerUsed || 'IA';
+			successMsg = `E-mail gerado com ${aiEmailProviderUsed}! Você pode editar livremente o assunto e o texto abaixo antes de salvar ou enviar.`;
+		} catch (err) {
+			errorMsg = toUserSafeError(err, appState.locale);
+		} finally {
+			aiEmailGenerating = false;
+		}
+	}
+
+	function formatPreviewBody(text: string): string {
+		return (text || '')
+			.replace(/\{\{username\}\}/g, 'Alex')
+			.replace(/\{\{contactEmail\}\}/g, emailDraft.contactEmail || 'hello@myimgtools.net');
+	}
 
 	// Visitante de teste
 	let visitorUsername = $state('');
@@ -317,18 +391,24 @@
 
 			if (s.email) {
 				emailDraft = {
-					contactEmail: s.email.contactEmail || 'contact@myimgtools.net',
+					deliveryProvider: s.email.deliveryProvider === 'cloudflare' ? 'cloudflare' : 'smtp',
+					contactEmail: s.email.contactEmail || 'hello@myimgtools.net',
+					welcomeFromEmail: s.email.welcomeFromEmail || 'welcome@myimgtools.net',
+					promoFromEmail: s.email.promoFromEmail || 'promo@myimgtools.net',
+					forwardingDestinationEmail: s.email.forwardingDestinationEmail || 'rodrigomyimgtools@outlook.com',
 					senderName: s.email.senderName || 'MyImgTools',
 					autoSendWelcomeEmail: Boolean(s.email.autoSendWelcomeEmail),
 					welcomeSubject: s.email.welcomeSubject || '',
 					welcomeBody: s.email.welcomeBody || '',
 					promoSubject: s.email.promoSubject || '',
 					promoBody: s.email.promoBody || '',
-					smtpHost: s.email.smtpHost || '',
+					smtpHost: s.email.smtpHost || 'smtp-mail.outlook.com',
 					smtpPort: s.email.smtpPort || 587,
-					smtpUser: s.email.smtpUser || '',
+					smtpUser: s.email.smtpUser || 'rodrigomyimgtools@outlook.com',
 					smtpPassword: '',
-					smtpUseSsl: s.email.smtpUseSsl ?? true
+					smtpUseSsl: s.email.smtpUseSsl ?? true,
+					cloudflareAccountId: s.email.cloudflareAccountId || '',
+					cloudflareEmailApiToken: ''
 				};
 			}
 		} catch (e) {
@@ -1242,79 +1322,277 @@
 		</section>
 	{:else if activeTab === 'emails' && settingsData}
 		<section class="card">
-			<h3>📧 E-mail de Contato, Boas-Vindas & Promoções</h3>
-			<div class="grid-2">
-				<div class="field">
-					<label for="em-contact">E-mail de Contato Oficial</label>
-					<input id="em-contact" type="email" bind:value={emailDraft.contactEmail} />
+			<div class="ecom-collector-header">
+				<div>
+					<h3>📧 Central de E-mails, Cloudflare Routing & Campanhas IA</h3>
+					<p class="muted" style="font-size:0.84rem; margin:0.2rem 0 0;">
+						Configure o disparo automático de <strong>Boas-Vindas</strong> e <strong>Promoções</strong> usando seus endereços <code>@myimgtools.net</code> e <code>{emailDraft.forwardingDestinationEmail}</code>.
+					</p>
 				</div>
-				<div class="field">
-					<label for="em-sender">Nome do Remetente</label>
-					<input id="em-sender" type="text" bind:value={emailDraft.senderName} />
+				<span class="badge {settingsData.email?.smtpConfigured ? 'badge-ok' : ''}">
+					{settingsData.email?.smtpConfigured ? '✅ Envio Ativo' : '⚠️ Configurar Envio'}
+				</span>
+			</div>
+
+			<!-- Atalhos Cloudflare Email Routing -->
+			<div class="email-subbox cf-routing-box">
+				<h4 style="margin:0;">☁️ Atalhos de E-mail no Cloudflare Email Routing</h4>
+				<p class="muted" style="font-size:0.82rem; margin:0;">
+					Você já encaminha <code>hello@myimgtools.net</code> → <code>rodrigomyimgtools@outlook.com</code>. No painel do Cloudflare (<strong>Email → Email Routing → Routing rules</strong>), crie mais 2 atalhos apontando para o mesmo destino para receber respostas de boas-vindas e promoções:
+				</p>
+				<div class="cf-alias-grid">
+					<div class="cf-alias-pill"><span>✅</span> <code>hello@myimgtools.net</code> → <code>{emailDraft.forwardingDestinationEmail}</code></div>
+					<div class="cf-alias-pill"><span>🎉</span> <code>welcome@myimgtools.net</code> → <code>{emailDraft.forwardingDestinationEmail}</code></div>
+					<div class="cf-alias-pill"><span>📣</span> <code>promo@myimgtools.net</code> → <code>{emailDraft.forwardingDestinationEmail}</code></div>
+				</div>
+				<div class="grid-2" style="margin-top:0.35rem;">
+					<div class="field">
+						<label for="em-contact">E-mail de Contato / Reply-To</label>
+						<input id="em-contact" type="email" bind:value={emailDraft.contactEmail} placeholder="hello@myimgtools.net" />
+					</div>
+					<div class="field">
+						<label for="em-dest">Caixa de Destino (Outlook)</label>
+						<input id="em-dest" type="email" bind:value={emailDraft.forwardingDestinationEmail} placeholder="rodrigomyimgtools@outlook.com" />
+					</div>
+					<div class="field">
+						<label for="em-wfrom">Remetente Boas-Vindas</label>
+						<input id="em-wfrom" type="email" bind:value={emailDraft.welcomeFromEmail} placeholder="welcome@myimgtools.net" />
+					</div>
+					<div class="field">
+						<label for="em-pfrom">Remetente Promoções</label>
+						<input id="em-pfrom" type="email" bind:value={emailDraft.promoFromEmail} placeholder="promo@myimgtools.net" />
+					</div>
+				</div>
+				<div class="field" style="max-width:320px;">
+					<label for="em-sender">Nome de Exibição do Remetente</label>
+					<input id="em-sender" type="text" bind:value={emailDraft.senderName} placeholder="MyImgTools" />
 				</div>
 			</div>
 
+			<!-- Provedor de Envio (Simples com 1 clique) -->
 			<div class="email-subbox">
-				<label style="display:inline-flex; align-items:center; gap:0.4rem; font-weight:700; margin-bottom:0.5rem; cursor:pointer;">
-					<input type="checkbox" bind:checked={emailDraft.autoSendWelcomeEmail} style="width:auto;" />
-					🎉 Disparar automaticamente E-mail de Agradecimento ao cadastrar novo usuário
-				</label>
+				<div class="ecom-collector-header">
+					<h4 style="margin:0;">🚀 Canal de Envio (Configuração Simples)</h4>
+					<div class="row-gap" style="flex-wrap:wrap;">
+						<button type="button" class="btn btn-secondary btn-sm" onclick={() => applyEmailPreset('outlook')}>
+							📬 Preset Outlook
+						</button>
+						<button type="button" class="btn btn-secondary btn-sm" onclick={() => applyEmailPreset('resend')}>
+							⚡ Preset Resend (@myimgtools.net)
+						</button>
+						<button type="button" class="btn btn-secondary btn-sm" onclick={() => applyEmailPreset('cloudflare')}>
+							☁️ Cloudflare Email Sending
+						</button>
+					</div>
+				</div>
+
+				<div class="plan-toggle-group" style="width:fit-content;">
+					<button
+						type="button"
+						class="plan-toggle-btn {emailDraft.deliveryProvider === 'smtp' ? 'is-free-active' : ''}"
+						onclick={() => (emailDraft.deliveryProvider = 'smtp')}
+					>
+						SMTP Direto (Outlook / Resend)
+					</button>
+					<button
+						type="button"
+						class="plan-toggle-btn {emailDraft.deliveryProvider === 'cloudflare' ? 'is-pro-active' : ''}"
+						onclick={() => (emailDraft.deliveryProvider = 'cloudflare')}
+					>
+						Cloudflare Email Sending API
+					</button>
+				</div>
+
+				{#if emailDraft.deliveryProvider === 'cloudflare'}
+					<p class="muted" style="font-size:0.8rem; margin:0;">
+						Usa a API oficial <code>Cloudflare Email Sending</code> para disparar diretamente como <code>welcome@myimgtools.net</code> e <code>promo@myimgtools.net</code> com SPF/DKIM do domínio.
+					</p>
+					<div class="grid-2">
+						<div class="field">
+							<label for="cf-acc">Cloudflare Account ID</label>
+							<input id="cf-acc" type="text" bind:value={emailDraft.cloudflareAccountId} placeholder="Ex: 32 caracteres hex do painel Cloudflare" />
+						</div>
+						<div class="field">
+							<label for="cf-tok">
+								Cloudflare API Token (Email Sending: Edit)
+								{settingsData.email?.hasCloudflareEmailToken ? ' ✅ salvo — deixe vazio para manter' : ''}
+							</label>
+							<input id="cf-tok" type="password" bind:value={emailDraft.cloudflareEmailApiToken} placeholder="Cole seu token aqui..." />
+						</div>
+					</div>
+				{:else}
+					<p class="muted" style="font-size:0.8rem; margin:0;">
+						No modo <strong>Outlook</strong>, o sistema autentica em <code>rodrigomyimgtools@outlook.com</code> e define <code>Reply-To: {emailDraft.contactEmail}</code> automaticamente. No modo <strong>Resend/Brevo</strong>, envia direto como <code>@myimgtools.net</code>.
+					</p>
+					<div class="grid-3">
+						<div class="field">
+							<label for="smtp-h">SMTP Host</label>
+							<input id="smtp-h" type="text" bind:value={emailDraft.smtpHost} placeholder="smtp-mail.outlook.com" />
+						</div>
+						<div class="field">
+							<label for="smtp-p">Porta</label>
+							<input id="smtp-p" type="number" bind:value={emailDraft.smtpPort} />
+						</div>
+						<div class="field">
+							<label for="smtp-u">Usuário SMTP</label>
+							<input id="smtp-u" type="text" bind:value={emailDraft.smtpUser} placeholder="rodrigomyimgtools@outlook.com" />
+						</div>
+					</div>
+					<div class="grid-2">
+						<div class="field">
+							<label for="smtp-pass">
+								Senha SMTP / App Password {settingsData.email?.hasSmtpPassword ? '✅ já salva — deixe vazio para manter' : ''}
+							</label>
+							<input id="smtp-pass" type="password" bind:value={emailDraft.smtpPassword} placeholder="Senha de aplicativo ou API Key..." />
+						</div>
+						<label style="display:inline-flex; align-items:center; gap:0.4rem; align-self:center; cursor:pointer;">
+							<input type="checkbox" bind:checked={emailDraft.smtpUseSsl} style="width:auto;" />
+							Usar STARTTLS / SSL (Recomendado)
+						</label>
+					</div>
+				{/if}
+			</div>
+
+			<!-- Gerador Interativo de E-mails com IA -->
+			<div class="email-subbox ai-email-builder">
+				<div class="ecom-collector-header">
+					<div>
+						<h4 style="margin:0;">✨ Gerador Interativo de E-mails com IA (100% Editável)</h4>
+						<p class="muted" style="font-size:0.8rem; margin:0.15rem 0 0;">
+							Descreva a promoção, cupom ou novidade — a IA cria o assunto e o corpo já prontos para editar e disparar.
+						</p>
+					</div>
+					{#if aiEmailProviderUsed}
+						<span class="badge badge-ok">🤖 {aiEmailProviderUsed}</span>
+					{/if}
+				</div>
+
+				<div class="grid-3">
+					<div class="field">
+						<label for="ai-em-goal">Tipo de E-mail</label>
+						<select id="ai-em-goal" bind:value={aiEmailGoal} onchange={() => { aiEmailTarget = aiEmailGoal === 'welcome' ? 'welcome' : 'promo'; }}>
+							<option value="promo">📣 Promoção / Oferta Especial</option>
+							<option value="welcome">🎉 Boas-Vindas (Novo Cadastro)</option>
+							<option value="update">🚀 Novas Funcionalidades</option>
+							<option value="reactivation">💡 Reativação de Usuários</option>
+						</select>
+					</div>
+					<div class="field">
+						<label for="ai-em-lang">Idioma do E-mail</label>
+						<select id="ai-em-lang" bind:value={aiEmailLocale}>
+							<option value="en-US">🇺🇸 English (US)</option>
+							<option value="pt-BR">🇧🇷 Português (Brasil)</option>
+							<option value="es-419">🌎 Español (LATAM)</option>
+						</select>
+					</div>
+					<div class="field">
+						<label for="ai-em-tone">Tom de Voz</label>
+						<select id="ai-em-tone" bind:value={aiEmailTone}>
+							<option value="friendly-professional">Amigável & Profissional</option>
+							<option value="urgent-promotional">Urgente / Alta Conversão</option>
+							<option value="minimalist-premium">Minimalista & Premium</option>
+							<option value="casual-creator">Criativo / Para Criadores</option>
+						</select>
+					</div>
+				</div>
+
 				<div class="field">
-					<label for="em-wsub">Assunto (Agradecimento Cadastro)</label>
+					<label for="ai-em-prompt">O que você quer comunicar neste e-mail?</label>
+					<textarea
+						id="ai-em-prompt"
+						rows="2"
+						bind:value={aiEmailPrompt}
+						placeholder="Ex: Oferta de 30% OFF no plano Pro com 2000 créditos + novo Estúdio de E-commerce com 3 variações de banner..."
+					></textarea>
+				</div>
+
+				<div class="row-gap" style="flex-wrap:wrap; justify-content:space-between; align-items:center;">
+					<div class="row-gap" style="flex-wrap:wrap;">
+						<button type="button" class="btn btn-secondary btn-sm" onclick={() => { aiEmailGoal = 'promo'; aiEmailTarget = 'promo'; aiEmailPrompt = 'Special 48h promo: upgrade to MyImgTools Pro and unlock 2,000 monthly credits for E-commerce packs, YouTube Thumbnails, Flyers and Social Media.'; }}>
+							💡 Oferta Plano Pro
+						</button>
+						<button type="button" class="btn btn-secondary btn-sm" onclick={() => { aiEmailGoal = 'update'; aiEmailTarget = 'promo'; aiEmailPrompt = 'New features live: Influencer promo codes, Library direct media player, and 3-variation E-commerce banners.'; }}>
+							🚀 Novidades do SaaS
+						</button>
+						<button type="button" class="btn btn-secondary btn-sm" onclick={() => { aiEmailGoal = 'welcome'; aiEmailTarget = 'welcome'; aiEmailPrompt = 'Warm welcome email in English introducing E-commerce packs, Thumbnails, Flyers and Social Media studios.'; }}>
+							🎉 Boas-Vindas EN
+						</button>
+					</div>
+					<div class="row-gap" style="align-items:center;">
+						<select bind:value={aiEmailTarget} style="width:auto; font-size:0.8rem; padding:0.35rem 0.55rem;" aria-label="Aplicar resultado em">
+							<option value="promo">Aplicar em: Promoções</option>
+							<option value="welcome">Aplicar em: Boas-Vindas</option>
+						</select>
+						<button type="button" class="btn btn-primary" disabled={aiEmailGenerating || saving} onclick={() => void generateEmailWithAi()}>
+							{aiEmailGenerating ? '⏳ Gerando com IA...' : '✨ Gerar E-mail com IA'}
+						</button>
+					</div>
+				</div>
+			</div>
+
+			<!-- Boas-Vindas Editável -->
+			<div class="email-subbox">
+				<div class="ecom-collector-header">
+					<label style="display:inline-flex; align-items:center; gap:0.4rem; font-weight:700; cursor:pointer; margin:0;">
+						<input type="checkbox" bind:checked={emailDraft.autoSendWelcomeEmail} style="width:auto;" />
+						🎉 Disparar automaticamente E-mail de Boas-Vindas ao cadastrar novo usuário
+					</label>
+					<button type="button" class="btn btn-secondary btn-sm" onclick={() => (showWelcomePreview = !showWelcomePreview)}>
+						{showWelcomePreview ? '🙈 Ocultar Prévia' : '👁️ Ver Prévia'}
+					</button>
+				</div>
+				<div class="field">
+					<label for="em-wsub">Assunto (Boas-Vindas)</label>
 					<input id="em-wsub" type="text" bind:value={emailDraft.welcomeSubject} />
 				</div>
 				<div class="field">
-					<label for="em-wbody">Mensagem (variáveis: <code>{'{{username}}'}</code>, <code>{'{{contactEmail}}'}</code>)</label>
-					<textarea id="em-wbody" rows="4" bind:value={emailDraft.welcomeBody}></textarea>
+					<label for="em-wbody">Mensagem Editável (variáveis: <code>{'{{username}}'}</code>, <code>{'{{contactEmail}}'}</code>)</label>
+					<textarea id="em-wbody" rows="5" bind:value={emailDraft.welcomeBody}></textarea>
 				</div>
+				{#if showWelcomePreview}
+					<div class="email-live-preview">
+						<div class="email-preview-head">
+							<strong>De:</strong> {emailDraft.senderName} &lt;{emailDraft.welcomeFromEmail}&gt; · <strong>Responder para:</strong> {emailDraft.contactEmail}<br />
+							<strong>Assunto:</strong> {emailDraft.welcomeSubject || '(sem assunto)'}
+						</div>
+						<div class="email-preview-body">{formatPreviewBody(emailDraft.welcomeBody)}</div>
+					</div>
+				{/if}
 			</div>
 
+			<!-- Promoções Editável + Disparo -->
 			<div class="email-subbox">
-				<h4 style="margin:0 0 0.5rem;">📣 E-mail de Promoções Futuras / Novas Atualizações</h4>
+				<div class="ecom-collector-header">
+					<h4 style="margin:0;">📣 E-mail de Promoções / Atualizações (Editável)</h4>
+					<button type="button" class="btn btn-secondary btn-sm" onclick={() => (showPromoPreview = !showPromoPreview)}>
+						{showPromoPreview ? '🙈 Ocultar Prévia' : '👁️ Ver Prévia'}
+					</button>
+				</div>
 				<div class="field">
 					<label for="em-psub">Assunto da Campanha</label>
 					<input id="em-psub" type="text" bind:value={emailDraft.promoSubject} />
 				</div>
 				<div class="field">
-					<label for="em-pbody">Conteúdo da Campanha</label>
-					<textarea id="em-pbody" rows="4" bind:value={emailDraft.promoBody}></textarea>
+					<label for="em-pbody">Conteúdo da Campanha (100% editável)</label>
+					<textarea id="em-pbody" rows="6" bind:value={emailDraft.promoBody}></textarea>
 				</div>
+				{#if showPromoPreview}
+					<div class="email-live-preview">
+						<div class="email-preview-head">
+							<strong>De:</strong> {emailDraft.senderName} &lt;{emailDraft.promoFromEmail}&gt; · <strong>Responder para:</strong> {emailDraft.contactEmail}<br />
+							<strong>Assunto:</strong> {emailDraft.promoSubject || '(sem assunto)'}
+						</div>
+						<div class="email-preview-body">{formatPreviewBody(emailDraft.promoBody)}</div>
+					</div>
+				{/if}
 				<div class="row-gap" style="flex-wrap:wrap; margin-top: 0.5rem;">
-					<input type="email" style="max-width:260px;" placeholder="E-mail para teste..." bind:value={campaignTestEmail} />
+					<input type="email" style="max-width:280px;" placeholder="E-mail para teste (ex: rodrigomyimgtools@outlook.com)..." bind:value={campaignTestEmail} />
 					<button type="button" class="btn btn-secondary" disabled={saving} onclick={() => void sendCampaign(true)}>
 						✉️ Enviar Teste
 					</button>
 					<button type="button" class="btn btn-primary" disabled={saving} onclick={() => void sendCampaign(false)}>
 						📣 Disparar para Todos os Usuários
 					</button>
-				</div>
-			</div>
-
-			<div class="email-subbox">
-				<h4 style="margin:0 0 0.5rem;">🔌 Servidor SMTP ({settingsData.email?.smtpConfigured ? '✅ Configurado' : '⚠️ Pendente'})</h4>
-				<div class="grid-3">
-					<div class="field">
-						<label for="smtp-h">SMTP Host</label>
-						<input id="smtp-h" type="text" bind:value={emailDraft.smtpHost} />
-					</div>
-					<div class="field">
-						<label for="smtp-p">Porta</label>
-						<input id="smtp-p" type="number" bind:value={emailDraft.smtpPort} />
-					</div>
-					<div class="field">
-						<label for="smtp-u">Usuário SMTP</label>
-						<input id="smtp-u" type="text" bind:value={emailDraft.smtpUser} />
-					</div>
-				</div>
-				<div class="grid-2">
-					<div class="field">
-						<label for="smtp-pass">Senha SMTP {settingsData.email?.hasSmtpPassword ? '(já salva — deixe vazio para manter)' : ''}</label>
-						<input id="smtp-pass" type="password" bind:value={emailDraft.smtpPassword} />
-					</div>
-					<label style="display:inline-flex; align-items:center; gap:0.4rem; align-self:center; cursor:pointer;">
-						<input type="checkbox" bind:checked={emailDraft.smtpUseSsl} style="width:auto;" />
-						Usar TLS / SSL
-					</label>
 				</div>
 			</div>
 
@@ -1790,6 +2068,54 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.55rem;
+	}
+	.cf-routing-box {
+		border-color: color-mix(in srgb, var(--brand-primary) 35%, var(--border));
+	}
+	.cf-alias-grid {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.45rem;
+		margin: 0.25rem 0;
+	}
+	.cf-alias-pill {
+		font-size: 0.78rem;
+		padding: 0.3rem 0.6rem;
+		border-radius: 8px;
+		border: 1px solid var(--border);
+		background: var(--bg);
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+	}
+	.ai-email-builder {
+		border-color: color-mix(in srgb, var(--brand-secondary, #9333ea) 45%, var(--border));
+		background: linear-gradient(
+			180deg,
+			color-mix(in srgb, var(--brand-primary) 6%, var(--surface-2)),
+			var(--surface-2)
+		);
+	}
+	.email-live-preview {
+		margin-top: 0.35rem;
+		border-radius: 10px;
+		border: 1px solid var(--border);
+		background: var(--bg);
+		overflow: hidden;
+	}
+	.email-preview-head {
+		padding: 0.55rem 0.8rem;
+		font-size: 0.78rem;
+		background: color-mix(in srgb, var(--brand-primary) 8%, var(--surface-2));
+		border-bottom: 1px solid var(--border);
+		line-height: 1.5;
+	}
+	.email-preview-body {
+		padding: 0.85rem 0.9rem;
+		font-size: 0.84rem;
+		line-height: 1.6;
+		white-space: pre-wrap;
+		color: var(--text);
 	}
 	textarea {
 		width: 100%;

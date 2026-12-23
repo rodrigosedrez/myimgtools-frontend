@@ -2485,6 +2485,18 @@ export const api = {
 		return parseJsonOrThrow(res);
 	},
 
+	async generateAdminAiEmail(
+		token: string,
+		payload: { goal: string; locale: string; tone: string; prompt: string }
+	): Promise<{ subject: string; body: string; providerUsed: string }> {
+		const res = await fetch(`${API_BASE}/api/v1/admin/settings/email/generate-ai`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+			body: JSON.stringify(payload)
+		});
+		return parseJsonOrThrow(res);
+	},
+
 	async generateEcommerceProductShot(
 		token: string,
 		file: File,
