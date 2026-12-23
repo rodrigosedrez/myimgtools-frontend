@@ -63,8 +63,20 @@
 		autoSendWelcomeEmail: true,
 		welcomeSubject: '',
 		welcomeBody: '',
+		welcomeSubjectPtBr: '',
+		welcomeBodyPtBr: '',
+		welcomeSubjectEnUs: '',
+		welcomeBodyEnUs: '',
+		welcomeSubjectEs419: '',
+		welcomeBodyEs419: '',
 		promoSubject: '',
 		promoBody: '',
+		promoSubjectPtBr: '',
+		promoBodyPtBr: '',
+		promoSubjectEnUs: '',
+		promoBodyEnUs: '',
+		promoSubjectEs419: '',
+		promoBodyEs419: '',
 		smtpHost: 'smtp-mail.outlook.com',
 		smtpPort: 587,
 		smtpUser: 'rodrigomyimgtools@outlook.com',
@@ -75,9 +87,13 @@
 	});
 	let campaignTestEmail = $state('');
 
+	type EmailLocale = 'pt-BR' | 'en-US' | 'es-419';
+	let welcomeEditLang = $state<EmailLocale>('en-US');
+	let promoEditLang = $state<EmailLocale>('pt-BR');
+
 	// Gerador Interativo de E-mails com IA (100% Editável)
 	let aiEmailGoal = $state<'promo' | 'welcome' | 'update' | 'reactivation'>('promo');
-	let aiEmailLocale = $state<'en-US' | 'pt-BR' | 'es-419'>('en-US');
+	let aiEmailLocale = $state<'all' | EmailLocale>('all');
 	let aiEmailTone = $state('friendly-professional');
 	let aiEmailPrompt = $state('');
 	let aiEmailTarget = $state<'promo' | 'welcome'>('promo');
@@ -119,17 +135,41 @@
 				tone: aiEmailTone,
 				prompt: aiEmailPrompt.trim()
 			});
-			if (aiEmailTarget === 'welcome') {
-				emailDraft.welcomeSubject = res.subject;
-				emailDraft.welcomeBody = res.body;
-				showWelcomePreview = true;
-			} else {
-				emailDraft.promoSubject = res.subject;
-				emailDraft.promoBody = res.body;
-				showPromoPreview = true;
+
+			if (res.translations) {
+				const pt = res.translations['pt-BR'];
+				const en = res.translations['en-US'];
+				const es = res.translations['es-419'];
+				if (aiEmailTarget === 'welcome') {
+					if (pt) { emailDraft.welcomeSubjectPtBr = pt.subject; emailDraft.welcomeBodyPtBr = pt.body; }
+					if (en) { emailDraft.welcomeSubjectEnUs = en.subject; emailDraft.welcomeBodyEnUs = en.body; emailDraft.welcomeSubject = en.subject; emailDraft.welcomeBody = en.body; }
+					if (es) { emailDraft.welcomeSubjectEs419 = es.subject; emailDraft.welcomeBodyEs419 = es.body; }
+					showWelcomePreview = true;
+				} else {
+					if (pt) { emailDraft.promoSubjectPtBr = pt.subject; emailDraft.promoBodyPtBr = pt.body; emailDraft.promoSubject = pt.subject; emailDraft.promoBody = pt.body; }
+					if (en) { emailDraft.promoSubjectEnUs = en.subject; emailDraft.promoBodyEnUs = en.body; }
+					if (es) { emailDraft.promoSubjectEs419 = es.subject; emailDraft.promoBodyEs419 = es.body; }
+					showPromoPreview = true;
+				}
+			} else if (res.subject && res.body) {
+				const loc = aiEmailLocale === 'all' ? 'en-US' : aiEmailLocale;
+				if (aiEmailTarget === 'welcome') {
+					if (loc === 'pt-BR') { emailDraft.welcomeSubjectPtBr = res.subject; emailDraft.welcomeBodyPtBr = res.body; }
+					else if (loc === 'es-419') { emailDraft.welcomeSubjectEs419 = res.subject; emailDraft.welcomeBodyEs419 = res.body; }
+					else { emailDraft.welcomeSubjectEnUs = res.subject; emailDraft.welcomeBodyEnUs = res.body; emailDraft.welcomeSubject = res.subject; emailDraft.welcomeBody = res.body; }
+					welcomeEditLang = loc;
+					showWelcomePreview = true;
+				} else {
+					if (loc === 'pt-BR') { emailDraft.promoSubjectPtBr = res.subject; emailDraft.promoBodyPtBr = res.body; emailDraft.promoSubject = res.subject; emailDraft.promoBody = res.body; }
+					else if (loc === 'es-419') { emailDraft.promoSubjectEs419 = res.subject; emailDraft.promoBodyEs419 = res.body; }
+					else { emailDraft.promoSubjectEnUs = res.subject; emailDraft.promoBodyEnUs = res.body; }
+					promoEditLang = loc;
+					showPromoPreview = true;
+				}
 			}
+
 			aiEmailProviderUsed = res.providerUsed || 'IA';
-			successMsg = `E-mail gerado com ${aiEmailProviderUsed}! Você pode editar livremente o assunto e o texto abaixo antes de salvar ou enviar.`;
+			successMsg = `E-mail gerado com ${aiEmailProviderUsed}! Alterne entre PT-BR, EN-US e ES-419 abaixo para revisar ou editar antes de salvar/enviar.`;
 		} catch (err) {
 			errorMsg = toUserSafeError(err, appState.locale);
 		} finally {
@@ -400,8 +440,20 @@
 					autoSendWelcomeEmail: Boolean(s.email.autoSendWelcomeEmail),
 					welcomeSubject: s.email.welcomeSubject || '',
 					welcomeBody: s.email.welcomeBody || '',
+					welcomeSubjectPtBr: s.email.welcomeSubjectPtBr || s.email.welcomeSubject || '',
+					welcomeBodyPtBr: s.email.welcomeBodyPtBr || s.email.welcomeBody || '',
+					welcomeSubjectEnUs: s.email.welcomeSubjectEnUs || s.email.welcomeSubject || '',
+					welcomeBodyEnUs: s.email.welcomeBodyEnUs || s.email.welcomeBody || '',
+					welcomeSubjectEs419: s.email.welcomeSubjectEs419 || s.email.welcomeSubject || '',
+					welcomeBodyEs419: s.email.welcomeBodyEs419 || s.email.welcomeBody || '',
 					promoSubject: s.email.promoSubject || '',
 					promoBody: s.email.promoBody || '',
+					promoSubjectPtBr: s.email.promoSubjectPtBr || s.email.promoSubject || '',
+					promoBodyPtBr: s.email.promoBodyPtBr || s.email.promoBody || '',
+					promoSubjectEnUs: s.email.promoSubjectEnUs || s.email.promoSubject || '',
+					promoBodyEnUs: s.email.promoBodyEnUs || s.email.promoBody || '',
+					promoSubjectEs419: s.email.promoSubjectEs419 || s.email.promoSubject || '',
+					promoBodyEs419: s.email.promoBodyEs419 || s.email.promoBody || '',
 					smtpHost: s.email.smtpHost || 'smtp-mail.outlook.com',
 					smtpPort: s.email.smtpPort || 587,
 					smtpUser: s.email.smtpUser || 'rodrigomyimgtools@outlook.com',
@@ -628,9 +680,16 @@
 				token,
 				{
 					testEmail: isTest ? campaignTestEmail.trim() : null,
-					subject: emailDraft.promoSubject,
-					body: emailDraft.promoBody
-				},
+					locale: promoEditLang,
+					subject: promoEditLang === 'pt-BR' ? emailDraft.promoSubjectPtBr : promoEditLang === 'es-419' ? emailDraft.promoSubjectEs419 : emailDraft.promoSubjectEnUs,
+					body: promoEditLang === 'pt-BR' ? emailDraft.promoBodyPtBr : promoEditLang === 'es-419' ? emailDraft.promoBodyEs419 : emailDraft.promoBodyEnUs,
+					subjectPtBr: emailDraft.promoSubjectPtBr,
+					bodyPtBr: emailDraft.promoBodyPtBr,
+					subjectEnUs: emailDraft.promoSubjectEnUs,
+					bodyEnUs: emailDraft.promoBodyEnUs,
+					subjectEs419: emailDraft.promoSubjectEs419,
+					bodyEs419: emailDraft.promoBodyEs419
+				} as any,
 				appState.adminKey
 			);
 			successMsg = `${res.message} (Enviados: ${res.sentCount} · Falhas: ${res.failedCount})`;
@@ -1480,9 +1539,10 @@
 					<div class="field">
 						<label for="ai-em-lang">Idioma do E-mail</label>
 						<select id="ai-em-lang" bind:value={aiEmailLocale}>
-							<option value="en-US">🇺🇸 English (US)</option>
-							<option value="pt-BR">🇧🇷 Português (Brasil)</option>
-							<option value="es-419">🌎 Español (LATAM)</option>
+							<option value="all">🌐 Todos os 3 idiomas (PT + EN + ES)</option>
+							<option value="en-US">🇺🇸 Somente English (US)</option>
+							<option value="pt-BR">🇧🇷 Somente Português (BR)</option>
+							<option value="es-419">🌎 Somente Español (LATAM)</option>
 						</select>
 					</div>
 					<div class="field">
@@ -1530,68 +1590,135 @@
 				</div>
 			</div>
 
-			<!-- Boas-Vindas Editável -->
+			<!-- Boas-Vindas Editável por Idioma -->
 			<div class="email-subbox">
 				<div class="ecom-collector-header">
 					<label style="display:inline-flex; align-items:center; gap:0.4rem; font-weight:700; cursor:pointer; margin:0;">
 						<input type="checkbox" bind:checked={emailDraft.autoSendWelcomeEmail} style="width:auto;" />
-						🎉 Disparar automaticamente E-mail de Boas-Vindas ao cadastrar novo usuário
+						🎉 Boas-Vindas automático no idioma de cada usuário
 					</label>
-					<button type="button" class="btn btn-secondary btn-sm" onclick={() => (showWelcomePreview = !showWelcomePreview)}>
-						{showWelcomePreview ? '🙈 Ocultar Prévia' : '👁️ Ver Prévia'}
-					</button>
+					<div class="row-gap" style="flex-wrap:wrap;">
+						<div class="plan-toggle-group">
+							<button type="button" class="plan-toggle-btn {welcomeEditLang === 'pt-BR' ? 'is-free-active' : ''}" onclick={() => (welcomeEditLang = 'pt-BR')}>🇧🇷 PT-BR</button>
+							<button type="button" class="plan-toggle-btn {welcomeEditLang === 'en-US' ? 'is-free-active' : ''}" onclick={() => (welcomeEditLang = 'en-US')}>🇺🇸 EN-US</button>
+							<button type="button" class="plan-toggle-btn {welcomeEditLang === 'es-419' ? 'is-free-active' : ''}" onclick={() => (welcomeEditLang = 'es-419')}>🌎 ES-419</button>
+						</div>
+						<button type="button" class="btn btn-secondary btn-sm" onclick={() => (showWelcomePreview = !showWelcomePreview)}>
+							{showWelcomePreview ? '🙈 Ocultar Prévia' : '👁️ Ver Prévia'}
+						</button>
+					</div>
 				</div>
-				<div class="field">
-					<label for="em-wsub">Assunto (Boas-Vindas)</label>
-					<input id="em-wsub" type="text" bind:value={emailDraft.welcomeSubject} />
-				</div>
-				<div class="field">
-					<label for="em-wbody">Mensagem Editável (variáveis: <code>{'{{username}}'}</code>, <code>{'{{contactEmail}}'}</code>)</label>
-					<textarea id="em-wbody" rows="5" bind:value={emailDraft.welcomeBody}></textarea>
-				</div>
+
+				{#if welcomeEditLang === 'pt-BR'}
+					<div class="field">
+						<label for="em-wsub-pt">Assunto Boas-Vindas (🇧🇷 Português)</label>
+						<input id="em-wsub-pt" type="text" bind:value={emailDraft.welcomeSubjectPtBr} />
+					</div>
+					<div class="field">
+						<label for="em-wbody-pt">Mensagem Editável PT-BR (variáveis: <code>{'{{username}}'}</code>, <code>{'{{contactEmail}}'}</code>)</label>
+						<textarea id="em-wbody-pt" rows="5" bind:value={emailDraft.welcomeBodyPtBr}></textarea>
+					</div>
+				{:else if welcomeEditLang === 'es-419'}
+					<div class="field">
+						<label for="em-wsub-es">Assunto Boas-Vindas (🌎 Español)</label>
+						<input id="em-wsub-es" type="text" bind:value={emailDraft.welcomeSubjectEs419} />
+					</div>
+					<div class="field">
+						<label for="em-wbody-es">Mensagem Editável ES-419 (variáveis: <code>{'{{username}}'}</code>, <code>{'{{contactEmail}}'}</code>)</label>
+						<textarea id="em-wbody-es" rows="5" bind:value={emailDraft.welcomeBodyEs419}></textarea>
+					</div>
+				{:else}
+					<div class="field">
+						<label for="em-wsub-en">Assunto Boas-Vindas (🇺🇸 English)</label>
+						<input id="em-wsub-en" type="text" bind:value={emailDraft.welcomeSubjectEnUs} />
+					</div>
+					<div class="field">
+						<label for="em-wbody-en">Mensagem Editável EN-US (variáveis: <code>{'{{username}}'}</code>, <code>{'{{contactEmail}}'}</code>)</label>
+						<textarea id="em-wbody-en" rows="5" bind:value={emailDraft.welcomeBodyEnUs}></textarea>
+					</div>
+				{/if}
+
 				{#if showWelcomePreview}
+					{@const wSubj = welcomeEditLang === 'pt-BR' ? emailDraft.welcomeSubjectPtBr : welcomeEditLang === 'es-419' ? emailDraft.welcomeSubjectEs419 : emailDraft.welcomeSubjectEnUs}
+					{@const wBody = welcomeEditLang === 'pt-BR' ? emailDraft.welcomeBodyPtBr : welcomeEditLang === 'es-419' ? emailDraft.welcomeBodyEs419 : emailDraft.welcomeBodyEnUs}
 					<div class="email-live-preview">
 						<div class="email-preview-head">
-							<strong>De:</strong> {emailDraft.senderName} &lt;{emailDraft.welcomeFromEmail}&gt; · <strong>Responder para:</strong> {emailDraft.contactEmail}<br />
-							<strong>Assunto:</strong> {emailDraft.welcomeSubject || '(sem assunto)'}
+							<strong>Idioma:</strong> {welcomeEditLang} · <strong>De:</strong> {emailDraft.senderName} &lt;{emailDraft.welcomeFromEmail}&gt; · <strong>Responder para:</strong> {emailDraft.contactEmail}<br />
+							<strong>Assunto:</strong> {wSubj || '(sem assunto)'}
 						</div>
-						<div class="email-preview-body">{formatPreviewBody(emailDraft.welcomeBody)}</div>
+						<div class="email-preview-body">{formatPreviewBody(wBody)}</div>
 					</div>
 				{/if}
 			</div>
 
-			<!-- Promoções Editável + Disparo -->
+			<!-- Promoções Editável por Idioma + Disparo Inteligente -->
 			<div class="email-subbox">
 				<div class="ecom-collector-header">
-					<h4 style="margin:0;">📣 E-mail de Promoções / Atualizações (Editável)</h4>
-					<button type="button" class="btn btn-secondary btn-sm" onclick={() => (showPromoPreview = !showPromoPreview)}>
-						{showPromoPreview ? '🙈 Ocultar Prévia' : '👁️ Ver Prévia'}
-					</button>
+					<div>
+						<h4 style="margin:0;">📣 E-mail de Promoções / Atualizações (Multilíngue)</h4>
+						<p class="muted" style="font-size:0.78rem; margin:0.15rem 0 0;">
+							Ao disparar para todos, cada usuário recebe automaticamente a versão no idioma da conta dele (PT-BR, EN-US ou ES-419).
+						</p>
+					</div>
+					<div class="row-gap" style="flex-wrap:wrap;">
+						<div class="plan-toggle-group">
+							<button type="button" class="plan-toggle-btn {promoEditLang === 'pt-BR' ? 'is-pro-active' : ''}" onclick={() => (promoEditLang = 'pt-BR')}>🇧🇷 PT-BR</button>
+							<button type="button" class="plan-toggle-btn {promoEditLang === 'en-US' ? 'is-pro-active' : ''}" onclick={() => (promoEditLang = 'en-US')}>🇺🇸 EN-US</button>
+							<button type="button" class="plan-toggle-btn {promoEditLang === 'es-419' ? 'is-pro-active' : ''}" onclick={() => (promoEditLang = 'es-419')}>🌎 ES-419</button>
+						</div>
+						<button type="button" class="btn btn-secondary btn-sm" onclick={() => (showPromoPreview = !showPromoPreview)}>
+							{showPromoPreview ? '🙈 Ocultar Prévia' : '👁️ Ver Prévia'}
+						</button>
+					</div>
 				</div>
-				<div class="field">
-					<label for="em-psub">Assunto da Campanha</label>
-					<input id="em-psub" type="text" bind:value={emailDraft.promoSubject} />
-				</div>
-				<div class="field">
-					<label for="em-pbody">Conteúdo da Campanha (100% editável)</label>
-					<textarea id="em-pbody" rows="6" bind:value={emailDraft.promoBody}></textarea>
-				</div>
+
+				{#if promoEditLang === 'pt-BR'}
+					<div class="field">
+						<label for="em-psub-pt">Assunto da Campanha (🇧🇷 Português)</label>
+						<input id="em-psub-pt" type="text" bind:value={emailDraft.promoSubjectPtBr} />
+					</div>
+					<div class="field">
+						<label for="em-pbody-pt">Conteúdo PT-BR (100% editável)</label>
+						<textarea id="em-pbody-pt" rows="6" bind:value={emailDraft.promoBodyPtBr}></textarea>
+					</div>
+				{:else if promoEditLang === 'es-419'}
+					<div class="field">
+						<label for="em-psub-es">Assunto da Campanha (🌎 Español)</label>
+						<input id="em-psub-es" type="text" bind:value={emailDraft.promoSubjectEs419} />
+					</div>
+					<div class="field">
+						<label for="em-pbody-es">Conteúdo ES-419 (100% editável)</label>
+						<textarea id="em-pbody-es" rows="6" bind:value={emailDraft.promoBodyEs419}></textarea>
+					</div>
+				{:else}
+					<div class="field">
+						<label for="em-psub-en">Assunto da Campanha (🇺🇸 English)</label>
+						<input id="em-psub-en" type="text" bind:value={emailDraft.promoSubjectEnUs} />
+					</div>
+					<div class="field">
+						<label for="em-pbody-en">Conteúdo EN-US (100% editável)</label>
+						<textarea id="em-pbody-en" rows="6" bind:value={emailDraft.promoBodyEnUs}></textarea>
+					</div>
+				{/if}
+
 				{#if showPromoPreview}
+					{@const pSubj = promoEditLang === 'pt-BR' ? emailDraft.promoSubjectPtBr : promoEditLang === 'es-419' ? emailDraft.promoSubjectEs419 : emailDraft.promoSubjectEnUs}
+					{@const pBody = promoEditLang === 'pt-BR' ? emailDraft.promoBodyPtBr : promoEditLang === 'es-419' ? emailDraft.promoBodyEs419 : emailDraft.promoBodyEnUs}
 					<div class="email-live-preview">
 						<div class="email-preview-head">
-							<strong>De:</strong> {emailDraft.senderName} &lt;{emailDraft.promoFromEmail}&gt; · <strong>Responder para:</strong> {emailDraft.contactEmail}<br />
-							<strong>Assunto:</strong> {emailDraft.promoSubject || '(sem assunto)'}
+							<strong>Idioma:</strong> {promoEditLang} · <strong>De:</strong> {emailDraft.senderName} &lt;{emailDraft.promoFromEmail}&gt; · <strong>Responder para:</strong> {emailDraft.contactEmail}<br />
+							<strong>Assunto:</strong> {pSubj || '(sem assunto)'}
 						</div>
-						<div class="email-preview-body">{formatPreviewBody(emailDraft.promoBody)}</div>
+						<div class="email-preview-body">{formatPreviewBody(pBody)}</div>
 					</div>
 				{/if}
 				<div class="row-gap" style="flex-wrap:wrap; margin-top: 0.5rem;">
 					<input type="email" style="max-width:280px;" placeholder="E-mail para teste (ex: rodrigomyimgtools@outlook.com)..." bind:value={campaignTestEmail} />
 					<button type="button" class="btn btn-secondary" disabled={saving} onclick={() => void sendCampaign(true)}>
-						✉️ Enviar Teste
+						✉️ Enviar Teste ({promoEditLang})
 					</button>
 					<button type="button" class="btn btn-primary" disabled={saving} onclick={() => void sendCampaign(false)}>
-						📣 Disparar para Todos os Usuários
+						📣 Disparar para Todos (no idioma de cada conta)
 					</button>
 				</div>
 			</div>

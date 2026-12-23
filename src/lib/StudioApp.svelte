@@ -1506,7 +1506,7 @@
 			if (regPassword !== regConfirmPassword) {
 				throw new Error('As senhas digitadas não coincidem.');
 			}
-			await api.registerUser(regUsername, regEmail, regPassword);
+			await api.registerUser(regUsername, regEmail, regPassword, appState.locale);
 			const res = await api.loginDirect(regUsername, regPassword);
 			await appState.setSessionToken(res.access_token);
 			await appState.setColorScheme(appState.colorScheme);

@@ -572,11 +572,11 @@ export const api = {
 		return parseJsonOrThrow<{ message: string }>(res);
 	},
 
-	async registerUser(username: string, email: string, password: string) {
+	async registerUser(username: string, email: string, password: string, preferredLocale?: string) {
 		const res = await fetch(`${API_BASE}/api/v1/users/register`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ username, email, password })
+			body: JSON.stringify({ username, email, password, preferredLocale: preferredLocale || undefined })
 		});
 		return parseJsonOrThrow<UserProfile>(res);
 	},
@@ -2488,7 +2488,12 @@ export const api = {
 	async generateAdminAiEmail(
 		token: string,
 		payload: { goal: string; locale: string; tone: string; prompt: string }
-	): Promise<{ subject: string; body: string; providerUsed: string }> {
+	): Promise<{
+		subject?: string;
+		body?: string;
+		translations?: Record<string, { subject: string; body: string }>;
+		providerUsed: string;
+	}> {
 		const res = await fetch(`${API_BASE}/api/v1/admin/settings/email/generate-ai`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
