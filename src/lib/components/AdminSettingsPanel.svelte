@@ -5,7 +5,7 @@
 
 	let { token }: { token: string | null } = $props();
 
-	type AdminTab = 'overview' | 'ai' | 'pricing' | 'ecommerce' | 'visitors' | 'emails' | 'apis';
+	type AdminTab = 'overview' | 'ai' | 'pricing' | 'access' | 'ecommerce' | 'visitors' | 'emails' | 'apis';
 	let activeTab = $state<AdminTab>('overview');
 
 	let loading = $state(false);
@@ -49,6 +49,7 @@
 	// Estados editáveis
 	let aiDraft = $state<Record<string, string>>({});
 	let costDraft = $state<Record<string, number>>({});
+	let featureAccessDraft = $state<Record<string, 'Free' | 'Paid'>>({});
 	let maxProjectsFreeDraft = $state(3);
 	let maxProjectsPaidDraft = $state(30);
 	let planDraft = $state<Array<{ region: string; offerCode: string; name: string; currency: string; displayAmount: number; creditsGranted: number }>>([]);
@@ -219,6 +220,12 @@
 			}
 			costDraft = nextCosts;
 
+			const nextAccess: Record<string, 'Free' | 'Paid'> = {};
+			for (const fa of s.featureAccess ?? []) {
+				nextAccess[fa.featureKey] = fa.currentPlan === 'Paid' ? 'Paid' : 'Free';
+			}
+			featureAccessDraft = nextAccess;
+
 			if (s.projectLimits) {
 				maxProjectsFreeDraft = Number(s.projectLimits.maxProjectsFree) || 3;
 				maxProjectsPaidDraft = Number(s.projectLimits.maxProjectsPaid) || 30;
@@ -352,6 +359,43 @@
 		try {
 			await api.updateAdminAiSettings(token, aiDraft, appState.adminKey);
 			successMsg = 'Modelos de IA atualizados com sucesso!';
+			await loadAll();
+		} catch (e) {
+			errorMsg = toUserSafeError(e, appState.locale);
+		} finally {
+			saving = false;
+		}
+	}
+
+	let groupedFeatureAccess = $derived.by(() => {
+		const groups: Array<{
+			tabKey: string;
+			tabName: string;
+			tabIcon: string;
+			items: Array<{ featureKey: string; label: string; description: string; currentPlan: string }>;
+		}> = [];
+		const map = new Map<string, (typeof groups)[number]>();
+		for (const item of settingsData?.featureAccess ?? []) {
+			let g = map.get(item.tabKey);
+			if (!g) {
+				g = { tabKey: item.tabKey, tabName: item.tabName, tabIcon: item.tabIcon, items: [] };
+				map.set(item.tabKey, g);
+				groups.push(g);
+			}
+			g.items.push(item);
+		}
+		return groups;
+	});
+
+	async function saveFeatureAccess() {
+		if (!token || !appState.user?.isAdmin) return;
+		saving = true;
+		errorMsg = null;
+		successMsg = null;
+		try {
+			const res = await api.updateAdminFeatureAccess(token, featureAccessDraft);
+			appState.featureAccess = res.featureAccess;
+			successMsg = res.message || 'Permissões Free / Pro atualizadas com sucesso!';
 			await loadAll();
 		} catch (e) {
 			errorMsg = toUserSafeError(e, appState.locale);
@@ -512,6 +556,9 @@
 		</button>
 		<button type="button" class="btn {activeTab === 'pricing' ? 'btn-primary' : 'btn-secondary'}" onclick={() => (activeTab = 'pricing')}>
 			🪙 Custos & Planos
+		</button>
+		<button type="button" class="btn {activeTab === 'access' ? 'btn-primary' : 'btn-secondary'}" onclick={() => (activeTab = 'access')}>
+			🔐 Acesso Free / Pro
 		</button>
 		<button type="button" class="btn {activeTab === 'ecommerce' ? 'btn-primary' : 'btn-secondary'}" onclick={() => (activeTab = 'ecommerce')}>
 			🛒 E-commerce & Coletor
@@ -1099,6 +1146,61 @@
 				</button>
 			</div>
 		</section>
+	{:else if activeTab === 'access' && settingsData}
+		<section class="card">
+			<div class="ecom-collector-header">
+				<div>
+					<h3>🔐 Controle de Acesso por Ação (Free vs. Pro)</h3>
+					<p class="muted" style="font-size:0.84rem; margin:0.2rem 0 0;">
+						Defina individualmente quais ações de cada aba do SaaS ficam liberadas no plano <strong>Free</strong> ou exclusivas para assinantes <strong>Pro (Paid)</strong>.
+					</p>
+				</div>
+				<button type="button" class="btn btn-primary" disabled={saving} onclick={() => void saveFeatureAccess()}>
+					💾 {saving ? 'Salvando...' : 'Salvar Permissões Free / Pro'}
+				</button>
+			</div>
+		</section>
+
+		<div class="access-groups-grid">
+			{#each groupedFeatureAccess as grp (grp.tabKey)}
+				<section class="card access-group-card">
+					<h4 class="access-group-title">{grp.tabIcon} {grp.tabName}</h4>
+					<div class="access-item-list">
+						{#each grp.items as item (item.featureKey)}
+							{@const planVal = featureAccessDraft[item.featureKey] ?? 'Free'}
+							<div class="access-item-row">
+								<div class="access-item-info">
+									<strong>{item.label}</strong>
+									<span class="muted" style="font-size:0.78rem;">{item.description}</span>
+								</div>
+								<div class="plan-toggle-group" role="group" aria-label={item.label}>
+									<button
+										type="button"
+										class="plan-toggle-btn {planVal === 'Free' ? 'is-free-active' : ''}"
+										onclick={() => (featureAccessDraft[item.featureKey] = 'Free')}
+									>
+										Free
+									</button>
+									<button
+										type="button"
+										class="plan-toggle-btn {planVal === 'Paid' ? 'is-pro-active' : ''}"
+										onclick={() => (featureAccessDraft[item.featureKey] = 'Paid')}
+									>
+										Pro
+									</button>
+								</div>
+							</div>
+						{/each}
+					</div>
+				</section>
+			{/each}
+		</div>
+
+		<div style="display:flex; justify-content:flex-end;">
+			<button type="button" class="btn btn-primary" disabled={saving} onclick={() => void saveFeatureAccess()}>
+				💾 {saving ? 'Salvando...' : 'Salvar Permissões Free / Pro'}
+			</button>
+		</div>
 	{:else if activeTab === 'ecommerce'}
 		<section class="card">
 			<div class="ecom-collector-header">
@@ -1332,6 +1434,73 @@
 	}
 	.btn-danger-outline:hover:not(:disabled) {
 		background: rgba(239, 68, 68, 0.14);
+	}
+	.access-groups-grid {
+		display: flex;
+		flex-direction: column;
+		gap: 0.9rem;
+	}
+	.access-group-card {
+		padding: 1rem 1.15rem;
+	}
+	.access-group-title {
+		margin: 0 0 0.75rem 0;
+		font-size: 1rem;
+		padding-bottom: 0.45rem;
+		border-bottom: 1px solid var(--border);
+	}
+	.access-item-list {
+		display: flex;
+		flex-direction: column;
+		gap: 0.55rem;
+	}
+	.access-item-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.85rem;
+		padding: 0.6rem 0.75rem;
+		border-radius: 10px;
+		border: 1px solid var(--border);
+		background: var(--surface-2);
+	}
+	.access-item-info {
+		display: flex;
+		flex-direction: column;
+		gap: 0.15rem;
+		min-width: 0;
+	}
+	.plan-toggle-group {
+		display: inline-flex;
+		border-radius: 9px;
+		border: 1px solid var(--border);
+		overflow: hidden;
+		flex-shrink: 0;
+		background: var(--bg);
+	}
+	.plan-toggle-btn {
+		border: none;
+		background: transparent;
+		color: var(--text-muted);
+		padding: 0.36rem 0.8rem;
+		font-size: 0.78rem;
+		font-weight: 700;
+		cursor: pointer;
+		transition: background 0.15s ease, color 0.15s ease;
+	}
+	.plan-toggle-btn.is-free-active {
+		background: #10b981;
+		color: #ffffff;
+	}
+	.plan-toggle-btn.is-pro-active {
+		background: var(--brand-primary);
+		color: #ffffff;
+	}
+	@media (max-width: 680px) {
+		.access-item-row {
+			flex-direction: column;
+			align-items: flex-start;
+		}
 	}
 	.admin-panel {
 		display: flex;

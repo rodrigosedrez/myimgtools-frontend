@@ -2232,8 +2232,25 @@ export const api = {
 		return parseJsonOrThrow(res);
 	},
 
-	async getPortalLimits(): Promise<{ maxProjectsFree: number; maxProjectsPaid: number; paidPostCancelRetentionDays: number }> {
+	async getPortalLimits(): Promise<{
+		maxProjectsFree: number;
+		maxProjectsPaid: number;
+		paidPostCancelRetentionDays: number;
+		featureAccess?: Record<string, 'Free' | 'Paid'>;
+	}> {
 		const res = await fetch(`${API_BASE}/api/v1/billing/limits`);
+		return parseJsonOrThrow(res);
+	},
+
+	async updateAdminFeatureAccess(
+		token: string,
+		featurePlanAccess: Record<string, 'Free' | 'Paid'>
+	): Promise<{ saved: boolean; featureAccess: Record<string, 'Free' | 'Paid'>; message: string }> {
+		const res = await fetch(`${API_BASE}/api/v1/admin/settings/feature-access`, {
+			method: 'PUT',
+			headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+			body: JSON.stringify({ featurePlanAccess })
+		});
 		return parseJsonOrThrow(res);
 	},
 

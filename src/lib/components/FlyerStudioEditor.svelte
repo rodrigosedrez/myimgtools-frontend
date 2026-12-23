@@ -135,6 +135,14 @@
 		'transparent'
 	];
 
+	function getFormatShapeDims(w: number, h: number, maxPx = 30): { sw: number; sh: number } {
+		const ratio = w / Math.max(1, h);
+		if (ratio >= 1) {
+			return { sw: maxPx, sh: Math.max(10, Math.round(maxPx / ratio)) };
+		}
+		return { sw: Math.max(10, Math.round(maxPx * ratio)), sh: maxPx };
+	}
+
 	const FLYER_PRESETS = [
 		{ labelPt: 'Feed 4:5', labelEn: 'Feed 4:5', labelEs: 'Feed 4:5', w: 1080, h: 1350 },
 		{ labelPt: 'Story 9:16', labelEn: 'Story 9:16', labelEs: 'Story 9:16', w: 1080, h: 1920 },
@@ -1449,17 +1457,23 @@
 
 			<div class="flyer-landing-grid">
 				{#each FLYER_PRESETS as pr}
+					{@const shape = getFormatShapeDims(pr.w, pr.h, 30)}
 					<button
 						type="button"
-						class="btn btn-secondary flyer-landing-btn"
+						class="btn btn-secondary flyer-landing-btn flyer-format-with-shape"
 						onclick={() => {
 							currentProjectId = generateStudioProjectId('flyer');
 							switchFlyerSize(pr.w, pr.h);
 							formatChosen = true;
 						}}
 					>
-						<span class="flyer-landing-label">{appState.L(pr.labelPt, pr.labelEn, pr.labelEs)}</span>
-						<span class="badge mono">{pr.w} × {pr.h} px</span>
+						<span class="flyer-format-info">
+							<span class="flyer-landing-label">{appState.L(pr.labelPt, pr.labelEn, pr.labelEs)}</span>
+							<span class="badge mono">{pr.w} × {pr.h} px</span>
+						</span>
+						<span class="format-shape-slot" aria-hidden="true">
+							<span class="format-shape-rect" style="width:{shape.sw}px; height:{shape.sh}px;"></span>
+						</span>
 					</button>
 				{/each}
 				<button
@@ -1515,12 +1529,14 @@
 				</button>
 				<div class="flyer-ratio-pills">
 					{#each FLYER_PRESETS as pr}
+						{@const pillShape = getFormatShapeDims(pr.w, pr.h, 15)}
 						<button
 							type="button"
-							class="btn {canvasW === pr.w && canvasH === pr.h ? 'btn-secondary active-format-btn' : ''}"
+							class="btn flyer-pill-with-shape {canvasW === pr.w && canvasH === pr.h ? 'btn-secondary active-format-btn' : ''}"
 							onclick={() => switchFlyerSize(pr.w, pr.h)}
 						>
-							{appState.L(pr.labelPt, pr.labelEn, pr.labelEs)}
+							<span>{appState.L(pr.labelPt, pr.labelEn, pr.labelEs)}</span>
+							<span class="format-shape-rect format-shape-mini" aria-hidden="true" style="width:{pillShape.sw}px; height:{pillShape.sh}px;"></span>
 						</button>
 					{/each}
 				</div>
@@ -2535,6 +2551,45 @@
 		gap: 0.45rem;
 		min-height: 82px;
 		text-align: left;
+	}
+	.flyer-format-with-shape {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+	}
+	.flyer-format-info {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.35rem;
+		min-width: 0;
+	}
+	.format-shape-slot {
+		width: 38px;
+		height: 38px;
+		flex-shrink: 0;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		border-radius: 8px;
+		background: color-mix(in srgb, var(--brand-primary) 10%, transparent);
+	}
+	.format-shape-rect {
+		display: inline-block;
+		border: 2px solid var(--brand-primary);
+		background: color-mix(in srgb, var(--brand-primary) 22%, transparent);
+		border-radius: 3px;
+		flex-shrink: 0;
+	}
+	.flyer-pill-with-shape {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.45rem;
+	}
+	.format-shape-mini {
+		border-width: 1.5px;
+		border-radius: 2px;
 	}
 
 	.flyer-landing-label {

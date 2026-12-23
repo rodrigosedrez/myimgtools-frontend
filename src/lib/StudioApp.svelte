@@ -1396,6 +1396,19 @@
 		return hit ? appState.L(hit[0], hit[1], hit[2]) : type;
 	}
 
+	function cleanLedgerDescription(reason: string | null | undefined): string {
+		const raw = (reason || '').trim();
+		if (!raw) return appState.L('Movimentação de créditos', 'Credit transaction', 'Movimiento de créditos');
+		// Remove nomes de arquivos (ex: foto_123.png, video.mp4, pack.zip) para manter o extrato limpo e legível
+		const cleaned = raw
+			.replace(/\b[\w\-. ()]+\.(png|jpe?g|webp|avif|gif|bmp|tiff?|tga|ico|svg|mp4|webm|mov|mp3|wav|ogg|m4a|zip|pdf)\b/gi, '')
+			.replace(/\(\s*\)/g, '')
+			.replace(/[\s·\-—:]+$/g, '')
+			.replace(/\s{2,}/g, ' ')
+			.trim();
+		return cleaned || appState.L('Uso de ferramenta', 'Tool usage', 'Uso de herramienta');
+	}
+
 	async function handleSecureLogin(e: SubmitEvent) {
 		e.preventDefault();
 		await runAction(async () => {
@@ -2194,7 +2207,7 @@
 				</a>
 			</nav>
 
-			<!-- Extras exclusivos no Drawer Mobile (paleta, contadores, novo projeto, busca rápida) -->
+			<!-- Extras exclusivos no Drawer Mobile (paleta e contadores) -->
 			<div class="mobile-drawer-extras">
 				{#if appState.user}
 					<div class="mobile-drawer-stats">
@@ -2203,17 +2216,6 @@
 						<span class="badge">⚙️ {appState.projectEditCount}/{NORMAL_EDITS_PER_CYCLE}</span>
 						<span class="badge">✨ {appState.projectAiEditCount}/{AI_EDITS_PER_CYCLE}</span>
 					</div>
-					<button
-						type="button"
-						class="btn full"
-						onclick={() => {
-							appState.startNewProject();
-							statusMessage = 'Novo projeto iniciado (contadores 0/8 normal · 0/4 IA).';
-							mobileMenuOpen = false;
-						}}
-					>
-						{appState.t.newProjectBtn}
-					</button>
 				{/if}
 
 				<label class="mobile-drawer-field">
@@ -4249,7 +4251,7 @@
 							</div>
 
 							{#if appState.creditsSummary?.recentTransactions?.length}
-								<div class="table-wrap">
+								<div class="table-wrap ledger-desktop-table">
 									<table>
 										<thead>
 											<tr>
@@ -4273,11 +4275,29 @@
 														</strong>
 													</td>
 													<td>🪙 {tx.balanceAfter}</td>
-													<td>{tx.reason}</td>
+													<td>{cleanLedgerDescription(tx.reason)}</td>
 												</tr>
 											{/each}
 										</tbody>
 									</table>
+								</div>
+
+								<div class="ledger-mobile-list">
+									{#each appState.creditsSummary.recentTransactions as tx}
+										<div class="ledger-mobile-card">
+											<div class="ledger-mobile-top">
+												<span class="ledger-mobile-type">{formatTxType(tx.type)}</span>
+												<strong class="ledger-mobile-amt" style="color: {tx.amount < 0 ? '#f97316' : '#10b981'};">
+													{tx.amount > 0 ? `+${tx.amount}` : `${tx.amount}`} {appState.t.credits}
+												</strong>
+											</div>
+											<div class="ledger-mobile-desc">{cleanLedgerDescription(tx.reason)}</div>
+											<div class="ledger-mobile-meta">
+												<span class="mono">{new Date(tx.createdAtUtc).toLocaleString(appState.locale, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
+												<span>{appState.L('Saldo', 'Balance', 'Saldo')}: 🪙 {tx.balanceAfter}</span>
+											</div>
+										</div>
+									{/each}
 								</div>
 							{:else}
 								<p class="muted">{appState.L('Nenhuma transação registrada ainda.', 'No transactions recorded yet.', 'Aún no hay transacciones registradas.')}</p>
@@ -5211,6 +5231,63 @@
 
 	.danger-solid-btn:hover:not(:disabled) {
 		background: #b91c1c;
+	}
+
+	.ledger-mobile-list {
+		display: none;
+	}
+
+	@media (max-width: 720px) {
+		.ledger-desktop-table {
+			display: none;
+		}
+		.ledger-mobile-list {
+			display: flex;
+			flex-direction: column;
+			gap: 0.55rem;
+		}
+		.ledger-mobile-card {
+			padding: 0.7rem 0.8rem;
+			border-radius: 12px;
+			border: 1px solid var(--border);
+			background: var(--surface-2);
+			display: flex;
+			flex-direction: column;
+			gap: 0.3rem;
+		}
+		.ledger-mobile-top {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 0.5rem;
+		}
+		.ledger-mobile-type {
+			font-size: 0.74rem;
+			font-weight: 700;
+			color: var(--text-muted);
+			text-transform: uppercase;
+			letter-spacing: 0.03em;
+		}
+		.ledger-mobile-amt {
+			font-size: 0.86rem;
+			white-space: nowrap;
+		}
+		.ledger-mobile-desc {
+			font-size: 0.82rem;
+			line-height: 1.35;
+			color: var(--text);
+			word-break: break-word;
+		}
+		.ledger-mobile-meta {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 0.5rem;
+			font-size: 0.72rem;
+			color: var(--text-muted);
+			padding-top: 0.2rem;
+			border-top: 1px dashed var(--border);
+		}
 	}
 
 	.feature-dot {
@@ -6865,19 +6942,31 @@
 			flex-direction: row;
 			justify-content: space-between;
 			align-items: center;
+			gap: 0.75rem;
 			width: 100%;
-			padding-bottom: 0.5rem;
+			padding: 0 0 0.55rem 0;
 			border-bottom: 1px solid var(--border);
 		}
 		.canva-sidebar .brand-rail-btn {
 			flex-direction: row;
 			gap: 0.6rem;
+			margin-right: auto;
 		}
 		.mobile-drawer-close {
-			width: 38px;
-			height: 38px;
+			width: 36px;
+			height: 36px;
+			min-width: 36px;
+			padding: 0;
+			margin-left: auto;
+			margin-right: 0;
+			flex-shrink: 0;
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
 			border-radius: 10px;
 			font-size: 1rem;
+			line-height: 1;
+			text-align: center;
 		}
 		.canva-sidebar .create-fab {
 			width: 100%;

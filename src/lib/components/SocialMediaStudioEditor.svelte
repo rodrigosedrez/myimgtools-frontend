@@ -118,6 +118,14 @@
 
 	type VisualLayer = SocialImageLayer | SocialTextLayer;
 
+	function getFormatShapeDims(w: number, h: number, maxPx = 30): { sw: number; sh: number } {
+		const ratio = w / Math.max(1, h);
+		if (ratio >= 1) {
+			return { sw: maxPx, sh: Math.max(10, Math.round(maxPx / ratio)) };
+		}
+		return { sw: Math.max(10, Math.round(maxPx * ratio)), sh: maxPx };
+	}
+
 	const SOCIAL_FORMATS = [
 		{ id: 'ig-square', label: 'Instagram Post 1:1', w: 1080, h: 1080 },
 		{ id: 'ig-portrait', label: 'Instagram Feed 4:5', w: 1080, h: 1350 },
@@ -1884,17 +1892,23 @@
 			</div>
 			<div class="social-format-grid">
 				{#each SOCIAL_FORMATS as fmt}
+					{@const shape = getFormatShapeDims(fmt.w, fmt.h, 30)}
 					<button
 						type="button"
-						class="btn btn-secondary social-format-btn"
+						class="btn btn-secondary social-format-btn social-format-with-shape"
 						onclick={() => {
 							currentProjectId = generateStudioProjectId('social');
 							switchSize(fmt.w, fmt.h);
 							formatChosen = true;
 						}}
 					>
-						<strong>{fmt.label}</strong>
-						<span class="badge mono">{fmt.w} × {fmt.h} px</span>
+						<span class="social-format-info">
+							<strong>{fmt.label}</strong>
+							<span class="badge mono">{fmt.w} × {fmt.h} px</span>
+						</span>
+						<span class="format-shape-slot" aria-hidden="true">
+							<span class="format-shape-rect" style="width:{shape.sw}px; height:{shape.sh}px;"></span>
+						</span>
 					</button>
 				{/each}
 				<button
@@ -3234,6 +3248,37 @@
 		padding: 1rem;
 		gap: 0.4rem;
 		min-height: 82px;
+	}
+	.social-format-with-shape {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		text-align: left;
+	}
+	.social-format-info {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.35rem;
+		min-width: 0;
+	}
+	.format-shape-slot {
+		width: 38px;
+		height: 38px;
+		flex-shrink: 0;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		border-radius: 8px;
+		background: color-mix(in srgb, var(--brand-primary) 10%, transparent);
+	}
+	.format-shape-rect {
+		display: inline-block;
+		border: 2px solid var(--brand-primary);
+		background: color-mix(in srgb, var(--brand-primary) 22%, transparent);
+		border-radius: 3px;
+		flex-shrink: 0;
 	}
 	.social-ratio-row {
 		display: flex;
