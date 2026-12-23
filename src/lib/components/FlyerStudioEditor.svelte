@@ -203,11 +203,11 @@
 			kind: 'text',
 			role: 'headline',
 			name: appState.L('Título Principal', 'Main Headline', 'Título Principal'),
-			text: appState.L('SEU TÍTULO AQUI', 'YOUR HEADLINE HERE', 'TU TÍTULO AQUÍ'),
-			fontFamily: 'Bebas Neue',
-			fontSize: 78,
+			text: appState.L('Seu Título Aqui', 'Your Headline Here', 'Tu Título Aquí'),
+			fontFamily: 'Montserrat',
+			fontSize: 72,
 			fontWeight: 900,
-			letterSpacing: 2,
+			letterSpacing: 1,
 			textAlign: 'center',
 			color: '#FFFFFF',
 			bgColor: 'transparent',
@@ -226,7 +226,7 @@
 			kind: 'text',
 			role: 'cta',
 			name: appState.L('Chamada / CTA', 'Call to Action', 'Llamada / CTA'),
-			text: appState.L('CONFIRA AGORA', 'CHECK IT OUT', 'DESCÚBRELO AHORA'),
+			text: appState.L('Confira Agora', 'Check It Out', 'Descúbrelo Ahora'),
 			fontFamily: 'Montserrat',
 			fontSize: 32,
 			fontWeight: 800,
@@ -1597,7 +1597,23 @@
 
 					<div class="f-check-stack-row">
 						<label class="f-check-stack">
-							<input type="checkbox" bind:checked={selectedLayer.uppercase} />
+							<input
+								type="checkbox"
+								bind:checked={selectedLayer.uppercase}
+								onchange={() => {
+									if (selectedLayer?.kind === 'text' && !selectedLayer.uppercase) {
+										// Bebas Neue só possui glifos em maiúsculas — troca automaticamente para Montserrat para exibir minúsculas
+										if (selectedLayer.fontFamily === 'Bebas Neue') {
+											selectedLayer.fontFamily = 'Montserrat';
+										}
+										// Se o texto estiver todo em MAIÚSCULAS (ex: texto padrão/colado), converte para minúsculas com inicial maiúscula
+										if (selectedLayer.text && selectedLayer.text === selectedLayer.text.toUpperCase() && selectedLayer.text !== selectedLayer.text.toLowerCase()) {
+											const lower = selectedLayer.text.toLowerCase();
+											selectedLayer.text = lower.charAt(0).toUpperCase() + lower.slice(1);
+										}
+									}
+								}}
+							/>
 							<span>{appState.L('MAIÚSCULAS', 'UPPERCASE', 'MAYÚSCULAS')}</span>
 						</label>
 						<label class="f-check-stack">
@@ -1879,14 +1895,6 @@
 				{/if}
 			</div>
 			{/if}
-
-			<button type="button" class="btn print-version-btn full" onclick={() => (printModalOpen = true)}>
-				🖨️ {appState.L('Versão para Impressão', 'Print Version', 'Versión para Impresión')}
-			</button>
-
-			<button type="button" class="btn btn-primary full" style="padding: 0.85rem;" onclick={renderAndExportFlyer}>
-				✨ {appState.L('Finalizar & Pré-visualizar Flyer', 'Finish & Preview Flyer', 'Finalizar y Previsualizar Flyer')}
-			</button>
 		</aside>
 
 		<!-- PALCO CENTRAL FLUIDO (OBEDECE SEMPRE ÀS LATERAIS DO DISPOSITIVO) -->
@@ -2154,9 +2162,6 @@
 			<div class="flyer-stage-footer">
 				<span class="badge mono">{canvasW} × {canvasH} px</span>
 				<div class="flyer-footer-actions">
-					<button type="button" class="btn print-version-btn" onclick={() => (printModalOpen = true)}>
-						🖨️ {appState.L('Versão para Impressão', 'Print Version', 'Versión para Impresión')}
-					</button>
 					<button type="button" class="btn btn-primary" onclick={renderAndExportFlyer}>
 						✨ {appState.L('Finalizar & Pré-visualizar', 'Finish & Preview', 'Finalizar y Previsualizar')}
 					</button>
