@@ -759,6 +759,16 @@
 			studioError = 'Descreva o cenário de fundo desejado.';
 			return;
 		}
+		const bgAiCost = appState.getServiceCreditCost('ai.flyers_studio', 5);
+		if (appState.user && appState.user.creditBalance < bgAiCost) {
+			appState.triggerOutOfCreditsModal();
+			studioError = appState.L(
+				`Saldo insuficiente. Gerar fundo com IA (Google) custa ${bgAiCost} créditos.`,
+				`Insufficient balance. Generating an AI background (Google) costs ${bgAiCost} credits.`,
+				`Saldo insuficiente. Generar fondo con IA (Google) cuesta ${bgAiCost} créditos.`
+			);
+			return;
+		}
 		studioError = null;
 		generatingBg = true;
 		try {
@@ -776,7 +786,11 @@
 			bgY = 50;
 			bgScale = 100;
 			bgLocked = true;
-			const charge = await appState.registerProjectModification('Fundo de Flyer IA', 'ai', 'flyer_bg');
+			const charge = await appState.chargeDirectOperationCredits(
+				'ai.flyers_studio',
+				5,
+				'Flyers: Fundo gerado com IA (Google Gemini)'
+			);
 			studioInfo = `Fundo gerado (${res.providerUsed})! · ${charge.notice}`;
 		} catch (err) {
 			studioError = toUserSafeError(err, appState.locale);
@@ -789,6 +803,16 @@
 		const q = (layer.promptHint || layer.name || '').trim();
 		if (!token || !q) {
 			studioError = 'Descreva o elemento que deseja gerar para esta camada.';
+			return;
+		}
+		const layerAiCost = appState.getServiceCreditCost('ai.flyers_studio', 5);
+		if (appState.user && appState.user.creditBalance < layerAiCost) {
+			appState.triggerOutOfCreditsModal();
+			studioError = appState.L(
+				`Saldo insuficiente. Gerar camada com IA (Google) custa ${layerAiCost} créditos.`,
+				`Insufficient balance. Generating an AI layer (Google) costs ${layerAiCost} credits.`,
+				`Saldo insuficiente. Generar capa con IA (Google) cuesta ${layerAiCost} créditos.`
+			);
 			return;
 		}
 		studioError = null;
@@ -809,7 +833,11 @@
 			layer.imgUrl = res.blobUrl;
 			layer.originalImgUrl = res.blobUrl;
 			layer.bgRemoved = res.backgroundRemoved;
-			const charge = await appState.registerProjectModification(`Camada Flyer: ${layer.name}`, 'ai', layer.id);
+			const charge = await appState.chargeDirectOperationCredits(
+				'ai.flyers_studio',
+				5,
+				`Flyers: Camada "${layer.name}" gerada com IA (Google Gemini)`
+			);
 			studioInfo = `Camada "${layer.name}" gerada (${res.providerUsed})! · ${charge.notice}`;
 		} catch (err) {
 			studioError = toUserSafeError(err, appState.locale);
@@ -826,6 +854,16 @@
 			layer.bgRemoved = false;
 			return;
 		}
+		const rmBgCost = appState.getServiceCreditCost('ai.remove_background_local', 2);
+		if (appState.user && appState.user.creditBalance < rmBgCost) {
+			appState.triggerOutOfCreditsModal();
+			studioError = appState.L(
+				`Saldo insuficiente. Remover fundo com IA custa ${rmBgCost} créditos.`,
+				`Insufficient balance. AI background removal costs ${rmBgCost} credits.`,
+				`Saldo insuficiente. Quitar fondo con IA cuesta ${rmBgCost} créditos.`
+			);
+			return;
+		}
 		layer.removingBg = true;
 		studioError = null;
 		try {
@@ -835,7 +873,11 @@
 				layer.file = tf;
 				layer.imgUrl = res.primary.blobUrl;
 				layer.bgRemoved = true;
-				const charge = await appState.registerProjectModification(`Recorte de fundo: ${layer.name}`, 'ai', layer.id, 2);
+				const charge = await appState.chargeDirectOperationCredits(
+					'ai.remove_background_local',
+					2,
+					`Flyers: Remoção de fundo IA (${layer.name})`
+				);
 				studioInfo = `Fundo removido em "${layer.name}"! · ${charge.notice}`;
 			}
 		} catch (err) {
@@ -1210,6 +1252,20 @@
 
 	async function renderAndExportFlyer() {
 		studioError = null;
+
+		// Desconta os créditos de criação de Flyer (padrão 2 créditos, configurável em Custos & Planos), mesmo sem elementos de IA
+		try {
+			const flyerCharge = await appState.chargeDirectOperationCredits(
+				'flyers.create',
+				2,
+				`Criação de Flyer (${canvasW}×${canvasH})`
+			);
+			studioInfo = `Flyer criado! · ${flyerCharge.notice}`;
+		} catch (err) {
+			studioError = toUserSafeError(err, appState.locale);
+			return;
+		}
+
 		const canvas = await composeFlyerCanvas();
 		if (!canvas) return;
 

@@ -433,6 +433,77 @@ class AppState {
 	 * - Elementos que usam IA (por camada): até 4 alterações -> 2 créditos na 4ª.
 	 * - Elementos normais de processamento: até 8 alterações -> 1 crédito na 8ª.
 	 */
+	getServiceCreditCost(operationCode: string, fallbackCost: number): number {
+		const found = this.catalog?.serviceCosts?.find(
+			(c) => c.operationCode.toLowerCase() === operationCode.toLowerCase()
+		);
+		if (found && typeof found.creditsCost === 'number' && found.creditsCost >= 0) {
+			return found.creditsCost;
+		}
+		return fallbackCost;
+	}
+
+	async chargeDirectOperationCredits(
+		operationCode: string,
+		fallbackCost: number,
+		reason: string
+	): Promise<{ creditsCharged: number; balanceAfter: number; notice: string }> {
+		const creditCost = this.getServiceCreditCost(operationCode, fallbackCost);
+		if (creditCost <= 0 || !this.token) {
+			return {
+				creditsCharged: 0,
+				balanceAfter: this.user?.creditBalance ?? 0,
+				notice: this.L('0 créditos gastos.', '0 credits used.', '0 créditos gastados.')
+			};
+		}
+
+		if (this.user && this.user.creditBalance < creditCost) {
+			this.triggerOutOfCreditsModal();
+			throw new Error(
+				this.L(
+					`Saldo insuficiente (${this.user.creditBalance} créditos). Esta ação requer ${creditCost} créditos.`,
+					`Insufficient balance (${this.user.creditBalance} credits). This action requires ${creditCost} credits.`,
+					`Saldo insuficiente (${this.user.creditBalance} créditos). Esta acción requiere ${creditCost} créditos.`
+				)
+			);
+		}
+
+		const extRef = `direct:${operationCode}:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`;
+		let tx;
+		try {
+			tx = await api.consumeMyCredits(this.token, creditCost, reason, extRef);
+		} catch (err) {
+			const msg = err instanceof Error ? err.message.toLowerCase() : '';
+			if (msg.includes('insuficien') || msg.includes('crédit') || msg.includes('credit') || msg.includes('402')) {
+				this.triggerOutOfCreditsModal();
+			}
+			throw err;
+		}
+
+		if (this.user) {
+			this.user = { ...this.user, creditBalance: tx.balanceAfter };
+		}
+		this.checkCreditsDepleted(tx.balanceAfter);
+		if (this.creditsSummary) {
+			this.creditsSummary = {
+				...this.creditsSummary,
+				creditBalance: tx.balanceAfter,
+				totalCreditsSpent: (this.creditsSummary.totalCreditsSpent ?? 0) + Math.abs(tx.amount),
+				recentTransactions: [tx, ...this.creditsSummary.recentTransactions].slice(0, 50)
+			};
+		}
+
+		return {
+			creditsCharged: creditCost,
+			balanceAfter: tx.balanceAfter,
+			notice: this.L(
+				`-${creditCost} créditos (saldo atual: ${tx.balanceAfter}).`,
+				`-${creditCost} credits (balance: ${tx.balanceAfter}).`,
+				`-${creditCost} créditos (saldo actual: ${tx.balanceAfter}).`
+			)
+		};
+	}
+
 	async registerProjectModification(
 		reason: string,
 		kind: ModificationKind = 'normal',

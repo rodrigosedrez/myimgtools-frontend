@@ -250,7 +250,11 @@
 				removeBackground: elementAutoCutout
 			});
 			if (elementAutoCutout) {
-				await appState.registerProjectModification('Recorte de fundo em Elemento IA', 'ai', 'elem_cutout', 2);
+				await appState.chargeDirectOperationCredits(
+					'ai.remove_background_local',
+					2,
+					'Recorte de fundo em Elemento IA'
+				);
 			}
 			const detectedFrame =
 				activeCategory === 'frames' ||
@@ -313,7 +317,11 @@
 			const file = new File([res.blob], res.fileName || 'elemento_ia.png', {
 				type: res.contentType || 'image/png'
 			});
-			await appState.registerProjectModification(`Elemento IA: ${prompt.slice(0, 32)}`, 'ai', 'modal_ai_elem');
+			await appState.chargeDirectOperationCredits(
+				'ai.flyers_studio',
+				5,
+				`Elemento/Imagem IA (Google Gemini): ${prompt.slice(0, 32)}`
+			);
 			await onSelectFile(file, {
 				isElement: false,
 				backgroundRemoved: true,
