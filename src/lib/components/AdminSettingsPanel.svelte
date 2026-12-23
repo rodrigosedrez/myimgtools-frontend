@@ -78,19 +78,133 @@
 	let visitorSendWelcome = $state(true);
 	let createdVisitor = $state<any>(null);
 
+	// Listagem & Gestão dos Visitantes de Teste criados pelo Admin
+	let testVisitors = $state<any[]>([]);
+	let showVisitorsList = $state(false);
+	let loadingVisitors = $state(false);
+	let editingVisitor = $state<{
+		id: string;
+		username: string;
+		email: string;
+		planTier: 'Free' | 'Paid';
+		preferredLocale: string;
+		isActive: boolean;
+		newPassword: string;
+	} | null>(null);
+	let creditTargetVisitor = $state<{ id: string; username: string; creditBalance: number } | null>(null);
+	let addCreditsAmount = $state(50);
+	let addCreditsReason = $state('');
+
+	async function loadTestVisitors() {
+		if (!token || !appState.user?.isAdmin) return;
+		loadingVisitors = true;
+		try {
+			testVisitors = await api.listAdminTestVisitors(token);
+		} catch (err) {
+			errorMsg = toUserSafeError(err, appState.locale);
+		} finally {
+			loadingVisitors = false;
+		}
+	}
+
+	function startEditVisitor(v: any) {
+		creditTargetVisitor = null;
+		editingVisitor = {
+			id: v.id,
+			username: v.username,
+			email: v.email,
+			planTier: v.planTier === 'Paid' ? 'Paid' : 'Free',
+			preferredLocale: v.preferredLocale || 'pt-BR',
+			isActive: Boolean(v.isActive),
+			newPassword: ''
+		};
+	}
+
+	async function saveEditVisitor(e: SubmitEvent) {
+		e.preventDefault();
+		if (!token || !editingVisitor) return;
+		saving = true;
+		errorMsg = null;
+		successMsg = null;
+		try {
+			const res = await api.updateAdminTestVisitor(token, editingVisitor.id, {
+				username: editingVisitor.username.trim(),
+				email: editingVisitor.email.trim(),
+				planTier: editingVisitor.planTier,
+				preferredLocale: editingVisitor.preferredLocale,
+				isActive: editingVisitor.isActive,
+				newPassword: editingVisitor.newPassword.trim() || null
+			});
+			successMsg = res.message || 'Perfil do visitante atualizado!';
+			editingVisitor = null;
+			await loadTestVisitors();
+		} catch (err) {
+			errorMsg = toUserSafeError(err, appState.locale);
+		} finally {
+			saving = false;
+		}
+	}
+
+	async function submitAddVisitorCredits(e: SubmitEvent) {
+		e.preventDefault();
+		if (!token || !creditTargetVisitor) return;
+		saving = true;
+		errorMsg = null;
+		successMsg = null;
+		try {
+			const res = await api.addAdminTestVisitorCredits(
+				token,
+				creditTargetVisitor.id,
+				Number(addCreditsAmount),
+				addCreditsReason.trim() || null
+			);
+			successMsg = res.message || 'Créditos adicionados!';
+			creditTargetVisitor = null;
+			addCreditsAmount = 50;
+			addCreditsReason = '';
+			await loadTestVisitors();
+		} catch (err) {
+			errorMsg = toUserSafeError(err, appState.locale);
+		} finally {
+			saving = false;
+		}
+	}
+
+	async function deleteTestVisitorAccount(v: any) {
+		if (!token) return;
+		const ok = confirm(`Excluir permanentemente a conta de teste "${v.username}" (${v.email})? Esta ação não pode ser desfeita.`);
+		if (!ok) return;
+		saving = true;
+		errorMsg = null;
+		successMsg = null;
+		try {
+			const res = await api.deleteAdminTestVisitor(token, v.id);
+			successMsg = res.message || `Conta "${v.username}" excluída!`;
+			if (editingVisitor?.id === v.id) editingVisitor = null;
+			if (creditTargetVisitor?.id === v.id) creditTargetVisitor = null;
+			await loadTestVisitors();
+		} catch (err) {
+			errorMsg = toUserSafeError(err, appState.locale);
+		} finally {
+			saving = false;
+		}
+	}
+
 	async function loadAll() {
 		if (!token || !appState.user?.isAdmin) return;
 		loading = true;
 		errorMsg = null;
 		try {
-			const [s, o, ec] = await Promise.all([
+			const [s, o, ec, tv] = await Promise.all([
 				api.getAdminSettings(token, appState.adminKey),
 				api.getAdminOverview(token, appState.adminKey),
-				api.getAdminEcommerceManagement(token).catch(() => null)
+				api.getAdminEcommerceManagement(token).catch(() => null),
+				api.listAdminTestVisitors(token).catch(() => [])
 			]);
 			settingsData = s;
 			overviewData = o;
 			if (ec) ecommerceData = ec;
+			if (Array.isArray(tv)) testVisitors = tv;
 
 			// Popula rascunhos editáveis
 			const nextAi: Record<string, string> = {};
@@ -359,6 +473,7 @@
 			visitorUsername = '';
 			visitorEmail = '';
 			visitorPassword = '';
+			showVisitorsList = true;
 			successMsg = `Visitante "${res.username}" cadastrado com ${res.creditBalance} créditos!`;
 			await loadAll();
 		} catch (err) {
@@ -729,6 +844,175 @@
 						<small class="muted">📧 {createdVisitor.welcomeEmailNote}</small>
 					{/if}
 				</div>
+			{/if}
+		</section>
+
+		<section class="card">
+			<div class="ecom-collector-header">
+				<div>
+					<h3>📋 Visitantes de Teste Criados ({testVisitors.length})</h3>
+					<p class="muted" style="font-size:0.84rem; margin:0.2rem 0 0;">
+						Liste e gerencie as contas criadas por você: edite perfil, adicione créditos ou exclua a conta.
+					</p>
+				</div>
+				<button
+					type="button"
+					class="btn {showVisitorsList ? 'btn-secondary' : 'btn-primary'}"
+					disabled={loadingVisitors}
+					onclick={async () => {
+						showVisitorsList = !showVisitorsList;
+						if (showVisitorsList) await loadTestVisitors();
+					}}
+				>
+					{loadingVisitors
+						? '⏳ Carregando...'
+						: showVisitorsList
+							? '🔼 Ocultar Lista'
+							: `📋 Listar (${testVisitors.length})`}
+				</button>
+			</div>
+
+			{#if showVisitorsList}
+				{#if editingVisitor}
+					<form class="email-subbox" style="margin-top:0.9rem;" onsubmit={saveEditVisitor}>
+						<h4 style="margin:0 0 0.45rem;">✏️ Editar Perfil — {editingVisitor.username}</h4>
+						<div class="grid-2">
+							<div class="field">
+								<label for="ed-vis-u">Nome de usuário</label>
+								<input id="ed-vis-u" type="text" required minlength="3" bind:value={editingVisitor.username} />
+							</div>
+							<div class="field">
+								<label for="ed-vis-e">E-mail</label>
+								<input id="ed-vis-e" type="email" required bind:value={editingVisitor.email} />
+							</div>
+						</div>
+						<div class="grid-3">
+							<div class="field">
+								<label for="ed-vis-plan">Plano</label>
+								<select id="ed-vis-plan" bind:value={editingVisitor.planTier}>
+									<option value="Paid">Paid (Pro)</option>
+									<option value="Free">Free</option>
+								</select>
+							</div>
+							<div class="field">
+								<label for="ed-vis-loc">Idioma</label>
+								<select id="ed-vis-loc" bind:value={editingVisitor.preferredLocale}>
+									<option value="pt-BR">Português (BR)</option>
+									<option value="en-US">English (US)</option>
+									<option value="es-419">Español (LatAm)</option>
+								</select>
+							</div>
+							<div class="field">
+								<label for="ed-vis-pass">Nova senha (opcional)</label>
+								<input id="ed-vis-pass" type="text" minlength="6" placeholder="Deixe vazio para manter" bind:value={editingVisitor.newPassword} />
+							</div>
+						</div>
+						<div class="row-between" style="flex-wrap:wrap; gap:0.6rem; margin-top:0.4rem;">
+							<label style="display:inline-flex; align-items:center; gap:0.4rem; font-size:0.84rem; cursor:pointer;">
+								<input type="checkbox" bind:checked={editingVisitor.isActive} style="width:auto;" />
+								Conta ativa
+							</label>
+							<div style="display:flex; gap:0.45rem;">
+								<button type="button" class="btn btn-secondary" onclick={() => (editingVisitor = null)}>Cancelar</button>
+								<button type="submit" class="btn btn-primary" disabled={saving}>
+									💾 {saving ? 'Salvando...' : 'Salvar Alterações'}
+								</button>
+							</div>
+						</div>
+					</form>
+				{/if}
+
+				{#if creditTargetVisitor}
+					<form class="email-subbox" style="margin-top:0.9rem;" onsubmit={submitAddVisitorCredits}>
+						<h4 style="margin:0 0 0.45rem;">
+							🪙 Adicionar Créditos — {creditTargetVisitor.username} (Saldo atual: {creditTargetVisitor.creditBalance})
+						</h4>
+						<div class="grid-2">
+							<div class="field">
+								<label for="add-cr-amt">Quantidade de créditos *</label>
+								<input id="add-cr-amt" type="number" min="1" max="100000" required bind:value={addCreditsAmount} />
+							</div>
+							<div class="field">
+								<label for="add-cr-reason">Motivo / Observação (opcional)</label>
+								<input id="add-cr-reason" type="text" placeholder="Ex: Bônus extra para testes" bind:value={addCreditsReason} />
+							</div>
+						</div>
+						<div style="display:flex; justify-content:flex-end; gap:0.45rem; margin-top:0.4rem;">
+							<button type="button" class="btn btn-secondary" onclick={() => (creditTargetVisitor = null)}>Cancelar</button>
+							<button type="submit" class="btn btn-primary" disabled={saving}>
+								➕ {saving ? 'Adicionando...' : 'Adicionar Créditos'}
+							</button>
+						</div>
+					</form>
+				{/if}
+
+				{#if testVisitors.length === 0}
+					<p class="muted" style="margin-top:0.85rem;">Nenhum visitante de teste cadastrado ainda.</p>
+				{:else}
+					<div class="table-wrap" style="margin-top:0.85rem;">
+						<table>
+							<thead>
+								<tr>
+									<th>Usuário / E-mail</th>
+									<th>Plano</th>
+									<th>Saldo</th>
+									<th>Status</th>
+									<th style="text-align:right;">Ações</th>
+								</tr>
+							</thead>
+							<tbody>
+								{#each testVisitors as v (v.id)}
+									<tr>
+										<td>
+											<strong>{v.username}</strong>
+											<div class="muted" style="font-size:0.76rem;">{v.email}</div>
+										</td>
+										<td>
+											<span class="badge {v.planTier === 'Paid' ? 'badge-ok' : ''}">{v.planTier}</span>
+										</td>
+										<td><strong>🪙 {v.creditBalance}</strong></td>
+										<td>
+											<span class="badge {v.isActive ? 'badge-ok' : ''}">
+												{v.isActive ? 'Ativa' : 'Inativa'}
+											</span>
+										</td>
+										<td style="text-align:right; white-space:nowrap;">
+											<button
+												type="button"
+												class="btn btn-secondary btn-sm"
+												disabled={saving}
+												onclick={() => startEditVisitor(v)}
+											>
+												✏️ Editar
+											</button>
+											<button
+												type="button"
+												class="btn btn-secondary btn-sm"
+												disabled={saving}
+												onclick={() => {
+													editingVisitor = null;
+													creditTargetVisitor = { id: v.id, username: v.username, creditBalance: v.creditBalance };
+													addCreditsAmount = 50;
+													addCreditsReason = '';
+												}}
+											>
+												🪙 +Créditos
+											</button>
+											<button
+												type="button"
+												class="btn btn-danger-outline btn-sm"
+												disabled={saving}
+												onclick={() => void deleteTestVisitorAccount(v)}
+											>
+												🗑️ Deletar
+											</button>
+										</td>
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					</div>
+				{/if}
 			{/if}
 		</section>
 	{:else if activeTab === 'emails' && settingsData}

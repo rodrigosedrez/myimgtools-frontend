@@ -2310,6 +2310,55 @@ export const api = {
 		return parseJsonOrThrow(res);
 	},
 
+	async listAdminTestVisitors(token: string): Promise<any[]> {
+		const res = await fetch(`${API_BASE}/api/v1/admin/settings/test-visitors`, {
+			headers: { ...authHeaders(token) }
+		});
+		return parseJsonOrThrow(res);
+	},
+
+	async updateAdminTestVisitor(
+		token: string,
+		id: string,
+		payload: {
+			username?: string;
+			email?: string;
+			planTier?: 'Free' | 'Paid';
+			preferredLocale?: string;
+			isActive?: boolean;
+			newPassword?: string | null;
+		}
+	): Promise<any> {
+		const res = await fetch(`${API_BASE}/api/v1/admin/settings/test-visitors/${encodeURIComponent(id)}`, {
+			method: 'PUT',
+			headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+			body: JSON.stringify(payload)
+		});
+		return parseJsonOrThrow(res);
+	},
+
+	async addAdminTestVisitorCredits(
+		token: string,
+		id: string,
+		amount: number,
+		reason?: string | null
+	): Promise<any> {
+		const res = await fetch(`${API_BASE}/api/v1/admin/settings/test-visitors/${encodeURIComponent(id)}/credits`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+			body: JSON.stringify({ amount, reason: reason || null })
+		});
+		return parseJsonOrThrow(res);
+	},
+
+	async deleteAdminTestVisitor(token: string, id: string): Promise<any> {
+		const res = await fetch(`${API_BASE}/api/v1/admin/settings/test-visitors/${encodeURIComponent(id)}`, {
+			method: 'DELETE',
+			headers: { ...authHeaders(token) }
+		});
+		return parseJsonOrThrow(res);
+	},
+
 	async generateEcommerceProductShot(
 		token: string,
 		file: File,
