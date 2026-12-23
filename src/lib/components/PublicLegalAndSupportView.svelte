@@ -180,7 +180,13 @@
 					<div class="live-costs-grid">
 						{#each serviceCosts as sc (sc.operationCode)}
 							<div class="live-cost-pill">
-								<span>{sc.description}</span>
+								<span>
+									{appState.locale === 'pt-BR'
+										? sc.namePtBr
+										: appState.locale === 'es-419'
+											? sc.nameEs419
+											: sc.nameEnUs}
+								</span>
 								<strong>
 									{sc.creditsCost === 0
 										? appState.L('Grátis', 'Free', 'Gratis')

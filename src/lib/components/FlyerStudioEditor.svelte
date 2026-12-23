@@ -413,7 +413,14 @@
 			: null
 	);
 	let currentProjectId = $state<string>(generateStudioProjectId('flyer'));
-	let projectTitle = $state<string>('Meu Projeto Flyer');
+	const DEFAULT_FLYER_TITLES = new Set(['Meu Projeto Flyer', 'My Flyer Project', 'Mi Proyecto Flyer']);
+	let projectTitle = $state<string>(appState.L('Meu Projeto Flyer', 'My Flyer Project', 'Mi Proyecto Flyer'));
+	$effect(() => {
+		const localizedDefault = appState.L('Meu Projeto Flyer', 'My Flyer Project', 'Mi Proyecto Flyer');
+		if (DEFAULT_FLYER_TITLES.has(projectTitle) && projectTitle !== localizedDefault) {
+			projectTitle = localizedDefault;
+		}
+	});
 	let savedProjects = $state<SavedStudioProject<any>[]>([]);
 	let savedProjectsModalOpen = $state(false);
 	let savingProject = $state(false);

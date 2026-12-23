@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { api, toUserSafeError } from '$lib/api';
+	import { api, toUserSafeError, type UserLibraryItemDto } from '$lib/api';
 	import { appState } from '$lib/stores.svelte';
 	import AutoGrowPromptBox from './AutoGrowPromptBox.svelte';
 
-	export type ImageElementsTab = 'local' | 'elements' | 'ai';
+	export type ImageElementsTab = 'local' | 'library' | 'elements' | 'ai';
 
 	interface ElementItem {
 		id: string;
@@ -34,6 +34,90 @@
 	let localInputEl = $state<HTMLInputElement | null>(null);
 	let localDragging = $state(false);
 	let localAutoCutout = $state(false);
+
+	// --- Aba Biblioteca (Imagens salvas na conta do usuário) ---
+	let libItems = $state<UserLibraryItemDto[]>([]);
+	let libThumbUrls = $state<Record<string, string>>({});
+	let libLoading = $state(false);
+	let libLoadedOnce = $state(false);
+	let libSearch = $state('');
+	let libPickingId = $state<string | null>(null);
+
+	let filteredLibItems = $derived.by(() => {
+		const q = libSearch.trim().toLowerCase();
+		const imagesOnly = libItems.filter((it) => {
+			const fmt = (it.format || '').toLowerCase();
+			const ct = (it.contentType || '').toLowerCase();
+			return !ct.startsWith('audio/') && !ct.startsWith('video/') && !['mp3', 'wav', 'ogg', 'm4a', 'mp4', 'webm', 'mov', 'zip'].includes(fmt);
+		});
+		if (!q) return imagesOnly;
+		return imagesOnly.filter(
+			(i) =>
+				i.title.toLowerCase().includes(q) ||
+				i.folderName.toLowerCase().includes(q) ||
+				i.subFolder.toLowerCase().includes(q)
+		);
+	});
+
+	async function loadLibraryImages(force = false) {
+		const activeTok = token || appState.token;
+		if (!activeTok) {
+			modalError = appState.t.authRequiredBanner;
+			return;
+		}
+		if (libLoading || (libLoadedOnce && !force)) return;
+		libLoading = true;
+		modalError = null;
+		try {
+			const data = await api.getMyLibrary(activeTok);
+			libItems = data.items ?? [];
+			libLoadedOnce = true;
+			const imageItems = libItems.filter((it) => {
+				const ct = (it.contentType || '').toLowerCase();
+				return !ct.startsWith('audio/') && !ct.startsWith('video/');
+			});
+			for (const item of imageItems.slice(0, 30)) {
+				if (libThumbUrls[item.id]) continue;
+				try {
+					const svc = item.thumbnailStorageKey.startsWith('library/')
+						? 'library'
+						: item.sourceService;
+					const blob = await api.fetchLibraryAssetBlob(activeTok, svc, item.thumbnailStorageKey);
+					libThumbUrls = { ...libThumbUrls, [item.id]: URL.createObjectURL(blob) };
+				} catch {
+					// ignora miniatura individual indisponível
+				}
+			}
+		} catch (e) {
+			modalError = toUserSafeError(e, appState.locale);
+		} finally {
+			libLoading = false;
+		}
+	}
+
+	async function pickLibraryImage(item: UserLibraryItemDto) {
+		const activeTok = token || appState.token;
+		if (!activeTok || libPickingId) return;
+		libPickingId = item.id;
+		modalError = null;
+		try {
+			const svc = item.storageKey.startsWith('library/') ? 'library' : item.sourceService;
+			const blob = await api.fetchLibraryAssetBlob(activeTok, svc, item.storageKey);
+			const ext = (item.format || 'png').replace(/^\./, '').toLowerCase();
+			const safeName = `${(item.title || 'imagem').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40)}.${ext}`;
+			const file = new File([blob], safeName, { type: blob.type || item.contentType || 'image/png' });
+			await onSelectFile(file, {
+				isElement: false,
+				backgroundRemoved: false,
+				label: item.title || safeName
+			});
+			open = false;
+		} catch (e) {
+			modalError = toUserSafeError(e, appState.locale);
+		} finally {
+			libPickingId = null;
+		}
+	}
 
 	// --- Aba Elementos (Pixabay Vetores & Ilustrações Transparentes) ---
 	interface ElementCategory {
@@ -350,7 +434,9 @@
 			<div class="ie-head">
 				<div>
 					<h3>
-						{#if activeTab === 'elements'}
+						{#if activeTab === 'library'}
+							📚 {appState.L('Carregar da Biblioteca', 'Load from Library', 'Cargar desde la Biblioteca')}
+						{:else if activeTab === 'elements'}
 							🧩 {appState.L('Elementos — Vetores & Ilustrações Transparentes', 'Elements — Transparent Vectors & Illustrations', 'Elementos — Vectores e Ilustraciones Transparentes')}
 						{:else if activeTab === 'ai'}
 							✨ {appState.L('Adicionar Imagem com IA', 'Add Image with AI', 'Agregar Imagen con IA')}
@@ -380,6 +466,18 @@
 					}}
 				>
 					📤 {appState.L('Carregar Local', 'Upload Local', 'Subir Local')}
+				</button>
+				<button
+					type="button"
+					class="ie-tab"
+					class:active={activeTab === 'library'}
+					onclick={() => {
+						activeTab = 'library';
+						modalError = null;
+						void loadLibraryImages();
+					}}
+				>
+					📚 {appState.L('Biblioteca', 'Library', 'Biblioteca')}
 				</button>
 				<button
 					type="button"
@@ -467,6 +565,52 @@
 							)}
 						</span>
 					</label>
+				</div>
+			{:else if activeTab === 'library'}
+				<div class="ie-body">
+					<div style="display:flex; gap:0.5rem; align-items:center;">
+						<input
+							type="search"
+							bind:value={libSearch}
+							placeholder={appState.L('Filtrar imagens da sua biblioteca...', 'Filter images in your library...', 'Filtrar imágenes de tu biblioteca...')}
+							style="flex:1;"
+						/>
+						<button type="button" class="btn btn-secondary" disabled={libLoading} onclick={() => void loadLibraryImages(true)}>
+							🔄 {appState.L('Atualizar', 'Refresh', 'Actualizar')}
+						</button>
+					</div>
+
+					{#if libLoading}
+						<p class="muted" style="text-align:center; padding:1.5rem 0;">
+							⏳ {appState.L('Carregando sua biblioteca...', 'Loading your library...', 'Cargando tu biblioteca...')}
+						</p>
+					{:else if filteredLibItems.length === 0}
+						<p class="muted" style="text-align:center; padding:1.5rem 0;">
+							{appState.L('Nenhuma imagem encontrada na sua biblioteca.', 'No images found in your library.', 'No se encontraron imágenes en tu biblioteca.')}
+						</p>
+					{:else}
+						<div class="ie-lib-grid">
+							{#each filteredLibItems as item (item.id)}
+								<button
+									type="button"
+									class="ie-lib-card"
+									disabled={libPickingId !== null}
+									onclick={() => void pickLibraryImage(item)}
+								>
+									<div class="ie-lib-thumb">
+										{#if libThumbUrls[item.id]}
+											<img src={libThumbUrls[item.id]} alt={item.title} loading="lazy" />
+										{:else}
+											<span class="muted">🖼️</span>
+										{/if}
+									</div>
+									<span class="ie-lib-title" title={item.title}>
+										{libPickingId === item.id ? '⏳...' : item.title}
+									</span>
+								</button>
+							{/each}
+						</div>
+					{/if}
 				</div>
 			{:else if activeTab === 'elements'}
 				<div class="ie-body">
@@ -720,6 +864,53 @@
 		font-size: 0.82rem;
 		color: var(--text-muted);
 		cursor: pointer;
+	}
+	.ie-lib-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+		gap: 0.65rem;
+		max-height: 360px;
+		overflow-y: auto;
+		padding-right: 0.2rem;
+	}
+	.ie-lib-card {
+		display: flex;
+		flex-direction: column;
+		gap: 0.35rem;
+		padding: 0.45rem;
+		border-radius: 10px;
+		border: 1px solid var(--border);
+		background: var(--surface-2);
+		color: var(--text);
+		cursor: pointer;
+		text-align: left;
+		transition: border-color 0.15s ease, transform 0.15s ease;
+	}
+	.ie-lib-card:hover:not(:disabled) {
+		border-color: var(--brand-primary);
+		transform: translateY(-2px);
+	}
+	.ie-lib-thumb {
+		width: 100%;
+		aspect-ratio: 1 / 1;
+		border-radius: 7px;
+		overflow: hidden;
+		background: #ffffff;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+	.ie-lib-thumb img {
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+	}
+	.ie-lib-title {
+		font-size: 0.74rem;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		width: 100%;
 	}
 	.ie-search-row {
 		display: flex;

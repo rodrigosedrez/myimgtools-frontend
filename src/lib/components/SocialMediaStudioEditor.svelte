@@ -427,6 +427,82 @@
 		return '✨';
 	}
 
+	function formatVoiceDisplayName(rawName: string): string {
+		if (!rawName || appState.locale === 'en-US') return rawName;
+		const sepIdx = rawName.indexOf(' - ');
+		if (sepIdx === -1) return rawName;
+		const baseName = rawName.slice(0, sepIdx).trim();
+		const descPart = rawName.slice(sepIdx + 3).trim();
+		const dict: Record<string, [string, string]> = {
+			'laid-back': ['Descontraído', 'Relajado'],
+			'laid back': ['Descontraído', 'Relajado'],
+			casual: ['Casual', 'Casual'],
+			resonant: ['Ressonante', 'Resonante'],
+			warm: ['Acolhedora', 'Cálida'],
+			mature: ['Madura', 'Madura'],
+			reassuring: ['Tranquilizadora', 'Tranquilizadora'],
+			confident: ['Confiante', 'Segura'],
+			upbeat: ['Animada', 'Animada'],
+			soft: ['Suave', 'Suave'],
+			crisp: ['Nítida', 'Nítida'],
+			deep: ['Grave', 'Grave'],
+			smooth: ['Suave', 'Suave'],
+			energetic: ['Energética', 'Enérgica'],
+			expressive: ['Expressiva', 'Expresiva'],
+			clear: ['Clara', 'Clara'],
+			calm: ['Calma', 'Tranquila'],
+			friendly: ['Amigável', 'Amigable'],
+			bold: ['Marcante', 'Firme'],
+			husky: ['Rouca', 'Ronca'],
+			raspy: ['Rouca', 'Ronca'],
+			gentle: ['Gentil', 'Suave'],
+			cheerful: ['Alegre', 'Alegre'],
+			serious: ['Séria', 'Seria'],
+			bright: ['Brilhante', 'Brillante'],
+			steady: ['Firme', 'Firme'],
+			young: ['Jovem', 'Joven'],
+			articulate: ['Articulada', 'Articulada'],
+			classy: ['Elegante', 'Elegante'],
+			professional: ['Profissional', 'Profesional'],
+			relaxed: ['Relaxada', 'Relajada'],
+			witty: ['Espirituosa', 'Ingeniosa'],
+			playful: ['Divertida', 'Divertida'],
+			sophisticated: ['Sofisticada', 'Sofisticada'],
+			authoritative: ['Firme', 'Autoritaria'],
+			pleasant: ['Agradável', 'Agradable'],
+			soothing: ['Suave', 'Relajante'],
+			captivating: ['Envolvente', 'Cautivadora'],
+			dynamic: ['Dinâmica', 'Dinámica'],
+			lively: ['Vibrante', 'Vibrante'],
+			natural: ['Natural', 'Natural'],
+			balanced: ['Equilibrada', 'Equilibrada'],
+			rich: ['Encorpada', 'Rica'],
+			velvety: ['Aveludada', 'Aterciopelada'],
+			grounded: ['Equilibrada', 'Serena'],
+			trustworthy: ['Confiável', 'Confiable'],
+			'middle-aged': ['Meia-idade', 'Mediana edad'],
+			old: ['Madura', 'Mayor'],
+			sassy: ['Ousada', 'Atrevida'],
+			dramatic: ['Dramática', 'Dramática'],
+			engaging: ['Envolvente', 'Atractiva'],
+			intense: ['Intensa', 'Intensa'],
+			sweet: ['Doce', 'Dulce'],
+			strong: ['Forte', 'Fuerte'],
+			quirky: ['Peculiar', 'Peculiar'],
+			husky_voice: ['Rouca', 'Ronca']
+		};
+		const translated = descPart
+			.split(',')
+			.map((part) => {
+				const trimmed = part.trim();
+				const hit = dict[trimmed.toLowerCase()];
+				if (!hit) return trimmed;
+				return appState.locale === 'es-419' ? hit[1] : hit[0];
+			})
+			.join(', ');
+		return `${baseName} — ${translated}`;
+	}
+
 	function formatUseCase(uc: string) {
 		const raw = (uc || '').replace(/_/g, ' ').trim().toLowerCase();
 		if (!raw) return '';
@@ -2487,7 +2563,7 @@
 				>
 					<span class="voice-ico" aria-hidden="true">{narratorGenderIcon(v.gender)}</span>
 					<div class="voice-meta">
-						<strong title={v.name}>{v.name}</strong>
+						<strong title={formatVoiceDisplayName(v.name)}>{formatVoiceDisplayName(v.name)}</strong>
 						<small>{formatUseCase(v.useCase) || formatUseCase(v.accent) || formatUseCase(v.gender)}</small>
 					</div>
 					{#if v.previewUrl}

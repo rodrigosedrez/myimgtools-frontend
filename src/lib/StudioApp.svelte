@@ -738,7 +738,7 @@
 			subtitle: appState.L('Recorte + cenário de estúdio sob medida com IA', 'Cutout + custom studio scene with AI', 'Recorte + escenario de estudio a medida con IA'),
 			icon: '🎨',
 			accent: 'tile-indigo',
-			credits: 2,
+			credits: appState.getServiceCreditCost('ai.contextual_background_local', 5),
 			keywords: [
 				'cenario', 'criar cenario', 'fundo contextual', 'mudar fundo', 'trocar fundo', 'estudio',
 				'ambientar', 'gerar fundo', 'scene', 'background scene', 'studio background', 'escenario', 'cambiar fondo'
@@ -1382,6 +1382,18 @@
 		return raw;
 	}
 
+	function formatPaymentMethods(methods: string[] | undefined): string {
+		if (!methods || methods.length === 0) return appState.L('Cartão', 'Card', 'Tarjeta');
+		return methods
+			.map((m) => {
+				const low = m.trim().toLowerCase();
+				if (low === 'card') return appState.L('Cartão', 'Card', 'Tarjeta');
+				if (low === 'pix') return 'Pix';
+				return m.charAt(0).toUpperCase() + m.slice(1).toLowerCase();
+			})
+			.join(' / ');
+	}
+
 	function formatTxType(type: string): string {
 		const map: Record<string, [string, string, string]> = {
 			Consumption: ['Uso de Serviço', 'Service Usage', 'Uso de Servicio'],
@@ -1682,7 +1694,7 @@
 						<div class="plans-grid-balanced" style="margin-top: 1rem;">
 							<div class="offer-card">
 								<div class="badge">🆓 {appState.L('Plano Gratuito', 'Free Plan', 'Plan Gratuito')}</div>
-								<h3 style="margin-top: 0.6rem;">{appState.L('Plano Free', 'Free Plan', 'Plan Free')}</h3>
+								<h3 style="margin-top: 0.6rem;">{appState.L('Plano Free', 'Free Plan', 'Plan Gratis')}</h3>
 								<div class="offer-price">{appState.L('R$ 0', '$0', '$0')}</div>
 								<p class="muted" style="font-size: 0.84rem;">
 									{appState.L(
@@ -1706,7 +1718,7 @@
 									<div class="offer-price">{offer.formattedPrice}</div>
 									<p class="muted" style="font-size: 0.84rem;">{offer.description}</p>
 									<div class="muted" style="font-size: 0.78rem; margin-bottom: 0.85rem;">
-										{appState.L('Métodos', 'Methods', 'Métodos')}: {offer.supportedPaymentMethods.join(', ').toUpperCase()}
+										{appState.L('Métodos', 'Methods', 'Métodos')}: {formatPaymentMethods(offer.supportedPaymentMethods)}
 									</div>
 									<a class="btn btn-primary full" href={buildLocalizedUrl(langSlug, 'inicio')}>
 										{offer.offerType === 'Subscription' ? appState.t.checkoutStripeBtn : appState.t.buyCreditsBtn}
@@ -3911,7 +3923,7 @@
 							<div class="plans-grid-balanced" style="margin-top: 1rem;">
 								<div class="offer-card">
 									<div class="badge">🆓 {appState.L('Plano Gratuito', 'Free Plan', 'Plan Gratuito')}</div>
-									<h3 style="margin-top: 0.6rem;">{appState.L('Plano Free', 'Free Plan', 'Plan Free')}</h3>
+									<h3 style="margin-top: 0.6rem;">{appState.L('Plano Free', 'Free Plan', 'Plan Gratis')}</h3>
 									<div class="offer-price">{appState.L('R$ 0', '$0', '$0')}</div>
 									<p class="muted" style="font-size: 0.84rem;">
 										{appState.L(
@@ -3940,7 +3952,7 @@
 										<div class="offer-price">{offer.formattedPrice}</div>
 										<p class="muted" style="font-size: 0.84rem;">{offer.description}</p>
 										<div class="muted" style="font-size: 0.78rem; margin-bottom: 0.85rem;">
-											{appState.L('Métodos', 'Methods', 'Métodos')}: {offer.supportedPaymentMethods.join(', ').toUpperCase()}
+											{appState.L('Métodos', 'Methods', 'Métodos')}: {formatPaymentMethods(offer.supportedPaymentMethods)}
 										</div>
 										<button
 											class="btn btn-primary full"
@@ -6180,6 +6192,15 @@
 		box-shadow: none;
 		padding: 0.65rem 0.5rem;
 		font-size: 0.95rem;
+	}
+	.canva-search input::-webkit-search-cancel-button,
+	.canva-search input::-webkit-search-decoration {
+		-webkit-appearance: none;
+		appearance: none;
+		display: none;
+	}
+	:global(a.btn) {
+		text-decoration: none;
 	}
 
 	.search-ico {
