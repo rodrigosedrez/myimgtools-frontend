@@ -1543,7 +1543,11 @@
 				}
 			}
 			await goto(buildLocalizedUrl(langSlug, 'inicio'));
-			statusMessage = `Conta segura criada com 10 créditos iniciais${promoNote}`;
+			statusMessage = appState.L(
+				`Conta segura criada com ${appState.freePlanInitialCredits} créditos iniciais${promoNote}`,
+				`Secure account created with ${appState.freePlanInitialCredits} starter credits${promoNote}`,
+				`Cuenta segura creada con ${appState.freePlanInitialCredits} créditos iniciales${promoNote}`
+			);
 		});
 	}
 
@@ -1797,9 +1801,9 @@
 								<div class="offer-price">{appState.L('R$ 0', '$0', '$0')}</div>
 								<p class="muted" style="font-size: 0.84rem;">
 									{appState.L(
-										'10 créditos iniciais + biblioteca com até 4 itens por 30 dias + troca de formatos, e-commerce e elementos grátis.',
-										'10 starter credits + library up to 4 items for 30 days + format conversion, e-commerce and free elements.',
-										'10 créditos iniciales + biblioteca de hasta 4 archivos por 30 días + formatos, e-commerce y elementos gratis.'
+										`${appState.freePlanInitialCredits} créditos iniciais + biblioteca com até 4 itens por 30 dias + troca de formatos, e-commerce e elementos grátis.`,
+										`${appState.freePlanInitialCredits} starter credits + library up to 4 items for 30 days + format conversion, e-commerce and free elements.`,
+										`${appState.freePlanInitialCredits} créditos iniciales + biblioteca de hasta 4 archivos por 30 días + formatos, e-commerce y elementos gratis.`
 									)}
 								</p>
 								<a class="btn btn-secondary full" href={buildLocalizedUrl(langSlug, 'inicio')}>
@@ -2022,7 +2026,13 @@
 								onsubmit={handleSecureRegister}
 								in:fly={{ x: 24, duration: 240, easing: cubicOut }}
 							>
-								<h2>{appState.t.secureRegisterTitle}</h2>
+								<h2>
+									{appState.L(
+										`Criar conta segura (${appState.freePlanInitialCredits} créditos grátis)`,
+										`Create secure account (${appState.freePlanInitialCredits} free credits)`,
+										`Crear cuenta segura (${appState.freePlanInitialCredits} créditos gratis)`
+									)}
+								</h2>
 								<div class="field">
 									<label for="reg-u">{appState.t.username}</label>
 									<input id="reg-u" type="text" required minlength="3" autocomplete="username" bind:value={regUsername} />
@@ -4057,9 +4067,9 @@
 									<div class="offer-price">{appState.L('R$ 0', '$0', '$0')}</div>
 									<p class="muted" style="font-size: 0.84rem;">
 										{appState.L(
-											'10 créditos iniciais + biblioteca com até 4 itens por 30 dias + troca de formatos, e-commerce e elementos grátis.',
-											'10 starter credits + library up to 4 items for 30 days + format conversion, e-commerce and free elements.',
-											'10 créditos iniciales + biblioteca de hasta 4 archivos por 30 días + formatos, e-commerce y elementos gratis.'
+											`${appState.freePlanInitialCredits} créditos iniciais + biblioteca com até 4 itens por 30 dias + troca de formatos, e-commerce e elementos grátis.`,
+											`${appState.freePlanInitialCredits} starter credits + library up to 4 items for 30 days + format conversion, e-commerce and free elements.`,
+											`${appState.freePlanInitialCredits} créditos iniciales + biblioteca de hasta 4 archivos por 30 días + formatos, e-commerce y elementos gratis.`
 										)}
 									</p>
 									<div class="muted" style="font-size: 0.78rem; margin-bottom: 0.85rem;">

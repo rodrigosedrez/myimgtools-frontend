@@ -52,6 +52,8 @@
 	let featureAccessDraft = $state<Record<string, 'Free' | 'Paid'>>({});
 	let maxProjectsFreeDraft = $state(3);
 	let maxProjectsPaidDraft = $state(30);
+	let freePlanCreditsDraft = $state(10);
+	let applyFreeCreditsToExisting = $state(false);
 	let planDraft = $state<Array<{ region: string; offerCode: string; name: string; currency: string; displayAmount: number; creditsGranted: number }>>([]);
 	let emailDraft = $state({
 		deliveryProvider: 'smtp' as 'smtp' | 'cloudflare',
@@ -412,6 +414,10 @@
 			if (s.projectLimits) {
 				maxProjectsFreeDraft = Number(s.projectLimits.maxProjectsFree) || 3;
 				maxProjectsPaidDraft = Number(s.projectLimits.maxProjectsPaid) || 30;
+				freePlanCreditsDraft =
+					typeof s.projectLimits.freePlanInitialCredits === 'number'
+						? s.projectLimits.freePlanInitialCredits
+						: 10;
 			}
 
 			const nextPlans: typeof planDraft = [];
@@ -929,11 +935,15 @@
 		</section>
 	{:else if activeTab === 'pricing' && settingsData}
 		<section class="card">
-			<h3>📁 Limite de Projetos Salvos por Plano</h3>
+			<h3>📁 Limites de Projetos & Créditos do Plano Free</h3>
 			<p class="muted" style="font-size:0.84rem; margin-bottom: 0.75rem;">
-				Define quantos projetos salvos (Flyers, Thumbnails e Social Mídia) cada plano pode manter simultaneamente. Usuários pagantes que cancelarem mantêm arquivos na biblioteca por 1 ano (365 dias).
+				Define quantos projetos salvos cada plano pode manter e a quantidade oficial de <strong>créditos do Plano Free</strong> vinculada a todo o site (cadastro, página de Planos, Termos e novas contas).
 			</p>
 			<div class="limits-grid">
+				<label class="field-box">
+					<span>🎁 Créditos do Plano Free (Todo o Site & Contas)</span>
+					<input type="number" min="0" max="10000" bind:value={freePlanCreditsDraft} />
+				</label>
 				<label class="field-box">
 					<span>Máximo de projetos (Plano Free)</span>
 					<input type="number" min="1" max="500" bind:value={maxProjectsFreeDraft} />
@@ -943,6 +953,10 @@
 					<input type="number" min="1" max="5000" bind:value={maxProjectsPaidDraft} />
 				</label>
 			</div>
+			<label style="display:inline-flex; align-items:center; gap:0.45rem; margin-top:0.75rem; cursor:pointer; font-size:0.85rem;">
+				<input type="checkbox" bind:checked={applyFreeCreditsToExisting} style="width:auto;" />
+				Sincronizar imediatamente este novo saldo em todas as contas <strong>Free</strong> existentes (que nunca compraram créditos)
+			</label>
 			<div style="margin-top: 0.85rem; display:flex; justify-content:flex-end;">
 				<button
 					type="button"
@@ -954,10 +968,23 @@
 						errorMsg = null;
 						successMsg = null;
 						try {
-							const res = await api.updateAdminProjectLimits(token, maxProjectsFreeDraft, maxProjectsPaidDraft, appState.adminKey);
+							const res = await api.updateAdminProjectLimits(
+								token,
+								maxProjectsFreeDraft,
+								maxProjectsPaidDraft,
+								appState.adminKey,
+								Number(freePlanCreditsDraft),
+								applyFreeCreditsToExisting
+							);
 							appState.maxProjectsFree = res.maxProjectsFree;
 							appState.maxProjectsPaid = res.maxProjectsPaid;
-							successMsg = `Limites atualizados: Free até ${res.maxProjectsFree} projeto(s) · Pro até ${res.maxProjectsPaid} projeto(s).`;
+							if (typeof res.freePlanInitialCredits === 'number') {
+								appState.freePlanInitialCredits = res.freePlanInitialCredits;
+							}
+							applyFreeCreditsToExisting = false;
+							successMsg =
+								res.message ||
+								`Atualizado: Plano Free (${res.freePlanInitialCredits ?? freePlanCreditsDraft} créditos · até ${res.maxProjectsFree} projetos) · Pro até ${res.maxProjectsPaid} projetos.`;
 						} catch (e) {
 							errorMsg = toUserSafeError(e, appState.locale);
 						} finally {
@@ -965,7 +992,7 @@
 						}
 					}}
 				>
-					💾 {saving ? 'Salvando...' : 'Salvar Limite de Projetos'}
+					💾 {saving ? 'Salvando...' : 'Salvar Limites & Créditos Free'}
 				</button>
 			</div>
 		</section>

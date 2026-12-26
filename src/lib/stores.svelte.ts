@@ -83,6 +83,7 @@ class AppState {
 	// Limites de projetos salvos (configuráveis pelo Admin) e modal de créditos esgotados
 	maxProjectsFree = $state<number>(3);
 	maxProjectsPaid = $state<number>(30);
+	freePlanInitialCredits = $state<number>(10);
 	featureAccess = $state<Record<string, 'Free' | 'Paid'>>({});
 	outOfCreditsModalOpen = $state<boolean>(false);
 
@@ -306,6 +307,9 @@ class AppState {
 			const lim = await api.getPortalLimits();
 			if (lim?.maxProjectsFree > 0) this.maxProjectsFree = lim.maxProjectsFree;
 			if (lim?.maxProjectsPaid > 0) this.maxProjectsPaid = lim.maxProjectsPaid;
+			if (typeof lim?.freePlanInitialCredits === 'number' && lim.freePlanInitialCredits >= 0) {
+				this.freePlanInitialCredits = lim.freePlanInitialCredits;
+			}
 			if (lim?.featureAccess) this.featureAccess = lim.featureAccess;
 		} catch {
 			// mantém valores padrão (3 Free / 30 Paid)

@@ -107,9 +107,9 @@
 			<h3>2. {appState.L('Contas, Planos e Créditos', 'Accounts, Plans & Credits', 'Cuentas, Planes y Créditos')}</h3>
 			<p>
 				{appState.L(
-					'Novas contas iniciam no Plano Free (10 créditos gratuitos + armazenamento temporário de até 4 itens por 30 dias). A assinatura mensal ',
-					'New accounts start on the Free Plan (10 free credits + up to 4 items stored for 30 days). The monthly ',
-					'Las cuentas nuevas comienzan en el Plan Free (10 créditos gratis + hasta 4 archivos guardados por 30 días). La suscripción mensual '
+					`Novas contas iniciam no Plano Free (${appState.freePlanInitialCredits} créditos gratuitos + armazenamento temporário de até 4 itens por 30 dias). A assinatura mensal `,
+					`New accounts start on the Free Plan (${appState.freePlanInitialCredits} free credits + up to 4 items stored for 30 days). The monthly `,
+					`Las cuentas nuevas comienzan en el Plan Free (${appState.freePlanInitialCredits} créditos gratis + hasta 4 archivos guardados por 30 días). La suscripción mensual `
 				)}
 				<a class="inline-plan-link" href={plansUrl}>
 					{appState.L('Plano Paid', 'Paid Plan', 'Plan Paid')}

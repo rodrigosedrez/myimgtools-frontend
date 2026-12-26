@@ -2251,6 +2251,7 @@ export const api = {
 	async getPortalLimits(): Promise<{
 		maxProjectsFree: number;
 		maxProjectsPaid: number;
+		freePlanInitialCredits?: number;
 		paidPostCancelRetentionDays: number;
 		featureAccess?: Record<string, 'Free' | 'Paid'>;
 	}> {
@@ -2274,14 +2275,28 @@ export const api = {
 		token: string,
 		maxProjectsFree: number,
 		maxProjectsPaid: number,
-		adminKey?: string
-	): Promise<{ saved: boolean; maxProjectsFree: number; maxProjectsPaid: number }> {
+		adminKey?: string,
+		freePlanInitialCredits?: number,
+		applyToExistingFreeAccounts = false
+	): Promise<{
+		saved: boolean;
+		maxProjectsFree: number;
+		maxProjectsPaid: number;
+		freePlanInitialCredits?: number;
+		updatedAccounts?: number;
+		message?: string;
+	}> {
 		const headers: Record<string, string> = { 'Content-Type': 'application/json', ...authHeaders(token) };
 		if (adminKey) headers['X-Admin-Key'] = adminKey;
 		const res = await fetch(`${API_BASE}/api/v1/admin/settings/project-limits`, {
 			method: 'PUT',
 			headers,
-			body: JSON.stringify({ maxProjectsFree, maxProjectsPaid })
+			body: JSON.stringify({
+				maxProjectsFree,
+				maxProjectsPaid,
+				freePlanInitialCredits,
+				applyToExistingFreeAccounts
+			})
 		});
 		return parseJsonOrThrow(res);
 	},
