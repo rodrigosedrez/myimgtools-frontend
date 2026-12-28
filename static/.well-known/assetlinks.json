@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "net.myimgtools.twa",
+      "sha256_cert_fingerprints": [
+        "34:EA:8D:7B:3C:AE:3D:45:C9:41:38:6C:E4:F4:3E:03:64:B8:FC:34:CF:7C:7D:17:EC:D8:C5:B5:BF:EF:FC:AC"
+      ]
+    }
+  }
+]
