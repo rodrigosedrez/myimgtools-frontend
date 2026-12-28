@@ -1053,10 +1053,20 @@
 		void goto(buildLocalizedUrl(langSlug, nextSection));
 	}
 
+	// Trava de idioma: ativa somente para usuários não-admin que já assinaram Pro ou compraram créditos
+	let isLanguageLockedForUser = $derived(
+		Boolean(
+			appState.token &&
+			appState.user &&
+			!appState.user.isAdmin &&
+			(appState.user.planTier === 'Paid' || Boolean(appState.user.creditRegionLocale))
+		)
+	);
+
 	async function changeLanguage(newLocale: SupportedLocale) {
 		langMenuOpen = false;
-		// Usuários logados comuns não podem transitar entre idiomas diferentes (somente Admin)
-		if (appState.token && appState.user && !appState.user.isAdmin) {
+		// Usuários que já pagaram Pro ou compraram créditos ficam travados no idioma da compra (Admin é sempre livre)
+		if (isLanguageLockedForUser && appState.user) {
 			const locked = (appState.user.creditRegionLocale || appState.user.preferredLocale || appState.locale) as SupportedLocale;
 			if (newLocale !== locked) {
 				return;
@@ -1067,9 +1077,9 @@
 		await goto(buildLocalizedUrl(nextSlug, section), { replaceState: false });
 	}
 
-	// Mantém usuários comuns logados no idioma da própria conta (somente Admin pode alternar idiomas livremente)
+	// Mantém no idioma da compra apenas usuários não-admin que já pagaram Pro ou compraram créditos
 	$effect(() => {
-		if (!appState.token || !appState.user || appState.user.isAdmin) return;
+		if (!isLanguageLockedForUser || !appState.user) return;
 		const allowedLocale = (appState.user.creditRegionLocale || appState.user.preferredLocale) as SupportedLocale | undefined;
 		if (!allowedLocale || allowedLocale === appState.locale) return;
 		const allowedSlug = localeToUrlSlug(allowedLocale);
@@ -2503,8 +2513,8 @@
 							<option value="violet-coral">Violet & Coral</option>
 						</select>
 
-						<!-- Botão dedicado de Linguagem (exclusivo para Administradores quando logado) -->
-						{#if appState.user?.isAdmin}
+						<!-- Botão dedicado de Linguagem (liberado para Admin e usuários Free que ainda não pagaram Pro nem compraram créditos) -->
+						{#if !isLanguageLockedForUser}
 							<div class="lang-dropdown">
 								<button type="button" class="lang-btn" onclick={() => (langMenuOpen = !langMenuOpen)}>
 									🌐 {currentLangLabel} ▾
