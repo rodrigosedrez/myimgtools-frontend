@@ -3945,6 +3945,7 @@
 								<CentralLayerStudio
 									token={appState.token}
 									locale={appState.locale}
+									mobileHeaderExpanded={mobileThumbHeaderExpanded}
 									onOpenGimpEditor={(f, cb) => openGlobalEditor(f, cb)}
 									onRenderPreview={(res) => void showPreview(res, false)}
 									onFormatChange={(lbl) => (currentThumbFormatLabel = lbl)}

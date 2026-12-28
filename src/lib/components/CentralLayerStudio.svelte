@@ -87,12 +87,14 @@
 	let {
 		token,
 		locale = 'pt-BR',
+		mobileHeaderExpanded = true,
 		onOpenGimpEditor,
 		onRenderPreview,
 		onFormatChange
 	}: {
 		token: string | null;
 		locale?: string;
+		mobileHeaderExpanded?: boolean;
 		onOpenGimpEditor?: (file: File, onEdited: (edited: File) => void) => void;
 		onRenderPreview?: (result: ProcessedPreviewResult) => void;
 		onFormatChange?: (label: string) => void;
@@ -1130,7 +1132,7 @@
 
 <div class="central-studio">
 	<!-- BOX DE PROJETOS DE THUMBNAIL (ADICIONAR NOVO, TÍTULO EDITÁVEL, SALVAR E CARREGAR EXISTENTE) -->
-	<section class="thumb-projects-bar card">
+	<section class="thumb-projects-bar card" class:mobile-collapsed={!mobileHeaderExpanded}>
 		<div class="row-between" style="flex-wrap: wrap; gap: 0.75rem;">
 			<div class="thumb-project-title-wrap">
 				<label for="thumb-project-title" class="thumb-proj-label">
@@ -2634,5 +2636,10 @@
 		text-transform: uppercase;
 		letter-spacing: 0.06em;
 		color: var(--text-muted);
+	}
+	@media (max-width: 900px) {
+		.thumb-projects-bar.mobile-collapsed {
+			display: none;
+		}
 	}
 </style>
