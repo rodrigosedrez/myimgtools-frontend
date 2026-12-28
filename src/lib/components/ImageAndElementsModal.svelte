@@ -31,9 +31,14 @@
 
 	let activeTab = $state<ImageElementsTab>('local');
 	let wasOpen = false;
+	let mobileSubViewActive = $state(false);
 	let localInputEl = $state<HTMLInputElement | null>(null);
 	let localDragging = $state(false);
 	let localAutoCutout = $state(false);
+
+	function isMobileViewport(): boolean {
+		return typeof window !== 'undefined' && window.innerWidth <= 900;
+	}
 
 	// --- Aba Biblioteca (Imagens salvas na conta do usuário) ---
 	let libItems = $state<UserLibraryItemDto[]>([]);
@@ -272,6 +277,7 @@
 		if (open && !wasOpen) {
 			wasOpen = true;
 			activeTab = initialTab;
+			mobileSubViewActive = false;
 			modalError = null;
 			if (initialTab === 'elements' && elementResults.length === 0) {
 				void fetchPixabayElements(1, false);
@@ -430,7 +436,34 @@
 		onclick={(e) => e.target === e.currentTarget && (open = false)}
 		onkeydown={(e) => e.key === 'Escape' && (open = false)}
 	>
-		<div class="ie-modal card">
+		<div class="ie-modal card" class:mobile-subview-open={mobileSubViewActive}>
+			<!-- Input de arquivo sempre montado para disparo síncrono imediato no clique mobile -->
+			<input
+				bind:this={localInputEl}
+				type="file"
+				accept="image/*"
+				style="display: none;"
+				onchange={(e) => {
+					const f = (e.currentTarget as HTMLInputElement).files?.[0];
+					void handleLocalFile(f);
+					(e.currentTarget as HTMLInputElement).value = '';
+				}}
+			/>
+
+			<div class="ie-mobile-back-bar">
+				<button
+					type="button"
+					class="btn btn-secondary ie-mobile-back-btn"
+					onclick={() => {
+						mobileSubViewActive = false;
+						modalError = null;
+					}}
+				>
+					← {appState.L('Retornar', 'Back', 'Volver')}
+				</button>
+				<button type="button" class="btn" onclick={() => (open = false)}>✕</button>
+			</div>
+
 			<div class="ie-head">
 				<div>
 					<h3>
@@ -463,6 +496,10 @@
 					onclick={() => {
 						activeTab = 'local';
 						modalError = null;
+						mobileSubViewActive = true;
+						if (isMobileViewport()) {
+							localInputEl?.click();
+						}
 					}}
 				>
 					📤 {appState.L('Carregar Local', 'Upload Local', 'Subir Local')}
@@ -474,6 +511,7 @@
 					onclick={() => {
 						activeTab = 'library';
 						modalError = null;
+						mobileSubViewActive = true;
 						void loadLibraryImages();
 					}}
 				>
@@ -486,6 +524,7 @@
 					onclick={() => {
 						activeTab = 'elements';
 						modalError = null;
+						mobileSubViewActive = true;
 						if (elementResults.length === 0) void fetchPixabayElements(1, false);
 					}}
 				>
@@ -498,6 +537,7 @@
 					onclick={() => {
 						activeTab = 'ai';
 						modalError = null;
+						mobileSubViewActive = true;
 					}}
 				>
 					✨ {appState.L('Adicionar por IA', 'Add with AI', 'Agregar con IA')}
@@ -510,17 +550,6 @@
 
 			{#if activeTab === 'local'}
 				<div class="ie-body">
-					<input
-						bind:this={localInputEl}
-						type="file"
-						accept="image/*"
-						style="display: none;"
-						onchange={(e) => {
-							const f = (e.currentTarget as HTMLInputElement).files?.[0];
-							void handleLocalFile(f);
-							(e.currentTarget as HTMLInputElement).value = '';
-						}}
-					/>
 					<div
 						class="ie-dropzone"
 						class:dragging={localDragging}
@@ -970,6 +999,38 @@
 		line-height: 1.25;
 		overflow-wrap: anywhere;
 		word-break: break-word;
+	}
+	.ie-mobile-back-bar {
+		display: none;
+	}
+	@media (max-width: 900px) {
+		.ie-modal:not(.mobile-subview-open) .ie-body {
+			display: none;
+		}
+		.ie-modal.mobile-subview-open .ie-head,
+		.ie-modal.mobile-subview-open .ie-tabs {
+			display: none;
+		}
+		.ie-modal.mobile-subview-open .ie-mobile-back-bar {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 0.5rem;
+			padding-bottom: 0.35rem;
+			border-bottom: 1px solid var(--border);
+		}
+		.ie-mobile-back-btn {
+			padding: 0.48rem 0.85rem;
+			font-size: 0.85rem;
+			font-weight: 700;
+		}
+		.ie-modal.mobile-subview-open .ie-body {
+			flex: 1;
+			min-height: 0;
+		}
+		.ie-modal.mobile-subview-open .ie-lib-grid {
+			max-height: none;
+		}
 	}
 	@media (max-width: 600px) {
 		.ie-tabs {
