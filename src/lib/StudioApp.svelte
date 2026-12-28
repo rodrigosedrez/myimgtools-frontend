@@ -1814,20 +1814,35 @@
 								</a>
 							</div>
 							{#each appState.catalog.offers as offer}
-								<div class="offer-card {offer.offerType === 'Subscription' ? 'offer-featured' : ''}">
-									<div class="badge {offer.offerType === 'Subscription' ? 'badge-paid' : ''}">
-										{offer.offerType === 'Subscription'
-											? appState.L('⭐ Assinatura Prioritária', '⭐ Priority Subscription', '⭐ Suscripción Prioritaria')
-											: appState.L('🪙 Pacote de Créditos', '🪙 Credit Pack', '🪙 Paquete de Créditos')}
+								{@const isAnnualBr = offer.code === 'paid_annual_br'}
+								{@const isPaidOffer = offer.offerType === 'Subscription' || isAnnualBr}
+								<div class="offer-card {isPaidOffer ? 'offer-featured' : ''}">
+									<div class="badge {isPaidOffer ? 'badge-paid' : ''}">
+										{#if isAnnualBr}
+											🔥 25% OFF · Pix ou Cartão (365 dias)
+										{:else if offer.offerType === 'Subscription'}
+											{appState.L('⭐ Assinatura Prioritária (30 dias)', '⭐ Priority Subscription (30 days)', '⭐ Suscripción Prioritaria (30 días)')}
+										{:else}
+											{appState.L('🪙 Pacote de Créditos', '🪙 Credit Pack', '🪙 Paquete de Créditos')}
+										{/if}
 									</div>
 									<h3 style="margin-top: 0.6rem;">{offer.name}</h3>
 									<div class="offer-price">{offer.formattedPrice}</div>
+									{#if isAnnualBr}
+										<div class="muted" style="font-size: 0.78rem; margin-top: -0.25rem; margin-bottom: 0.45rem;">
+											Equivalente a R$ {(offer.displayAmount / 12).toFixed(2).replace('.', ',')}/mês · Acesso Pro por 1 ano
+										</div>
+									{/if}
 									<p class="muted" style="font-size: 0.84rem;">{offer.description}</p>
 									<div class="muted" style="font-size: 0.78rem; margin-bottom: 0.85rem;">
 										{appState.L('Métodos', 'Methods', 'Métodos')}: {formatPaymentMethods(offer.supportedPaymentMethods)}
 									</div>
 									<a class="btn btn-primary full" href={buildLocalizedUrl(langSlug, 'inicio')}>
-										{offer.offerType === 'Subscription' ? appState.t.checkoutStripeBtn : appState.t.buyCreditsBtn}
+										{isAnnualBr
+											? '🔥 Assinar Pro Anual (Pix / Cartão)'
+											: offer.offerType === 'Subscription'
+												? appState.t.checkoutStripeBtn
+												: appState.t.buyCreditsBtn}
 									</a>
 								</div>
 							{/each}
@@ -4090,6 +4105,18 @@
 							</button>
 						</div>
 
+						{#if appState.user?.planTier === 'Paid' && appState.user?.planExpiresAtUtc}
+							{@const expDate = new Date(appState.user.planExpiresAtUtc)}
+							{@const daysLeft = Math.max(0, Math.ceil((expDate.getTime() - Date.now()) / 86400000))}
+							<div class="banner-ok" style="margin-bottom: 1rem;">
+								⏳ {appState.L(
+									`Seu Plano Pro está ativo até ${expDate.toLocaleDateString('pt-BR')} (${daysLeft} dia(s) restante(s)).`,
+									`Your Pro Plan is active until ${expDate.toLocaleDateString('en-US')} (${daysLeft} day(s) remaining).`,
+									`Tu Plan Pro está activo hasta el ${expDate.toLocaleDateString('es-ES')} (${daysLeft} día(s) restante(s)).`
+								)}
+							</div>
+						{/if}
+
 						{#if appState.catalog}
 							<div class="plans-grid-balanced" style="margin-top: 1rem;">
 								<div class="offer-card">
@@ -4113,14 +4140,25 @@
 									</button>
 								</div>
 								{#each appState.catalog.offers as offer}
-									<div class="offer-card {offer.offerType === 'Subscription' ? 'offer-featured' : ''}">
-										<div class="badge {offer.offerType === 'Subscription' ? 'badge-paid' : ''}">
-											{offer.offerType === 'Subscription'
-												? appState.L('⭐ Assinatura Prioritária', '⭐ Priority Subscription', '⭐ Suscripción Prioritaria')
-												: appState.L('🪙 Pacote de Créditos', '🪙 Credit Pack', '🪙 Paquete de Créditos')}
+									{@const isAnnualBr = offer.code === 'paid_annual_br'}
+									{@const isPaidOffer = offer.offerType === 'Subscription' || isAnnualBr}
+									<div class="offer-card {isPaidOffer ? 'offer-featured' : ''}">
+										<div class="badge {isPaidOffer ? 'badge-paid' : ''}">
+											{#if isAnnualBr}
+												🔥 25% OFF · Pix ou Cartão (365 dias)
+											{:else if offer.offerType === 'Subscription'}
+												{appState.L('⭐ Assinatura Prioritária (30 dias)', '⭐ Priority Subscription (30 days)', '⭐ Suscripción Prioritaria (30 días)')}
+											{:else}
+												{appState.L('🪙 Pacote de Créditos', '🪙 Credit Pack', '🪙 Paquete de Créditos')}
+											{/if}
 										</div>
 										<h3 style="margin-top: 0.6rem;">{offer.name}</h3>
 										<div class="offer-price">{offer.formattedPrice}</div>
+										{#if isAnnualBr}
+											<div class="muted" style="font-size: 0.78rem; margin-top: -0.25rem; margin-bottom: 0.45rem;">
+												Equivalente a R$ {(offer.displayAmount / 12).toFixed(2).replace('.', ',')}/mês · Acesso Pro por 1 ano
+											</div>
+										{/if}
 										<p class="muted" style="font-size: 0.84rem;">{offer.description}</p>
 										<div class="muted" style="font-size: 0.78rem; margin-bottom: 0.85rem;">
 											{appState.L('Métodos', 'Methods', 'Métodos')}: {formatPaymentMethods(offer.supportedPaymentMethods)}
@@ -4146,7 +4184,11 @@
 													}
 												})}
 										>
-											{offer.offerType === 'Subscription' ? appState.t.checkoutStripeBtn : appState.t.buyCreditsBtn}
+											{isAnnualBr
+												? '🔥 Assinar Pro Anual (Pix / Cartão)'
+												: offer.offerType === 'Subscription'
+													? appState.t.checkoutStripeBtn
+													: appState.t.buyCreditsBtn}
 										</button>
 									</div>
 								{/each}

@@ -56,6 +56,7 @@ export interface UserProfile {
 	facebookConnected?: boolean;
 	facebookEmail?: string | null;
 	creditRegionLocale?: string | null;
+	planExpiresAtUtc?: string | null;
 }
 
 export interface CreditTransaction {
@@ -321,7 +322,7 @@ export interface ProcessedPreviewResult {
 	rawMeta: unknown;
 }
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'https://api.myimgtools.net').replace(/\/+$/, '');
+const API_BASE = '';
 
 /**
  * Salva automaticamente TODA criação gerada por IA (imagens, fundos, recortes, áudios, vídeos)
