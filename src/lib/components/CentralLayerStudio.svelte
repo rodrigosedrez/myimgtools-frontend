@@ -88,12 +88,14 @@
 		token,
 		locale = 'pt-BR',
 		onOpenGimpEditor,
-		onRenderPreview
+		onRenderPreview,
+		onFormatChange
 	}: {
 		token: string | null;
 		locale?: string;
 		onOpenGimpEditor?: (file: File, onEdited: (edited: File) => void) => void;
 		onRenderPreview?: (result: ProcessedPreviewResult) => void;
+		onFormatChange?: (label: string) => void;
 	} = $props();
 
 	// Canvas dimensions & layout mode
@@ -102,6 +104,17 @@
 	let stageOrientation = $derived<'landscape' | 'portrait' | 'square'>(
 		canvasW > canvasH ? 'landscape' : canvasW < canvasH ? 'portrait' : 'square'
 	);
+
+	let currentFormatLabel = $derived.by(() => {
+		if (canvasW === 1280 && canvasH === 720) return 'YouTube 16:9';
+		if (canvasW === 1080 && canvasH === 1920) return 'Reels 9:16';
+		if (canvasW === 1080 && canvasH === 1080) return '1:1';
+		return `${canvasW}×${canvasH}`;
+	});
+
+	$effect(() => {
+		onFormatChange?.(currentFormatLabel);
+	});
 
 	// AI Prompt dialog (sem texto prévio de exemplo)
 	let aiPrompt = $state('');

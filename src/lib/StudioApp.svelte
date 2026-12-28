@@ -88,6 +88,8 @@
 	// --- Auth Landing Screen state ---
 	let authMode = $state<'login' | 'register'>('login');
 	let mobileAuthExpanded = $state(false);
+	let mobileThumbHeaderExpanded = $state(false);
+	let currentThumbFormatLabel = $state('YouTube 16:9');
 	let socialProviders = $state<{
 		devMode: boolean;
 		google: { enabled: boolean; liveOAuth: boolean; authorizeUrl: string | null };
@@ -3893,7 +3895,21 @@
 				<!-- 5. THUMBNAILS — ESTÚDIO CENTRAL DE CAMADAS COM IA + EXTRAIR CAPA (/{lang}/thumbnails) -->
 				{#if section === 'thumbnails'}
 					<div class="card">
-						<div class="row-between" style="margin-bottom: 1rem;">
+						<button
+							type="button"
+							class="btn btn-primary mobile-thumb-bar-btn"
+							aria-expanded={mobileThumbHeaderExpanded}
+							onclick={() => (mobileThumbHeaderExpanded = !mobileThumbHeaderExpanded)}
+						>
+							<span class="mobile-thumb-bar-left">
+								<span>🎬 {appState.L('Thumbnails', 'Thumbnails', 'Miniaturas')}</span>
+								<span class="mobile-thumb-format-pill">
+									{thumbSubTab === 'studio' ? currentThumbFormatLabel : `${videoTargetW}×${videoTargetH}`}
+								</span>
+							</span>
+							<span>{mobileThumbHeaderExpanded ? '▴' : '▾'}</span>
+						</button>
+						<div class="row-between thumb-header-collapsible" class:mobile-expanded={mobileThumbHeaderExpanded} style="margin-bottom: 1rem;">
 							<div>
 								<h2>🎬 {appState.L('Estúdio Central de Thumbnails & Camadas com IA', 'Central Thumbnail & Layers Studio with AI', 'Estudio Central de Miniaturas y Capas con IA')}</h2>
 								<p class="muted">
@@ -3931,6 +3947,7 @@
 									locale={appState.locale}
 									onOpenGimpEditor={(f, cb) => openGlobalEditor(f, cb)}
 									onRenderPreview={(res) => void showPreview(res, false)}
+									onFormatChange={(lbl) => (currentThumbFormatLabel = lbl)}
 								/>
 							{/key}
 						{:else}
@@ -7112,7 +7129,8 @@
 		display: none;
 	}
 
-	.mobile-auth-toggle-wrap {
+	.mobile-auth-toggle-wrap,
+	.mobile-thumb-bar-btn {
 		display: none;
 	}
 
@@ -7130,7 +7148,8 @@
 		.desktop-only {
 			display: none !important;
 		}
-		.mobile-auth-toggle-wrap {
+		.mobile-auth-toggle-wrap,
+	.mobile-thumb-bar-btn {
 		display: none;
 	}
 
@@ -7350,9 +7369,73 @@
 			overflow: hidden;
 			text-overflow: ellipsis;
 		}
+		.auth-topbar {
+			justify-content: center;
+			padding: 0.75rem 0.8rem;
+			gap: 0.6rem;
+		}
+		.auth-topbar .brand {
+			width: 100%;
+			justify-content: center;
+		}
+		.auth-topbar .topbar-controls {
+			width: 100%;
+			flex-shrink: 1;
+			justify-content: center;
+			flex-wrap: wrap;
+			gap: 0.45rem;
+		}
+		.auth-topbar .public-top-nav {
+			width: 100%;
+			justify-content: center;
+			flex-wrap: wrap;
+		}
+		.auth-topbar .compact-select,
+		.auth-topbar .lang-btn,
+		.auth-topbar .btn {
+			max-width: 100%;
+		}
+		.mobile-thumb-bar-btn {
+			display: flex;
+			width: 100%;
+			align-items: center;
+			justify-content: space-between;
+			gap: 0.5rem;
+			padding: 0.7rem 0.95rem;
+			font-size: 0.92rem;
+			font-weight: 700;
+			border-radius: 12px;
+			margin-bottom: 0.75rem;
+		}
+		.mobile-thumb-bar-left {
+			display: inline-flex;
+			align-items: center;
+			gap: 0.45rem;
+			flex-wrap: wrap;
+			text-align: left;
+		}
+		.mobile-thumb-format-pill {
+			font-size: 0.74rem;
+			font-weight: 600;
+			padding: 0.14rem 0.5rem;
+			border-radius: 999px;
+			background: rgba(255, 255, 255, 0.2);
+			border: 1px solid rgba(255, 255, 255, 0.35);
+		}
+		.thumb-header-collapsible {
+			display: none;
+		}
+		.thumb-header-collapsible.mobile-expanded {
+			display: flex;
+			flex-direction: column;
+			align-items: stretch;
+			gap: 0.75rem;
+		}
 		.topbar-controls {
 			gap: 0.35rem;
-			flex-shrink: 0;
+			flex-shrink: 1;
+			flex-wrap: wrap;
+			justify-content: center;
 		}
 		.lang-btn {
 			padding: 0.42rem 0.55rem;

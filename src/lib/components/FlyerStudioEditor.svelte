@@ -163,8 +163,13 @@
 
 	// Formato do Flyer (começa no seletor inicial antes de abrir o editor)
 	let formatChosen = $state(false);
+	let mobileFlyerHeaderExpanded = $state(false);
 	let canvasW = $state(1080);
 	let canvasH = $state(1350);
+	let currentFlyerFormatLabel = $derived.by(() => {
+		const found = FLYER_PRESETS.find((p) => p.w === canvasW && p.h === canvasH);
+		return found ? appState.L(found.labelPt, found.labelEn, found.labelEs) : `${canvasW}×${canvasH}`;
+	});
 	let stageOrientation = $derived<'landscape' | 'portrait' | 'square'>(
 		canvasW > canvasH ? 'landscape' : canvasW < canvasH ? 'portrait' : 'square'
 	);
@@ -1499,7 +1504,19 @@
 	{:else}
 	<!-- BOX SUPERIOR: SALVAMENTO DO PROJETO + FORMATO / TAMANHO DO FLYER -->
 	<section class="card flyer-project-format-bar">
-		<div class="flyer-pf-row">
+		<button
+			type="button"
+			class="btn btn-primary mobile-flyer-bar-btn"
+			aria-expanded={mobileFlyerHeaderExpanded}
+			onclick={() => (mobileFlyerHeaderExpanded = !mobileFlyerHeaderExpanded)}
+		>
+			<span class="mobile-flyer-bar-left">
+				<span>📰 {appState.L('Estúdio de Flyers', 'Flyers Studio', 'Estudio de Flyers')}</span>
+				<span class="mobile-flyer-format-pill">{currentFlyerFormatLabel}</span>
+			</span>
+			<span>{mobileFlyerHeaderExpanded ? '▴' : '▾'}</span>
+		</button>
+		<div class="flyer-pf-row" class:mobile-expanded={mobileFlyerHeaderExpanded}>
 			<div class="flyer-pf-project">
 				<span class="flyer-pf-label">💾 {appState.L('Projeto', 'Project', 'Proyecto')}</span>
 				<input
@@ -3102,9 +3119,47 @@
 		background: color-mix(in srgb, var(--brand-primary) 10%, var(--surface-2));
 		border: 1px solid color-mix(in srgb, var(--brand-primary) 26%, var(--border));
 	}
+	.mobile-flyer-bar-btn {
+		display: none;
+	}
 	@media (max-width: 900px), (pointer: coarse) {
 		.mobile-gesture-hint {
 			display: block;
+		}
+	}
+	@media (max-width: 900px) {
+		.mobile-flyer-bar-btn {
+			display: flex;
+			width: 100%;
+			align-items: center;
+			justify-content: space-between;
+			gap: 0.5rem;
+			padding: 0.7rem 0.95rem;
+			font-size: 0.92rem;
+			font-weight: 700;
+			border-radius: 12px;
+		}
+		.mobile-flyer-bar-left {
+			display: inline-flex;
+			align-items: center;
+			gap: 0.45rem;
+			flex-wrap: wrap;
+			text-align: left;
+		}
+		.mobile-flyer-format-pill {
+			font-size: 0.74rem;
+			font-weight: 600;
+			padding: 0.14rem 0.5rem;
+			border-radius: 999px;
+			background: rgba(255, 255, 255, 0.2);
+			border: 1px solid rgba(255, 255, 255, 0.35);
+		}
+		.flyer-pf-row {
+			display: none;
+			margin-top: 0.7rem;
+		}
+		.flyer-pf-row.mobile-expanded {
+			display: flex;
 		}
 	}
 	.snap-guide-v,
