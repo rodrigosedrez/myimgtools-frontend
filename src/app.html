@@ -69,6 +69,101 @@
 			href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Lobster&family=Montserrat:wght@600;700;800;900&family=Oswald:wght@500;700&family=Pacifico&family=Playfair+Display:wght@600;700;900&family=Plus+Jakarta+Sans:wght@600;700;800&family=Poppins:wght@500;700;800;900&family=Raleway:wght@600;800&family=Roboto+Condensed:wght@700&family=Space+Grotesk:wght@600;700&display=swap"
 			rel="stylesheet"
 		/>
+		<style>
+			#twa-app-splash {
+				display: none;
+			}
+			@media (display-mode: standalone) {
+				html, body {
+					background-color: #0b1120;
+				}
+				#twa-app-splash {
+					position: fixed;
+					inset: 0;
+					z-index: 999999;
+					display: flex;
+					flex-direction: column;
+					align-items: center;
+					justify-content: center;
+					gap: 18px;
+					background: radial-gradient(circle at 50% 42%, rgba(79, 70, 229, 0.24) 0%, #0b1120 62%);
+					opacity: 1;
+					transition: opacity 0.38s ease, visibility 0.38s ease;
+					pointer-events: auto;
+				}
+				#twa-app-splash.twa-splash-hide {
+					opacity: 0;
+					visibility: hidden;
+					pointer-events: none;
+				}
+				.twa-splash-icon-wrap {
+					position: relative;
+					width: 112px;
+					height: 112px;
+					display: flex;
+					align-items: center;
+					justify-content: center;
+				}
+				.twa-splash-halo {
+					position: absolute;
+					inset: -14px;
+					border-radius: 36px;
+					background: linear-gradient(135deg, #5b3ff6, #06b6d4);
+					filter: blur(22px);
+					opacity: 0.42;
+					animation: twaHaloPulse 1.8s ease-in-out infinite;
+				}
+				.twa-splash-svg {
+					position: relative;
+					width: 104px;
+					height: 104px;
+					animation: twaLogoFloat 1.8s ease-in-out infinite;
+					filter: drop-shadow(0 12px 26px rgba(6, 182, 212, 0.28));
+				}
+				.twa-splash-sparkle {
+					transform-origin: 90px 38px;
+					animation: twaSparklePulse 1.6s ease-in-out infinite;
+				}
+				.twa-splash-brand {
+					font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+					font-size: 1.15rem;
+					font-weight: 800;
+					letter-spacing: 0.02em;
+					color: #f8fafc;
+					opacity: 0.94;
+				}
+				.twa-splash-bar {
+					width: 120px;
+					height: 3.5px;
+					border-radius: 999px;
+					background: rgba(148, 163, 184, 0.22);
+					overflow: hidden;
+				}
+				.twa-splash-bar-fill {
+					width: 45%;
+					height: 100%;
+					border-radius: 999px;
+					background: linear-gradient(90deg, #5b3ff6, #38bdf8, #06b6d4);
+					animation: twaBarSlide 1.15s ease-in-out infinite;
+				}
+				@keyframes twaLogoFloat {
+					0%, 100% { transform: translateY(0) scale(1); }
+					50% { transform: translateY(-5px) scale(1.035); }
+				}
+				@keyframes twaHaloPulse {
+					0%, 100% { opacity: 0.32; transform: scale(0.92); }
+					50% { opacity: 0.62; transform: scale(1.08); }
+				}
+				@keyframes twaSparklePulse {
+					0%, 100% { transform: scale(0.92) rotate(0deg); opacity: 0.9; }
+					50% { transform: scale(1.12) rotate(14deg); opacity: 1; }
+				}
+				@keyframes twaBarSlide {
+					0% { transform: translateX(-110%); }
+					100% { transform: translateX(260%); }
+				}
+			}
+		</style>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">
@@ -83,6 +178,52 @@
 			></iframe>
 		</noscript>
 		<!-- End Google Tag Manager (noscript) -->
+		<!-- Splash animado exclusivo do App Android (TWA / standalone) -->
+		<div id="twa-app-splash" aria-hidden="true">
+			<div class="twa-splash-icon-wrap">
+				<div class="twa-splash-halo"></div>
+				<svg class="twa-splash-svg" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg">
+					<defs>
+						<linearGradient id="twaSplashGrad" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+							<stop offset="0%" stop-color="#5B3FF6" />
+							<stop offset="52%" stop-color="#3B82F6" />
+							<stop offset="100%" stop-color="#06B6D4" />
+						</linearGradient>
+					</defs>
+					<rect x="0" y="0" width="128" height="128" rx="30" fill="url(#twaSplashGrad)" />
+					<path
+						d="M34 22H43V35H66V44H43V84C43 86.76 45.24 89 48 89H85V63H94V89H106V98H94V109H85V98H48C40.27 98 34 91.73 34 84V44H22V35H34V22Z"
+						fill="#FFFFFF"
+					/>
+					<path
+						class="twa-splash-sparkle"
+						d="M90 21C91.8 31.5 96.5 36.2 107 38C96.5 39.8 91.8 44.5 90 55C88.2 44.5 83.5 39.8 73 38C83.5 36.2 88.2 31.5 90 21Z"
+						fill="#FFFFFF"
+					/>
+				</svg>
+			</div>
+			<div class="twa-splash-brand">MyImgTools</div>
+			<div class="twa-splash-bar"><div class="twa-splash-bar-fill"></div></div>
+		</div>
+		<script>
+			(function () {
+				var el = document.getElementById('twa-app-splash');
+				if (!el) return;
+				var hidden = false;
+				function hideSplash() {
+					if (hidden) return;
+					hidden = true;
+					el.classList.add('twa-splash-hide');
+					setTimeout(function () {
+						if (el && el.parentNode) el.parentNode.removeChild(el);
+					}, 420);
+				}
+				window.addEventListener('load', function () {
+					setTimeout(hideSplash, 260);
+				});
+				setTimeout(hideSplash, 1800);
+			})();
+		</script>
 		<div style="display: contents">%sveltekit.body%</div>
 		<noscript>
 			<div style="padding:24px;font-family:sans-serif;max-width:720px;margin:0 auto;">
