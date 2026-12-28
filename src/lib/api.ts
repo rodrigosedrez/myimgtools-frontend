@@ -322,7 +322,7 @@ export interface ProcessedPreviewResult {
 	rawMeta: unknown;
 }
 
-const API_BASE = '';
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'https://api.myimgtools.net').replace(/\/+$/, '');
 
 /**
  * Salva automaticamente TODA criação gerada por IA (imagens, fundos, recortes, áudios, vídeos)
