@@ -87,6 +87,7 @@
 
 	// --- Auth Landing Screen state ---
 	let authMode = $state<'login' | 'register'>('login');
+	let mobileAuthExpanded = $state(false);
 	let socialProviders = $state<{
 		devMode: boolean;
 		google: { enabled: boolean; liveOAuth: boolean; authorizeUrl: string | null };
@@ -1856,6 +1857,18 @@
 			</main>
 		{:else}
 		<div class="auth-grid" id="main-content">
+			<div class="mobile-auth-toggle-wrap">
+				<button
+					type="button"
+					class="btn btn-primary mobile-auth-toggle-btn"
+					aria-expanded={mobileAuthExpanded}
+					onclick={() => (mobileAuthExpanded = !mobileAuthExpanded)}
+				>
+					<span>🔐 {appState.L('Login', 'Login', 'Login')}</span>
+					<span class="mobile-auth-chevron">{mobileAuthExpanded ? '▴' : '▾'}</span>
+				</button>
+			</div>
+
 			<section class="auth-showcase card">
 				<div class="showcase-hero">
 					<img src="/brand-app-icon.png" alt="MyImgTools App Icon" class="showcase-icon" />
@@ -1916,7 +1929,7 @@
 				</div>
 			</section>
 
-			<section class="auth-card card">
+			<section class="auth-card card" class:mobile-auth-expanded={mobileAuthExpanded}>
 				<div class="auth-switcher" role="tablist">
 					<div class="switcher-pill" class:is-register={authMode === 'register'}></div>
 					<button
@@ -7099,6 +7112,10 @@
 		display: none;
 	}
 
+	.mobile-auth-toggle-wrap {
+		display: none;
+	}
+
 	.desktop-hidden {
 		display: none;
 	}
@@ -7113,11 +7130,48 @@
 		.desktop-only {
 			display: none !important;
 		}
-		.desktop-hidden {
+		.mobile-auth-toggle-wrap {
+		display: none;
+	}
+
+	.desktop-hidden {
 			display: flex;
 		}
 		.auth-grid {
 			grid-template-columns: 1fr;
+			gap: 0.9rem;
+		}
+		.mobile-auth-toggle-wrap {
+			display: flex;
+			order: 1;
+		}
+		.mobile-auth-toggle-btn {
+			width: 100%;
+			justify-content: space-between;
+			padding: 0.78rem 1.05rem;
+			font-size: 0.98rem;
+			font-weight: 700;
+			border-radius: 14px;
+		}
+		.mobile-auth-chevron {
+			font-size: 0.95rem;
+			opacity: 0.9;
+		}
+		.auth-card {
+			order: 2;
+			display: none;
+			padding: 1.25rem;
+		}
+		.auth-card.mobile-auth-expanded {
+			display: flex;
+		}
+		.auth-showcase {
+			order: 3;
+			padding: 1.25rem;
+		}
+		.auth-showcase h1 {
+			font-size: 1.28rem;
+			line-height: 1.3;
 		}
 		.canva-shell,
 		.canva-shell.sidebar-expanded {
