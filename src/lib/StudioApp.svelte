@@ -202,7 +202,7 @@
 			clearTimeout(kitToneDebounceTimer);
 			kitToneDebounceTimer = null;
 		}
-		mobilePreviewThumbsOpen = false;
+		mobilePreviewThumbsOpen = section === 'ecommerce';
 	}
 
 	function scheduleKitToneRecompose() {
@@ -3095,7 +3095,7 @@
 										</button>
 									</div>
 								</div>
-							{:else}
+							{:else if section !== 'ecommerce'}
 								{#if activePreviewItem.contentType.startsWith('image/') || activePreviewItem.fileName.endsWith('.ico')}
 									<div class="transparent-toggle-bar">
 										<label class="transparent-toggle-label">
@@ -3168,7 +3168,7 @@
 							</div>
 						{/if}
 
-						{#if previewResult.gallery.length > 1}
+						{#if previewResult.gallery.length > 1 || (section === 'ecommerce' && previewResult.gallery.length > 0)}
 							<div class="preview-thumbs-wrap" class:mobile-open={mobilePreviewThumbsOpen}>
 								<button
 									type="button"
@@ -3234,7 +3234,13 @@
 											<span class="pack-fixed-badge" title={appState.L('Sempre incluso no pack', 'Always included in pack', 'Siempre incluido en el pack')}>📌</span>
 										{/if}
 										<ProtectedPreviewCanvas blob={item.blob} alt={item.fileName} compact={true} />
-										<span class="mono">{item.format?.toUpperCase() || item.fileName}</span>
+										<span class="mono">
+											{#if section === 'ecommerce' && item.width && item.height}
+												{item.width} × {item.height} px
+											{:else}
+												{item.format?.toUpperCase() || item.fileName}
+											{/if}
+										</span>
 									</button>
 								{/each}
 							</div>
