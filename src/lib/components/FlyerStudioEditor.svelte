@@ -46,8 +46,10 @@
 		promptHint: string;
 		file: File | null;
 		originalFile: File | null;
+		cutoutFile?: File | null;
 		imgUrl: string | null;
 		originalImgUrl: string | null;
+		cutoutImgUrl?: string | null;
 		bgRemoved: boolean;
 		removingBg: boolean;
 		x: number;
@@ -216,7 +218,7 @@
 			kind: 'text',
 			role: 'headline',
 			name: appState.L('Título Principal', 'Main Headline', 'Título Principal'),
-			text: appState.L('Seu Título Aqui', 'Your Headline Here', 'Tu Título Aquí'),
+			text: appState.L('Seu texto aqui', 'Your text here', 'Tu texto aquí'),
 			fontFamily: 'Montserrat',
 			fontSize: 72,
 			fontWeight: 900,
@@ -239,7 +241,7 @@
 			kind: 'text',
 			role: 'cta',
 			name: appState.L('Chamada / CTA', 'Call to Action', 'Llamada / CTA'),
-			text: appState.L('Confira Agora', 'Check It Out', 'Descúbrelo Ahora'),
+			text: appState.L('Seu texto aqui', 'Your text here', 'Tu texto aquí'),
 			fontFamily: 'Montserrat',
 			fontSize: 32,
 			fontWeight: 800,
@@ -637,7 +639,7 @@
 			kind: 'text',
 			role: idx === 1 ? 'headline' : idx === 2 ? 'subheadline' : idx === 3 ? 'offer' : 'details',
 			name: `Texto ${idx}`,
-			text: 'NOVO TEXTO',
+			text: appState.L('Seu texto aqui', 'Your text here', 'Tu texto aquí'),
 			fontFamily: 'Montserrat',
 			fontSize: 44,
 			fontWeight: 800,
@@ -866,13 +868,12 @@
 		}
 	}
 
-	async function toggleRemoveLayerBg(layer: FlyerImageLayer) {
-		if (!layer.originalFile || !token) return;
-		if (layer.bgRemoved && layer.originalImgUrl) {
-			layer.file = layer.originalFile;
-			layer.imgUrl = layer.originalImgUrl;
-			layer.bgRemoved = false;
-			return;
+	async function runRemoveLayerBgAi(layer: FlyerImageLayer) {
+		const sourceFile = layer.originalFile ?? layer.file;
+		if (!sourceFile || !token) return;
+		if (!layer.originalFile) {
+			layer.originalFile = sourceFile;
+			layer.originalImgUrl = layer.imgUrl;
 		}
 		const rmBgCost = appState.getServiceCreditCost('ai.remove_background_local', 2);
 		if (appState.user && appState.user.creditBalance < rmBgCost) {
@@ -887,9 +888,11 @@
 		layer.removingBg = true;
 		studioError = null;
 		try {
-			const res = await api.removeBackgroundAi(token, layer.originalFile);
+			const res = await api.removeBackgroundAi(token, sourceFile);
 			if (res.primary) {
 				const tf = new File([res.primary.blob], res.primary.fileName, { type: 'image/png' });
+				layer.cutoutFile = tf;
+				layer.cutoutImgUrl = res.primary.blobUrl;
 				layer.file = tf;
 				layer.imgUrl = res.primary.blobUrl;
 				layer.bgRemoved = true;
@@ -898,12 +901,28 @@
 					2,
 					`Flyers: Remoção de fundo IA (${layer.name})`
 				);
-				studioInfo = `Fundo removido em "${layer.name}"! · ${charge.notice}`;
+				studioInfo = appState.L(
+					`Fundo removido em "${layer.name}"! Use a caixa de seleção para alternar entre a versão sem fundo e a original. · ${charge.notice}`,
+					`Background removed on "${layer.name}"! Use the checkbox to switch between cutout and original versions. · ${charge.notice}`,
+					`¡Fondo eliminado en "${layer.name}"! Usa la casilla para alternar entre la versión sin fondo y la original. · ${charge.notice}`
+				);
 			}
 		} catch (err) {
 			studioError = toUserSafeError(err, appState.locale);
 		} finally {
 			layer.removingBg = false;
+		}
+	}
+
+	function setLayerBgVersion(layer: FlyerImageLayer, useCutout: boolean) {
+		if (useCutout && layer.cutoutFile && layer.cutoutImgUrl) {
+			layer.file = layer.cutoutFile;
+			layer.imgUrl = layer.cutoutImgUrl;
+			layer.bgRemoved = true;
+		} else if (!useCutout && layer.originalFile && layer.originalImgUrl) {
+			layer.file = layer.originalFile;
+			layer.imgUrl = layer.originalImgUrl;
+			layer.bgRemoved = false;
 		}
 	}
 
@@ -1726,50 +1745,36 @@
 				{:else if selectedLayer?.kind === 'image'}
 					<div class="flyer-block-title">🖼️ {appState.L('Editar Imagem', 'Edit Image', 'Editar Imagen')}</div>
 
-					<div class="f-label">
-						<span>{appState.L('Descrição para gerar esta camada separadamente', 'Description to generate this layer separately', 'Descripción para generar esta capa por separado')}</span>
-						<AutoGrowPromptBox
-							compact
-							minRows={2}
-							placeholder={appState.L('Descreva o objeto ou personagem com detalhes...', 'Describe the object or character in detail...', 'Describe el objeto o personaje con detalle...')}
-							bind:value={selectedLayer.promptHint}
-						/>
-					</div>
-
-					<label class="f-check">
-						<input type="checkbox" bind:checked={autoCutoutAi} />
-						{appState.t.autoRemoveBgAllSources}
-					</label>
-
-					<label class="f-label">
-						{appState.t.aiQualityLabel}
-						<select
-							value={isPaidPlan ? aiQualityTier : 'draft'}
-							onchange={(e) => {
-								const v = (e.currentTarget as HTMLSelectElement).value as 'draft' | 'pro';
-								if (v === 'pro' && !isPaidPlan) return;
-								aiQualityTier = v;
-							}}
+					{#if selectedLayer.originalFile || selectedLayer.file}
+						<button
+							type="button"
+							class="btn btn-secondary full"
+							class:btn-loading={selectedLayer.removingBg}
+							disabled={selectedLayer.removingBg}
+							onclick={() => void runRemoveLayerBgAi(selectedLayer)}
 						>
-							<option value="draft">{appState.t.aiQualityDraft}</option>
-							<option value="pro" disabled={!isPaidPlan}>
-								{appState.t.aiQualityPro}{!isPaidPlan ? ` (${appState.t.aiQualityProLockedHint})` : ''}
-							</option>
-						</select>
-					</label>
+							{selectedLayer.removingBg
+								? `⏳ ${appState.L('Removendo fundo com IA...', 'Removing background with AI...', 'Quitando fondo con IA...')}`
+								: `✂️ ${appState.L('Remover Fundo com IA', 'Remove Background with AI', 'Quitar Fondo con IA')}`}
+						</button>
 
-					<button
-						type="button"
-						class="btn btn-secondary full"
-						class:btn-loading={generatingLayerId === selectedLayer.id}
-						disabled={generatingLayerId === selectedLayer.id}
-						onclick={() => generateImageLayerWithAi(selectedLayer)}
-					>
-						{generatingLayerId === selectedLayer.id
-							? appState.L('Gerando camada com IA...', 'Generating layer with AI...', 'Generando capa con IA...')
-							: appState.L('✨ Gerar esta Camada com IA', '✨ Generate this Layer with AI', '✨ Generar esta Capa con IA')}
-					</button>
-					<p class="ai-library-note">{appState.t.aiAutoSaveLibraryNote}</p>
+						{#if selectedLayer.cutoutFile && selectedLayer.originalFile}
+							<label class="f-check">
+								<input
+									type="checkbox"
+									checked={selectedLayer.bgRemoved}
+									onchange={(e) => setLayerBgVersion(selectedLayer, (e.currentTarget as HTMLInputElement).checked)}
+								/>
+								<span>
+									{appState.L(
+										'Exibir imagem sem fundo (desmarque para ver a original)',
+										'Show image without background (uncheck to view original)',
+										'Mostrar imagen sin fondo (desmarca para ver la original)'
+									)}
+								</span>
+							</label>
+						{/if}
+					{/if}
 
 					<div class="f-grid-3">
 						<label class="btn full" style="text-align: center; cursor: pointer;">
@@ -1806,21 +1811,6 @@
 							</button>
 						{/if}
 					</div>
-
-					{#if selectedLayer.originalFile}
-						<button
-							type="button"
-							class="btn full"
-							disabled={selectedLayer.removingBg}
-							onclick={() => toggleRemoveLayerBg(selectedLayer)}
-						>
-							{selectedLayer.removingBg
-								? 'Removendo fundo...'
-								: selectedLayer.bgRemoved
-									? '↩️ Restaurar Fundo'
-									: '🪄 Remover Fundo'}
-						</button>
-					{/if}
 
 					<label class="f-label">
 						{appState.L('Tamanho', 'Size', 'Tamaño')}: {selectedLayer.scale}%
