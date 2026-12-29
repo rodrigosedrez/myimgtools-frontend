@@ -212,7 +212,7 @@
 	let bgSearchPrompt = $state('');
 	let generatingBg = $state(false);
 	let generatingLayerId = $state<string | null>(null);
-	let autoCutoutAi = $state(true);
+	let autoCutoutAi = $state(false);
 	// Seletor de qualidade (Rascunho econômico vs Alta Qualidade Pro) + motor comparativo em Flyers
 	let aiQualityTier = $state<'draft' | 'pro'>('draft');
 	let isPaidPlan = $derived(appState.user?.planTier === 'Paid' || Boolean(appState.user?.isAdmin));
@@ -910,11 +910,34 @@
 	}
 
 	async function runRemoveLayerBgAi(layer: FlyerImageLayer) {
-		const sourceFile = layer.originalFile ?? layer.file;
-		if (!sourceFile || !token) return;
+		const activeTok = token || appState.token;
+		if (!activeTok) {
+			studioError = appState.t.authRequiredBanner;
+			return;
+		}
+		let sourceFile = layer.originalFile ?? layer.file;
+		if (!sourceFile && layer.imgUrl) {
+			try {
+				const resp = await fetch(layer.imgUrl);
+				const blob = await resp.blob();
+				sourceFile = new File([blob], `${layer.name || 'imagem'}.png`, {
+					type: blob.type || 'image/png'
+				});
+			} catch {
+				// handled below
+			}
+		}
+		if (!sourceFile) {
+			studioError = appState.L(
+				'Nenhuma imagem carregada nesta camada.',
+				'No image loaded on this layer.',
+				'No hay ninguna imagen cargada en esta capa.'
+			);
+			return;
+		}
 		if (!layer.originalFile) {
 			layer.originalFile = sourceFile;
-			layer.originalImgUrl = layer.imgUrl;
+			layer.originalImgUrl = layer.imgUrl || URL.createObjectURL(sourceFile);
 		}
 		const rmBgCost = appState.getServiceCreditCost('ai.remove_background_local', 2);
 		if (appState.user && appState.user.creditBalance < rmBgCost) {
@@ -927,16 +950,20 @@
 			return;
 		}
 		layer.removingBg = true;
+		layers = [...layers];
 		studioError = null;
 		try {
-			const res = await api.removeBackgroundAi(token, sourceFile);
+			const res = await api.removeBackgroundAi(activeTok, sourceFile);
 			if (res.primary) {
-				const tf = new File([res.primary.blob], res.primary.fileName, { type: 'image/png' });
+				const tf = new File([res.primary.blob], res.primary.fileName || `${layer.name}_sem_fundo.png`, {
+					type: res.primary.contentType || 'image/png'
+				});
 				layer.cutoutFile = tf;
 				layer.cutoutImgUrl = res.primary.blobUrl;
 				layer.file = tf;
 				layer.imgUrl = res.primary.blobUrl;
 				layer.bgRemoved = true;
+				layers = [...layers];
 				const charge = await appState.chargeDirectOperationCredits(
 					'ai.remove_background_local',
 					2,
@@ -952,6 +979,7 @@
 			studioError = toUserSafeError(err, appState.locale);
 		} finally {
 			layer.removingBg = false;
+			layers = [...layers];
 		}
 	}
 
@@ -965,6 +993,7 @@
 			layer.imgUrl = layer.originalImgUrl;
 			layer.bgRemoved = false;
 		}
+		layers = [...layers];
 	}
 
 	let pinchSession: PinchSession = createIdlePinchSession();
@@ -1825,7 +1854,7 @@
 				{:else if selectedLayer?.kind === 'image'}
 					<div class="flyer-block-title">🖼️ {appState.L('Editar Imagem', 'Edit Image', 'Editar Imagen')}</div>
 
-					{#if selectedLayer.originalFile || selectedLayer.file}
+					{#if selectedLayer.originalFile || selectedLayer.file || selectedLayer.imgUrl}
 						<button
 							type="button"
 							class="btn btn-secondary full"
@@ -1854,43 +1883,39 @@
 								</span>
 							</label>
 						{/if}
+					{:else}
+						<div class="f-grid-3">
+							<label class="btn full" style="text-align: center; cursor: pointer;">
+								{appState.t.localShortBtn}
+								<input
+									type="file"
+									accept={UNIVERSAL_IMAGE_ACCEPT}
+									class="hidden-file"
+									onchange={(e) => {
+										const f = (e.currentTarget as HTMLInputElement).files?.[0];
+										if (f) void replaceImageLayerFile(selectedLayer, f);
+										(e.currentTarget as HTMLInputElement).value = '';
+									}}
+								/>
+							</label>
+							<button type="button" class="btn btn-accent full" onclick={() => (libraryPickerTarget = selectedLayer.id)}>
+								{appState.t.libraryShortBtn}
+							</button>
+							{#if appState.galleryAvailable}
+								<button type="button" class="btn full" onclick={() => (stockGalleryTarget = selectedLayer.id)}>
+									{appState.t.galleryButton}
+								</button>
+							{/if}
+						</div>
 					{/if}
 
-					<div class="f-grid-3">
-						<label class="btn full" style="text-align: center; cursor: pointer;">
-							{appState.t.localShortBtn}
-							<input
-								type="file"
-								accept={UNIVERSAL_IMAGE_ACCEPT}
-								class="hidden-file"
-								onchange={(e) => {
-									const f = (e.currentTarget as HTMLInputElement).files?.[0];
-									if (f) void replaceImageLayerFile(selectedLayer, f);
-									(e.currentTarget as HTMLInputElement).value = '';
-								}}
-							/>
-						</label>
-						<button type="button" class="btn btn-accent full" onclick={() => (libraryPickerTarget = selectedLayer.id)}>
-							{appState.t.libraryShortBtn}
-						</button>
-						{#if appState.galleryAvailable}
-							<button type="button" class="btn full" onclick={() => (stockGalleryTarget = selectedLayer.id)}>
-								{appState.t.galleryButton}
-							</button>
-						{/if}
-					</div>
-
-					<div class="frame-mode-compact">
-						<label class="f-check">
-							<input type="checkbox" bind:checked={selectedLayer.isFrame} />
-							{appState.L('Modo Moldura (recorte interno)', 'Frame Mode (inner clipping)', 'Modo Marco (recorte interno)')}
-						</label>
-						{#if selectedLayer.isFrame}
+					{#if selectedLayer.isFrame}
+						<div class="frame-mode-compact">
 							<button type="button" class="btn btn-secondary full" onclick={() => (editingFrameId = selectedLayer.id)}>
 								📂 {appState.L('Editar Camadas da Moldura', 'Edit Frame Layers', 'Editar Capas del Marco')} ({selectedLayer.frameChildren?.length ?? 0})
 							</button>
-						{/if}
-					</div>
+						</div>
+					{/if}
 
 					<label class="f-label">
 						{appState.L('Tamanho', 'Size', 'Tamaño')}: {selectedLayer.scale}%
