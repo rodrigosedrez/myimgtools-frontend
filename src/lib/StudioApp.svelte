@@ -166,6 +166,9 @@
 	let kitBgBusy = $state(false);
 	let kitBgRemovingAi = $state(false);
 	let ecomRemovingBg = $state(false);
+	let ecomOriginalFile = $state<File | null>(null);
+	let ecomCutoutFile = $state<File | null>(null);
+	let ecomUsingCutout = $state(false);
 	let kitBgModified = $state(false);
 	let mobilePreviewThumbsOpen = $state(false);
 
@@ -261,7 +264,8 @@
 		ecomRemovingBg = true;
 		errorMessage = null;
 		try {
-			const res = await api.removeBackgroundAi(token, ecomFile);
+			const sourceForCutout = ecomOriginalFile ?? ecomFile;
+			const res = await api.removeBackgroundAi(token, sourceForCutout);
 			const cutoutBlob = res.primary?.blob;
 			if (!cutoutBlob) {
 				throw new Error(
@@ -272,20 +276,30 @@
 					)
 				);
 			}
-			const baseName = ecomFile.name.replace(/\.[^.]+$/, '');
-			ecomFile = new File([cutoutBlob], `${baseName}_sem_fundo.png`, {
+			const baseName = sourceForCutout.name.replace(/\.[^.]+$/, '');
+			const cutout = new File([cutoutBlob], `${baseName}_sem_fundo.png`, {
 				type: cutoutBlob.type || 'image/png'
 			});
+			ecomOriginalFile = sourceForCutout;
+			ecomCutoutFile = cutout;
+			ecomUsingCutout = true;
+			ecomFile = cutout;
 			statusMessage = appState.L(
-				'Fundo removido com IA! Agora você pode ajustar ou gerar o kit completo.',
-				'Background removed with AI! Now you can adjust or generate the full kit.',
-				'¡Fondo eliminado con IA! Ahora puedes ajustar o generar el kit completo.'
+				'Fundo removido com IA! Use o botão ao lado para alternar entre a versão original e sem fundo.',
+				'Background removed with AI! Use the button next to it to toggle between original and cutout versions.',
+				'¡Fondo eliminado con IA! Usa el botón al lado para alternar entre la versión original y sin fondo.'
 			);
 		} catch (e) {
 			errorMessage = toUserSafeError(e, appState.locale);
 		} finally {
 			ecomRemovingBg = false;
 		}
+	}
+
+	function toggleEcomCutoutVersion() {
+		if (!ecomOriginalFile || !ecomCutoutFile) return;
+		ecomUsingCutout = !ecomUsingCutout;
+		ecomFile = ecomUsingCutout ? ecomCutoutFile : ecomOriginalFile;
 	}
 
 	async function handleKitRemoveBackgroundPro() {
@@ -3841,6 +3855,18 @@
 											<span class="badge badge-paid" style="margin-left: 0.3rem; font-size: 0.66rem;">👑 PRO</span>
 										{/if}
 									</button>
+									{#if ecomOriginalFile && ecomCutoutFile}
+										<button
+											type="button"
+											class="btn {ecomUsingCutout ? 'btn-primary' : 'btn-secondary'}"
+											disabled={busy || ecomRemovingBg}
+											onclick={toggleEcomCutoutVersion}
+										>
+											🔄 {ecomUsingCutout
+												? appState.L('Sem Fundo (IA) · Ver Original', 'Cutout (AI) · View Original', 'Sin Fondo (IA) · Ver Original')
+												: appState.L('Original · Ver Sem Fundo (IA)', 'Original · View Cutout (AI)', 'Original · Ver Sin Fondo (IA)')}
+										</button>
+									{/if}
 								</div>
 								<div class="field">
 									<EcommerceCanvasEditor
@@ -3853,6 +3879,9 @@
 										onRegisterExporter={(fn) => (ecomComposeExporter = fn)}
 										onChangeFile={() => {
 											ecomFile = null;
+											ecomOriginalFile = null;
+											ecomCutoutFile = null;
+											ecomUsingCutout = false;
 											ecomComposeExporter = null;
 										}}
 										onOpenCropEditor={(f) => openGlobalEditor(f, (edited) => (ecomFile = edited))}
