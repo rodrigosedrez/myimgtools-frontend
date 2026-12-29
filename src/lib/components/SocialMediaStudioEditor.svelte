@@ -7,6 +7,7 @@
 	import ToneAdjustmentsPanel from '$lib/components/ToneAdjustmentsPanel.svelte';
 	import FrameLayersPanel from '$lib/components/FrameLayersPanel.svelte';
 	import ColorPalettePicker from '$lib/components/ColorPalettePicker.svelte';
+	import { findDragTargetLayerId, reorderLayersById } from '$lib/layerDragReorder';
 	import {
 		createFrameImageChild,
 		drawClippedFrameChildren,
@@ -185,6 +186,36 @@
 	let videoLayer = $state<SocialVideoLayer | null>(null);
 	let audioLayers = $state<SocialAudioLayer[]>([]);
 	let selectedId = $state<string>('stxt_1');
+	let layersPanelOpen = $state(false);
+	let dragReorderId = $state<string | null>(null);
+	let dragOverLayerId = $state<string | null>(null);
+
+	function startVisualLayerReorder(e: PointerEvent, layerId: string) {
+		e.stopPropagation();
+		const target = e.currentTarget as HTMLElement;
+		try { target.setPointerCapture(e.pointerId); } catch {}
+		dragReorderId = layerId;
+		dragOverLayerId = layerId;
+	}
+
+	function moveVisualLayerReorder(e: PointerEvent) {
+		if (!dragReorderId) return;
+		const hit = findDragTargetLayerId(e.clientX, e.clientY);
+		if (hit && hit !== dragOverLayerId) {
+			dragOverLayerId = hit;
+		}
+	}
+
+	function endVisualLayerReorder(e: PointerEvent) {
+		if (!dragReorderId) return;
+		const target = e.currentTarget as HTMLElement;
+		try { target.releasePointerCapture(e.pointerId); } catch {}
+		if (dragOverLayerId && dragOverLayerId !== dragReorderId) {
+			visualLayers = reorderLayersById(visualLayers, dragReorderId, dragOverLayerId);
+		}
+		dragReorderId = null;
+		dragOverLayerId = null;
+	}
 
 	// Ferramentas IA (Narradores oficiais carregados da base da IA, Vídeo Curto, Fundo)
 	interface OfficialNarratorVoice {
@@ -2123,69 +2154,99 @@
 					</div>
 				</div>
 
-				<!-- LISTA UNIFICADA DE CAMADAS (VISUAIS + VÍDEO + MÚLTIPLOS ÁUDIOS) -->
+				<!-- LISTA UNIFICADA DE CAMADAS EXPANSÍVEL COM ARRASTAR (MOUSE & TOQUE MOBILE) -->
 				<div class="social-block">
-					<div class="social-block-title">
-						📚 {appState.L('Camadas (Visual, Vídeo & Áudio)', 'Layers (Visual, Video & Audio)', 'Capas (Visual, Video y Audio)')}
-					</div>
-					<div class="social-layers-list">
-						{#each [...visualLayers].reverse() as layer, revIdx}
-							{@const realIdx = visualLayers.length - 1 - revIdx}
-							<div class="social-layer-row" class:selected={selectedId === layer.id}>
-								<button
-									type="button"
-									class="layer-sel"
-									onclick={() => {
-										selectedId = layer.id;
-										if (layer.kind === 'image' && layer.isFrame) editingFrameId = layer.id;
-									}}
+					<button
+						type="button"
+						class="layers-accordion-btn"
+						aria-expanded={layersPanelOpen}
+						onclick={() => (layersPanelOpen = !layersPanelOpen)}
+					>
+						<span>📚 {appState.L('Camadas (Visual, Vídeo & Áudio)', 'Layers (Visual, Video & Audio)', 'Capas (Visual, Video y Audio)')} ({visualLayers.length + (videoLayer ? 1 : 0) + audioLayers.length + 1})</span>
+						<span>{layersPanelOpen ? '▴' : '▾'}</span>
+					</button>
+					{#if layersPanelOpen}
+						<div class="layers-drag-hint">
+							⠿ {appState.L('Segure e arraste para subir ou descer a camada', 'Hold and drag to move layer up or down', 'Mantén presionado y arrastra para mover la capa')}
+						</div>
+						<div class="social-layers-list">
+							{#each [...visualLayers].reverse() as layer, revIdx}
+								{@const realIdx = visualLayers.length - 1 - revIdx}
+								<div
+									class="social-layer-row"
+									class:selected={selectedId === layer.id}
+									class:is-dragging-row={dragReorderId === layer.id}
+									class:drag-over-row={dragOverLayerId === layer.id && dragReorderId !== layer.id}
+									data-layer-drag-id={layer.id}
 								>
-									<span>{layer.kind === 'image' ? '🖼️' : '🔤'}</span>
-									<span class="truncate">{layer.name}{layer.kind === 'image' && layer.isFrame ? ` (${layer.frameChildren?.length ?? 0})` : ''}</span>
-								</button>
-								<div class="layer-btns">
-									<button type="button" title={appState.L('Mover para frente', 'Bring forward', 'Traer al frente')} disabled={realIdx === visualLayers.length - 1} onclick={() => moveVisualLayerOrder(layer.id, 1)}>↑</button>
-									<button type="button" title={appState.L('Mover para trás', 'Send backward', 'Enviar atrás')} disabled={realIdx === 0} onclick={() => moveVisualLayerOrder(layer.id, -1)}>↓</button>
-									<button type="button" onclick={() => (layer.visible = !layer.visible)}>{layer.visible ? '👁️' : '🙈'}</button>
-									<button type="button" title={appState.t.layerDeleteTooltip} onclick={() => deleteVisualLayer(layer.id)}>✕</button>
-								</div>
-							</div>
-						{/each}
-
-						{#if videoLayer}
-							<div class="social-layer-row" class:selected={selectedId === videoLayer.id}>
-								<button type="button" class="layer-sel" onclick={() => (selectedId = videoLayer!.id)}>
-									<span>🎬</span>
-									<span class="truncate">{videoLayer.name} ({videoLayer.trimStartSec}s–{videoLayer.trimEndSec}s)</span>
-								</button>
-								<div class="layer-btns">
-									<button type="button" class="mini-edit-btn" title={appState.L('Editar Vídeo', 'Edit Video', 'Editar Video')} onclick={() => (editingVideoOpen = true)}>
-										✏️
+									<span
+										class="layer-drag-handle"
+										role="button"
+										tabindex="0"
+										aria-label={appState.L('Arrastar camada', 'Drag layer', 'Arrastrar capa')}
+										title={appState.L('Segure e arraste para reordenar', 'Hold and drag to reorder', 'Mantén y arrastra para reordenar')}
+										onpointerdown={(e) => startVisualLayerReorder(e, layer.id)}
+										onpointermove={moveVisualLayerReorder}
+										onpointerup={endVisualLayerReorder}
+										onpointercancel={endVisualLayerReorder}
+									>
+										⠿
+									</span>
+									<button
+										type="button"
+										class="layer-sel"
+										onclick={() => {
+											selectedId = layer.id;
+											if (layer.kind === 'image' && layer.isFrame) editingFrameId = layer.id;
+										}}
+									>
+										<span>{layer.kind === 'image' ? '🖼️' : '🔤'}</span>
+										<span class="truncate">{layer.name}{layer.kind === 'image' && layer.isFrame ? ` (${layer.frameChildren?.length ?? 0})` : ''}</span>
 									</button>
-									<button type="button" onclick={() => (videoLayer = null)}>✕</button>
+									<div class="layer-btns">
+										<button type="button" title={appState.L('Mover para frente', 'Bring forward', 'Traer al frente')} disabled={realIdx === visualLayers.length - 1} onclick={() => moveVisualLayerOrder(layer.id, 1)}>↑</button>
+										<button type="button" title={appState.L('Mover para trás', 'Send backward', 'Enviar atrás')} disabled={realIdx === 0} onclick={() => moveVisualLayerOrder(layer.id, -1)}>↓</button>
+										<button type="button" onclick={() => (layer.visible = !layer.visible)}>{layer.visible ? '👁️' : '🙈'}</button>
+										<button type="button" title={appState.t.layerDeleteTooltip} onclick={() => deleteVisualLayer(layer.id)}>✕</button>
+									</div>
 								</div>
-							</div>
-						{/if}
+							{/each}
 
-						{#each audioLayers as aud (aud.id)}
-							<div class="social-layer-row audio-row" class:selected={selectedId === aud.id}>
-								<button type="button" class="layer-sel" onclick={() => (selectedId = aud.id)}>
-									<span>{aud.sourceType === 'music' ? '🎵' : '🎙️'}</span>
-									<span class="truncate">{aud.name} ({aud.startSec}s · {Math.round(aud.volume)}%)</span>
-								</button>
-								<div class="layer-btns">
-									<button type="button" class="mini-edit-btn" title={appState.L('Editar Áudio', 'Edit Audio', 'Editar Audio')} onclick={() => openAudioEditorPopup(aud)}>
-										🎚️
+							{#if videoLayer}
+								<div class="social-layer-row" class:selected={selectedId === videoLayer.id}>
+									<button type="button" class="layer-sel" onclick={() => (selectedId = videoLayer!.id)}>
+										<span>🎬</span>
+										<span class="truncate">{videoLayer.name} ({videoLayer.trimStartSec}s–{videoLayer.trimEndSec}s)</span>
 									</button>
-									<button type="button" onclick={() => (audioLayers = audioLayers.filter((x) => x.id !== aud.id))}>✕</button>
+									<div class="layer-btns">
+										<button type="button" class="mini-edit-btn" title={appState.L('Editar Vídeo', 'Edit Video', 'Editar Video')} onclick={() => (editingVideoOpen = true)}>
+											✏️
+										</button>
+										<button type="button" onclick={() => (videoLayer = null)}>✕</button>
+									</div>
 								</div>
-							</div>
-						{/each}
+							{/if}
 
-						<button type="button" class="social-layer-row" class:selected={selectedId === 'background'} onclick={() => (selectedId = 'background')}>
-							<span>🎨 {appState.L('Fundo do Post', 'Post Background', 'Fondo del Post')}</span>
-						</button>
-					</div>
+							{#each audioLayers as aud (aud.id)}
+								<div class="social-layer-row audio-row" class:selected={selectedId === aud.id}>
+									<button type="button" class="layer-sel" onclick={() => (selectedId = aud.id)}>
+										<span>{aud.sourceType === 'music' ? '🎵' : '🎙️'}</span>
+										<span class="truncate">{aud.name} ({aud.startSec}s · {Math.round(aud.volume)}%)</span>
+									</button>
+									<div class="layer-btns">
+										<button type="button" class="mini-edit-btn" title={appState.L('Editar Áudio', 'Edit Audio', 'Editar Audio')} onclick={() => openAudioEditorPopup(aud)}>
+											🎚️
+										</button>
+										<button type="button" onclick={() => (audioLayers = audioLayers.filter((x) => x.id !== aud.id))}>✕</button>
+									</div>
+								</div>
+							{/each}
+
+							<button type="button" class="social-layer-row" class:selected={selectedId === 'background'} onclick={() => (selectedId = 'background')}>
+								<span>🎨 {appState.L('Fundo do Post', 'Post Background', 'Fondo del Post')}</span>
+							</button>
+						</div>
+					{/if}
 				</div>
 
 				<!-- PROPRIEDADES DA CAMADA SELECIONADA -->
@@ -2292,8 +2353,8 @@
 				</div>
 				{/if}
 
-				<!-- BOTÃO PRINCIPAL EXCLUSIVO PARA FINALIZAR -->
-				<button type="button" class="btn btn-primary full" style="padding: 0.85rem;" disabled={exportingFinal} onclick={handleFinishAndPreview}>
+				<!-- BOTÃO PRINCIPAL EXCLUSIVO PARA FINALIZAR (DESKTOP) -->
+				<button type="button" class="btn btn-primary full desktop-only-finalize-btn" style="padding: 0.85rem;" disabled={exportingFinal} onclick={handleFinishAndPreview}>
 					{exportingFinal
 						? appState.t.processing
 						: '✨ ' + appState.L('Finalizar & Pré-visualizar', 'Finish & Preview', 'Finalizar y Previsualizar')}
@@ -2553,6 +2614,14 @@
 					{/if}
 				</div>
 			</section>
+		</div>
+
+		<div class="mobile-bottom-finalize-bar">
+			<button type="button" class="btn btn-primary full" style="padding: 0.9rem;" disabled={exportingFinal} onclick={handleFinishAndPreview}>
+				{exportingFinal
+					? appState.t.processing
+					: '✨ ' + appState.L('Finalizar & Pré-visualizar', 'Finish & Preview', 'Finalizar y Previsualizar')}
+			</button>
 		</div>
 	{/if}
 </div>
@@ -4123,6 +4192,64 @@
 			display: flex !important;
 			visibility: visible !important;
 			opacity: 1 !important;
+		}
+	}
+	.layers-accordion-btn {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		width: 100%;
+		padding: 0.62rem 0.75rem;
+		border-radius: 10px;
+		border: 1.5px solid var(--border);
+		background: var(--surface-2);
+		color: var(--text);
+		font-weight: 800;
+		font-size: 0.84rem;
+		cursor: pointer;
+	}
+	.layers-drag-hint {
+		font-size: 0.72rem;
+		color: var(--text-muted);
+		margin: 0.45rem 0 0.35rem;
+	}
+	.layer-drag-handle {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		padding: 0.25rem 0.35rem;
+		cursor: grab;
+		touch-action: none;
+		user-select: none;
+		color: var(--text-muted);
+		font-size: 1rem;
+		line-height: 1;
+	}
+	.layer-drag-handle:active {
+		cursor: grabbing;
+		color: var(--brand-primary);
+	}
+	.social-layer-row.is-dragging-row {
+		opacity: 0.55;
+		border-color: var(--brand-primary);
+		background: color-mix(in srgb, var(--brand-primary) 16%, var(--surface-2));
+	}
+	.social-layer-row.drag-over-row {
+		border-color: var(--brand-accent);
+		box-shadow: 0 -2px 0 0 var(--brand-accent);
+	}
+	.mobile-bottom-finalize-bar {
+		display: none;
+	}
+	@media (max-width: 900px) {
+		.desktop-only-finalize-btn {
+			display: none !important;
+		}
+		.mobile-bottom-finalize-bar {
+			display: block;
+			margin-top: 0.85rem;
+			padding-top: 0.65rem;
+			border-top: 1px solid var(--border);
 		}
 	}
 </style>

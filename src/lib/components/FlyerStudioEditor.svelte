@@ -14,6 +14,7 @@
 		traceCornerPath,
 		type CornerStyle
 	} from '$lib/cornerStyles';
+	import { findDragTargetLayerId, reorderLayersById } from '$lib/layerDragReorder';
 	import {
 		createFrameImageChild,
 		drawClippedFrameChildren,
@@ -272,6 +273,36 @@
 	]);
 
 	let selectedId = $state<string>('background');
+	let layersPanelOpen = $state(false);
+	let dragReorderId = $state<string | null>(null);
+	let dragOverLayerId = $state<string | null>(null);
+
+	function startLayerReorder(e: PointerEvent, layerId: string) {
+		e.stopPropagation();
+		const target = e.currentTarget as HTMLElement;
+		try { target.setPointerCapture(e.pointerId); } catch {}
+		dragReorderId = layerId;
+		dragOverLayerId = layerId;
+	}
+
+	function moveLayerReorder(e: PointerEvent) {
+		if (!dragReorderId) return;
+		const hit = findDragTargetLayerId(e.clientX, e.clientY);
+		if (hit && hit !== dragOverLayerId) {
+			dragOverLayerId = hit;
+		}
+	}
+
+	function endLayerReorder(e: PointerEvent) {
+		if (!dragReorderId) return;
+		const target = e.currentTarget as HTMLElement;
+		try { target.releasePointerCapture(e.pointerId); } catch {}
+		if (dragOverLayerId && dragOverLayerId !== dragReorderId) {
+			layers = reorderLayersById(layers, dragReorderId, dragOverLayerId);
+		}
+		dragReorderId = null;
+		dragOverLayerId = null;
+	}
 	let stageEl: HTMLDivElement | null = $state(null);
 	let stageRenderW = $state(0);
 	let stageScale = $derived(stageRenderW > 0 ? stageRenderW / Math.max(1, canvasW) : 0.45);
@@ -633,7 +664,7 @@
 		}
 		if (file && autoCutoutAi && !skipAutoCutout && token) {
 			const added = layers.find((l): l is FlyerImageLayer => l.id === newLayer.id && l.kind === 'image');
-			if (added) void toggleRemoveLayerBg(added);
+			if (added) void runRemoveLayerBgAi(added);
 		}
 	}
 
@@ -741,7 +772,7 @@
 		layer.originalImgUrl = url;
 		layer.bgRemoved = skipAutoCutout && autoCutoutAi;
 		if (autoCutoutAi && !skipAutoCutout && token) {
-			await toggleRemoveLayerBg(layer);
+			await runRemoveLayerBgAi(layer);
 		}
 	}
 
@@ -1629,45 +1660,77 @@
 				</div>
 			</div>
 
-			<!-- LISTA DE CAMADAS COM ORDENAÇÃO Z -->
+			<!-- LISTA DE CAMADAS EXPANSÍVEL COM ARRASTAR (MOUSE & TOQUE MOBILE) -->
 			<div class="flyer-block">
-				<div class="flyer-block-title">📚 {appState.L('Camadas', 'Layers', 'Capas')} ({layers.length + 1})</div>
-				<div class="flyer-layers-list">
-					{#each [...layers].reverse() as layer, revIdx}
-						{@const realIdx = layers.length - 1 - revIdx}
-						<div class="flyer-layer-row" class:selected={selectedId === layer.id}>
-							<button
-								type="button"
-								class="flyer-layer-sel"
-								onclick={() => {
-									selectedId = layer.id;
-									if (layer.kind === 'image' && layer.isFrame) editingFrameId = layer.id;
-								}}
+				<button
+					type="button"
+					class="layers-accordion-btn"
+					aria-expanded={layersPanelOpen}
+					onclick={() => (layersPanelOpen = !layersPanelOpen)}
+				>
+					<span>📚 {appState.L('Camadas', 'Layers', 'Capas')} ({layers.length + 1})</span>
+					<span>{layersPanelOpen ? '▴' : '▾'}</span>
+				</button>
+				{#if layersPanelOpen}
+					<div class="layers-drag-hint">
+						⠿ {appState.L('Segure e arraste para subir ou descer a camada', 'Hold and drag to move layer up or down', 'Mantén presionado y arrastra para mover la capa')}
+					</div>
+					<div class="flyer-layers-list">
+						{#each [...layers].reverse() as layer, revIdx}
+							{@const realIdx = layers.length - 1 - revIdx}
+							<div
+								class="flyer-layer-row"
+								class:selected={selectedId === layer.id}
+								class:is-dragging-row={dragReorderId === layer.id}
+								class:drag-over-row={dragOverLayerId === layer.id && dragReorderId !== layer.id}
+								data-layer-drag-id={layer.id}
 							>
-								<span>{layer.kind === 'image' ? (layer.isFrame ? '🖼️' : '🖼️') : layer.kind === 'text' ? '🔤' : '🔷'}</span>
-								<span class="truncate">{layer.name}{layer.kind === 'image' && layer.isFrame ? ` (${layer.frameChildren?.length ?? 0})` : ''}</span>
-							</button>
-							<div class="flyer-layer-btns">
-								<button type="button" disabled={realIdx === layers.length - 1} onclick={() => moveLayerOrder(layer.id, 1)}>↑</button>
-								<button type="button" disabled={realIdx === 0} onclick={() => moveLayerOrder(layer.id, -1)}>↓</button>
-								<button type="button" title={appState.L('Duplicar', 'Duplicate', 'Duplicar')} onclick={() => duplicateLayer(layer)}>⧉</button>
-								<button type="button" title={appState.L('Visibilidade', 'Visibility', 'Visibilidad')} onclick={() => (layer.visible = !layer.visible)}>
-									{layer.visible ? '👁️' : '🙈'}
+								<span
+									class="layer-drag-handle"
+									role="button"
+									tabindex="0"
+									aria-label={appState.L('Arrastar camada', 'Drag layer', 'Arrastrar capa')}
+									title={appState.L('Segure e arraste para reordenar', 'Hold and drag to reorder', 'Mantén y arrastra para reordenar')}
+									onpointerdown={(e) => startLayerReorder(e, layer.id)}
+									onpointermove={moveLayerReorder}
+									onpointerup={endLayerReorder}
+									onpointercancel={endLayerReorder}
+								>
+									⠿
+								</span>
+								<button
+									type="button"
+									class="flyer-layer-sel"
+									onclick={() => {
+										selectedId = layer.id;
+										if (layer.kind === 'image' && layer.isFrame) editingFrameId = layer.id;
+									}}
+								>
+									<span>{layer.kind === 'image' ? (layer.isFrame ? '🖼️' : '🖼️') : layer.kind === 'text' ? '🔤' : '🔷'}</span>
+									<span class="truncate">{layer.name}{layer.kind === 'image' && layer.isFrame ? ` (${layer.frameChildren?.length ?? 0})` : ''}</span>
 								</button>
-								<button type="button" title={appState.t.layerDeleteTooltip} onclick={() => deleteLayer(layer.id)}>✕</button>
+								<div class="flyer-layer-btns">
+									<button type="button" disabled={realIdx === layers.length - 1} onclick={() => moveLayerOrder(layer.id, 1)}>↑</button>
+									<button type="button" disabled={realIdx === 0} onclick={() => moveLayerOrder(layer.id, -1)}>↓</button>
+									<button type="button" title={appState.L('Duplicar', 'Duplicate', 'Duplicar')} onclick={() => duplicateLayer(layer)}>⧉</button>
+									<button type="button" title={appState.L('Visibilidade', 'Visibility', 'Visibilidad')} onclick={() => (layer.visible = !layer.visible)}>
+										{layer.visible ? '👁️' : '🙈'}
+									</button>
+									<button type="button" title={appState.t.layerDeleteTooltip} onclick={() => deleteLayer(layer.id)}>✕</button>
+								</div>
 							</div>
-						</div>
-					{/each}
+						{/each}
 
-					<button
-						type="button"
-						class="flyer-layer-row"
-						class:selected={selectedId === 'background'}
-						onclick={() => (selectedId = 'background')}
-					>
-						<span>🎨 {appState.L('Fundo do Flyer', 'Flyer Background', 'Fondo del Flyer')}</span>
-					</button>
-				</div>
+						<button
+							type="button"
+							class="flyer-layer-row"
+							class:selected={selectedId === 'background'}
+							onclick={() => (selectedId = 'background')}
+						>
+							<span>🎨 {appState.L('Fundo do Flyer', 'Flyer Background', 'Fondo del Flyer')}</span>
+						</button>
+					</div>
+				{/if}
 			</div>
 
 			<!-- PROPRIEDADES DA CAMADA SELECIONADA -->
@@ -2287,13 +2350,19 @@
 			<!-- RODAPÉ DO PALCO: DIMENSÕES E FINALIZAÇÃO -->
 			<div class="flyer-stage-footer">
 				<span class="badge mono">{canvasW} × {canvasH} px</span>
-				<div class="flyer-footer-actions">
+				<div class="flyer-footer-actions desktop-only-finalize-btn">
 					<button type="button" class="btn btn-primary" onclick={renderAndExportFlyer}>
 						✨ {appState.L('Finalizar & Pré-visualizar', 'Finish & Preview', 'Finalizar y Previsualizar')}
 					</button>
 				</div>
 			</div>
 		</section>
+	</div>
+
+	<div class="mobile-bottom-finalize-bar">
+		<button type="button" class="btn btn-primary full" style="padding: 0.9rem;" onclick={renderAndExportFlyer}>
+			✨ {appState.L('Finalizar & Pré-visualizar', 'Finish & Preview', 'Finalizar y Previsualizar')}
+		</button>
 	</div>
 	{/if}
 </div>
@@ -3236,5 +3305,63 @@
 		text-transform: uppercase;
 		letter-spacing: 0.06em;
 		color: var(--text-muted);
+	}
+	.layers-accordion-btn {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		width: 100%;
+		padding: 0.62rem 0.75rem;
+		border-radius: 10px;
+		border: 1.5px solid var(--border);
+		background: var(--surface-2);
+		color: var(--text);
+		font-weight: 800;
+		font-size: 0.84rem;
+		cursor: pointer;
+	}
+	.layers-drag-hint {
+		font-size: 0.72rem;
+		color: var(--text-muted);
+		margin: 0.45rem 0 0.35rem;
+	}
+	.layer-drag-handle {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		padding: 0.25rem 0.35rem;
+		cursor: grab;
+		touch-action: none;
+		user-select: none;
+		color: var(--text-muted);
+		font-size: 1rem;
+		line-height: 1;
+	}
+	.layer-drag-handle:active {
+		cursor: grabbing;
+		color: var(--brand-primary);
+	}
+	.flyer-layer-row.is-dragging-row {
+		opacity: 0.55;
+		border-color: var(--brand-primary);
+		background: color-mix(in srgb, var(--brand-primary) 16%, var(--surface-2));
+	}
+	.flyer-layer-row.drag-over-row {
+		border-color: var(--brand-accent);
+		box-shadow: 0 -2px 0 0 var(--brand-accent);
+	}
+	.mobile-bottom-finalize-bar {
+		display: none;
+	}
+	@media (max-width: 900px) {
+		.desktop-only-finalize-btn {
+			display: none !important;
+		}
+		.mobile-bottom-finalize-bar {
+			display: block;
+			margin-top: 0.85rem;
+			padding-top: 0.65rem;
+			border-top: 1px solid var(--border);
+		}
 	}
 </style>

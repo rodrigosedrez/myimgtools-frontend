@@ -16,6 +16,7 @@
 		traceCornerPath,
 		type CornerStyle
 	} from '$lib/cornerStyles';
+	import { findDragTargetLayerId, reorderLayersById } from '$lib/layerDragReorder';
 	import {
 		createFrameImageChild,
 		drawClippedFrameChildren,
@@ -51,8 +52,10 @@
 		promptHint?: string;
 		file: File | null;
 		originalFile: File | null;
+		cutoutFile?: File | null;
 		imgUrl: string | null;
 		originalImgUrl: string | null;
+		cutoutImgUrl?: string | null;
 		bgRemoved: boolean;
 		removingBg: boolean;
 		x: number; // % (0..100)
@@ -172,7 +175,37 @@
 	]);
 
 	let selectedId = $state<string>('background');
+	let layersPanelOpen = $state(false);
+	let dragReorderId = $state<string | null>(null);
+	let dragOverLayerId = $state<string | null>(null);
 	let stageEl: HTMLDivElement | null = $state(null);
+
+	function startLayerReorder(e: PointerEvent, layerId: string) {
+		e.stopPropagation();
+		const target = e.currentTarget as HTMLElement;
+		try { target.setPointerCapture(e.pointerId); } catch {}
+		dragReorderId = layerId;
+		dragOverLayerId = layerId;
+	}
+
+	function moveLayerReorder(e: PointerEvent) {
+		if (!dragReorderId) return;
+		const hit = findDragTargetLayerId(e.clientX, e.clientY);
+		if (hit && hit !== dragOverLayerId) {
+			dragOverLayerId = hit;
+		}
+	}
+
+	function endLayerReorder(e: PointerEvent) {
+		if (!dragReorderId) return;
+		const target = e.currentTarget as HTMLElement;
+		try { target.releasePointerCapture(e.pointerId); } catch {}
+		if (dragOverLayerId && dragOverLayerId !== dragReorderId) {
+			layers = reorderLayersById(layers, dragReorderId, dragOverLayerId);
+		}
+		dragReorderId = null;
+		dragOverLayerId = null;
+	}
 
 	// Interação direta no palco: mover, redimensionar pelos 4 cantos e girar pela alça superior
 	type StageInteractionMode = 'move' | 'resize' | 'rotate' | null;
@@ -789,16 +822,14 @@
 
 	async function toggleRemoveLayerBackground(layer: StudioImageLayer) {
 		studioError = null;
-		if (!layer.originalFile) {
+		const srcFile = layer.originalFile ?? layer.file;
+		if (!srcFile) {
 			studioError = 'Envie uma imagem para esta camada antes de remover o fundo.';
 			return;
 		}
-		if (layer.bgRemoved && layer.originalImgUrl) {
-			layer.file = layer.originalFile;
-			layer.imgUrl = layer.originalImgUrl;
-			layer.bgRemoved = false;
-			studioInfo = `Fundo original restaurado em "${layer.name}".`;
-			return;
+		if (!layer.originalFile) {
+			layer.originalFile = srcFile;
+			layer.originalImgUrl = layer.imgUrl;
 		}
 		if (!token) {
 			studioError = 'Faça login para remover o fundo com IA.';
@@ -807,21 +838,39 @@
 
 		layer.removingBg = true;
 		try {
-			const res = await api.removeBackgroundAi(token, layer.originalFile);
+			const res = await api.removeBackgroundAi(token, srcFile);
 			if (res.primary) {
 				const transparentFile = new File([res.primary.blob], res.primary.fileName, {
 					type: res.primary.contentType || 'image/png'
 				});
+				layer.cutoutFile = transparentFile;
+				layer.cutoutImgUrl = res.primary.blobUrl;
 				layer.file = transparentFile;
 				layer.imgUrl = res.primary.blobUrl;
 				layer.bgRemoved = true;
 				const charge = await appState.registerProjectModification(`Remoção de fundo: ${layer.name}`, 'ai', layer.id, 2);
-				studioInfo = `Fundo removido com transparência real em "${layer.name}" · ${charge.notice}`;
+				studioInfo = appState.L(
+					`Fundo removido com transparência real em "${layer.name}"! Use a caixa de seleção para alternar entre a versão sem fundo e a original. · ${charge.notice}`,
+					`Background removed on "${layer.name}"! Use the checkbox to toggle between cutout and original versions. · ${charge.notice}`,
+					`¡Fondo eliminado en "${layer.name}"! Usa la casilla para alternar entre la versión sin fondo y la original. · ${charge.notice}`
+				);
 			}
 		} catch (err) {
 			studioError = toUserSafeError(err, appState.locale);
 		} finally {
 			layer.removingBg = false;
+		}
+	}
+
+	function setThumbLayerBgVersion(layer: StudioImageLayer, useCutout: boolean) {
+		if (useCutout && layer.cutoutFile && layer.cutoutImgUrl) {
+			layer.file = layer.cutoutFile;
+			layer.imgUrl = layer.cutoutImgUrl;
+			layer.bgRemoved = true;
+		} else if (!useCutout && layer.originalFile && layer.originalImgUrl) {
+			layer.file = layer.originalFile;
+			layer.imgUrl = layer.originalImgUrl;
+			layer.bgRemoved = false;
 		}
 	}
 
@@ -1253,57 +1302,89 @@
 				</div>
 			</div>
 
-			<!-- LISTA DE CAMADAS COM ORDENAÇÃO Z (↑ / ↓) -->
+			<!-- LISTA DE CAMADAS EXPANSÍVEL COM ARRASTAR (MOUSE & TOQUE MOBILE) -->
 			<div class="sidebar-block">
-				<div class="block-title">📚 {appState.L('Camadas (Frente → Fundo)', 'Layers (Front → Back)', 'Capas (Frente → Fondo)')}</div>
-				<div class="layers-list">
-					{#each [...layers].reverse() as layer, revIdx}
-						{@const realIdx = layers.length - 1 - revIdx}
-						<div class="layer-row" class:selected={selectedId === layer.id}>
-							<button
-								type="button"
-								class="layer-select-btn"
-								onclick={() => {
-									selectedId = layer.id;
-									if (layer.kind === 'image' && layer.isFrame) editingFrameId = layer.id;
-								}}
-							>
-								<span class="layer-ico">{layer.kind === 'image' ? '🖼️' : '🔤'}</span>
-								<span class="layer-name">{layer.name}{layer.kind === 'image' && layer.isFrame ? ` (${layer.frameChildren?.length ?? 0})` : ''}</span>
-							</button>
-							<div class="layer-mini-actions">
-								<button
-									type="button"
-									title={appState.L('Mover para frente', 'Bring forward', 'Traer al frente')}
-									disabled={realIdx === layers.length - 1}
-									onclick={() => moveLayerOrder(layer.id, 1)}
-								>
-									↑
-								</button>
-								<button
-									type="button"
-									title={appState.L('Mover para trás', 'Send backward', 'Enviar atrás')}
-									disabled={realIdx === 0}
-									onclick={() => moveLayerOrder(layer.id, -1)}
-								>
-									↓
-								</button>
-								<button type="button" title={appState.L('Visibilidade', 'Visibility', 'Visibilidad')} onclick={() => (layer.visible = !layer.visible)}>
-									{layer.visible ? '👁️' : '🚫'}
-								</button>
-								<button type="button" title={appState.t.layerDeleteTooltip} onclick={() => deleteLayer(layer.id)}>✕</button>
-							</div>
-						</div>
-					{/each}
-
-					<!-- Camada de Fundo fixa na base -->
-					<div class="layer-row" class:selected={selectedId === 'background'}>
-						<button type="button" class="layer-select-btn" onclick={() => (selectedId = 'background')}>
-							<span class="layer-ico">🌄</span>
-							<span class="layer-name">{appState.L('Fundo (Base)', 'Background (Base)', 'Fondo (Base)')}</span>
-						</button>
+				<button
+					type="button"
+					class="layers-accordion-btn"
+					aria-expanded={layersPanelOpen}
+					onclick={() => (layersPanelOpen = !layersPanelOpen)}
+				>
+					<span>📚 {appState.L('Camadas', 'Layers', 'Capas')} ({layers.length + 1})</span>
+					<span>{layersPanelOpen ? '▴' : '▾'}</span>
+				</button>
+				{#if layersPanelOpen}
+					<div class="layers-drag-hint">
+						⠿ {appState.L('Segure e arraste para subir ou descer a camada', 'Hold and drag to move layer up or down', 'Mantén presionado y arrastra para mover la capa')}
 					</div>
-				</div>
+					<div class="layers-list">
+						{#each [...layers].reverse() as layer, revIdx}
+							{@const realIdx = layers.length - 1 - revIdx}
+							<div
+								class="layer-row"
+								class:selected={selectedId === layer.id}
+								class:is-dragging-row={dragReorderId === layer.id}
+								class:drag-over-row={dragOverLayerId === layer.id && dragReorderId !== layer.id}
+								data-layer-drag-id={layer.id}
+							>
+								<span
+									class="layer-drag-handle"
+									role="button"
+									tabindex="0"
+									aria-label={appState.L('Arrastar camada', 'Drag layer', 'Arrastrar capa')}
+									title={appState.L('Segure e arraste para reordenar', 'Hold and drag to reorder', 'Mantén y arrastra para reordenar')}
+									onpointerdown={(e) => startLayerReorder(e, layer.id)}
+									onpointermove={moveLayerReorder}
+									onpointerup={endLayerReorder}
+									onpointercancel={endLayerReorder}
+								>
+									⠿
+								</span>
+								<button
+									type="button"
+									class="layer-select-btn"
+									onclick={() => {
+										selectedId = layer.id;
+										if (layer.kind === 'image' && layer.isFrame) editingFrameId = layer.id;
+									}}
+								>
+									<span class="layer-ico">{layer.kind === 'image' ? '🖼️' : '🔤'}</span>
+									<span class="layer-name">{layer.name}{layer.kind === 'image' && layer.isFrame ? ` (${layer.frameChildren?.length ?? 0})` : ''}</span>
+								</button>
+								<div class="layer-mini-actions">
+									<button
+										type="button"
+										title={appState.L('Mover para frente', 'Bring forward', 'Traer al frente')}
+										disabled={realIdx === layers.length - 1}
+										onclick={() => moveLayerOrder(layer.id, 1)}
+									>
+										↑
+									</button>
+									<button
+										type="button"
+										title={appState.L('Mover para trás', 'Send backward', 'Enviar atrás')}
+										disabled={realIdx === 0}
+										onclick={() => moveLayerOrder(layer.id, -1)}
+									>
+										↓
+									</button>
+									<button type="button" title={appState.L('Visibilidade', 'Visibility', 'Visibilidad')} onclick={() => (layer.visible = !layer.visible)}>
+										{layer.visible ? '👁️' : '🚫'}
+									</button>
+									<button type="button" title={appState.t.layerDeleteTooltip} onclick={() => deleteLayer(layer.id)}>✕</button>
+								</div>
+							</div>
+						{/each}
+
+						<!-- Camada de Fundo fixa na base -->
+						<div class="layer-row" class:selected={selectedId === 'background'}>
+							<button type="button" class="layer-select-btn" onclick={() => (selectedId = 'background')}>
+								<span class="layer-ico">🌄</span>
+								<span class="layer-name">{appState.L('Fundo (Base)', 'Background (Base)', 'Fondo (Base)')}</span>
+							</button>
+						</div>
+					</div>
+				{/if}
 			</div>
 
 			<!-- INSPETOR CONTEXTUAL DA CAMADA CLICADA -->
@@ -1311,37 +1392,39 @@
 				{#if selectedLayer?.kind === 'image'}
 					<div class="block-title">🖼️ {appState.L('Editar Imagem', 'Edit Image', 'Editar Imagen')} — {selectedLayer.name}</div>
 
-					<!-- Pesquisa / Geração direta com IA para esta camada de imagem -->
-					<div class="ai-layer-box">
-						<div class="field" style="margin-bottom: 0.4rem;">
-							<label>🔍 {appState.L('Pesquisar / Gerar Imagem com IA', 'Search / Generate Image with AI', 'Buscar / Generar Imagen con IA')}</label>
-							<AutoGrowPromptBox
-								compact
-								minRows={2}
-								placeholder={appState.L('Descreva o personagem ou objeto com detalhes...', 'Describe the character or object in detail...', 'Describe el personaje u objeto con detalle...')}
-								bind:value={
-									() => selectedLayer.promptHint ?? selectedLayer.name,
-									(v) => (selectedLayer.promptHint = v)
-								}
-							/>
+					{#if selectedLayer.originalFile || selectedLayer.file}
+						<div style="display:flex; flex-direction:column; gap:0.45rem; margin-bottom: 0.65rem;">
+							<button
+								type="button"
+								class="btn btn-secondary full"
+								class:btn-loading={selectedLayer.removingBg}
+								disabled={selectedLayer.removingBg}
+								onclick={() => void toggleRemoveLayerBackground(selectedLayer)}
+							>
+								{selectedLayer.removingBg
+									? `⏳ ${appState.L('Removendo fundo com IA...', 'Removing background with AI...', 'Quitando fondo con IA...')}`
+									: `✂️ ${appState.L('Remover Fundo com IA', 'Remove Background with AI', 'Quitar Fondo con IA')}`}
+							</button>
+
+							{#if selectedLayer.cutoutFile && selectedLayer.originalFile}
+								<label class="check-row" style="font-size: 0.8rem; font-weight: 600;">
+									<input
+										type="checkbox"
+										checked={selectedLayer.bgRemoved}
+										style="width:auto;"
+										onchange={(e) => setThumbLayerBgVersion(selectedLayer, (e.currentTarget as HTMLInputElement).checked)}
+									/>
+									<span>
+										{appState.L(
+											'Exibir imagem sem fundo (desmarque para ver a original)',
+											'Show image without background (uncheck to view original)',
+											'Mostrar imagen sin fondo (desmarca para ver la original)'
+										)}
+									</span>
+								</label>
+							{/if}
 						</div>
-						<label class="check-row" style="margin-bottom: 0.45rem;">
-							<input type="checkbox" bind:checked={autoCutoutAiSubject} style="width:auto;" />
-							<span>{appState.t.autoRemoveBgAllSources}</span>
-						</label>
-						<button
-							type="button"
-							class="btn btn-secondary full"
-							class:btn-loading={generatingLayerId === selectedLayer.id}
-							disabled={generatingLayerId === selectedLayer.id}
-							onclick={() => generateSubjectLayerWithAi(selectedLayer)}
-						>
-							{generatingLayerId === selectedLayer.id
-								? appState.L('Gerando imagem IA...', 'Generating AI image...', 'Generando imagen IA...')
-								: appState.L('✨ Gerar / Pesquisar com IA', '✨ Generate / Search with AI', '✨ Generar / Buscar con IA')}
-						</button>
-						<p class="ai-library-note">{appState.t.aiAutoSaveLibraryNote}</p>
-					</div>
+					{/if}
 
 					<div class="row-gap" style="margin-bottom: 0.5rem;">
 						<label class="btn full" style="text-align: center; cursor: pointer;">
@@ -1378,23 +1461,8 @@
 						{/if}
 					</div>
 
-					<div class="row-gap" style="margin-bottom: 0.65rem;">
-						<button
-							type="button"
-							class="btn btn-secondary full"
-							disabled={!selectedLayer.originalFile || selectedLayer.removingBg}
-							onclick={() => toggleRemoveLayerBackground(selectedLayer)}
-						>
-							{#if selectedLayer.removingBg}
-								{appState.L('Removendo fundo...', 'Removing background...', 'Quitando fondo...')}
-							{:else if selectedLayer.bgRemoved}
-								↩️ {appState.L('Restaurar Fundo Original', 'Restore Original Background', 'Restaurar Fondo Original')}
-							{:else}
-								🪄 {appState.L('Remover Fundo com IA', 'Remove Background with AI', 'Quitar Fondo con IA')}
-							{/if}
-						</button>
-
-						{#if selectedLayer.file && onOpenGimpEditor}
+					{#if selectedLayer.file && onOpenGimpEditor}
+						<div class="row-gap" style="margin-bottom: 0.65rem;">
 							<button
 								type="button"
 								class="btn full"
@@ -1406,8 +1474,8 @@
 							>
 								✂️ {appState.L('Recortar no Editor', 'Crop in Editor', 'Recortar en el Editor')}
 							</button>
-						{/if}
-					</div>
+						</div>
+					{/if}
 
 					<div class="align-row">
 						<button type="button" class="mini-pill" onclick={() => (selectedLayer.x = 24)}>⬅️ {appState.L('Esq', 'Left', 'Izq')}</button>
@@ -1669,7 +1737,7 @@
 		<section class="studio-stage-wrap card">
 			<div class="row-between" style="margin-bottom: 0.75rem;">
 				<span class="badge mono">{canvasW} × {canvasH} px · {appState.L('Clique e arraste qualquer camada', 'Click and drag any layer', 'Haz clic y arrastra cualquier capa')}</span>
-				<button type="button" class="btn btn-primary" onclick={renderFinalComposition}>
+				<button type="button" class="btn btn-primary desktop-only-finalize-btn" onclick={renderFinalComposition}>
 					🖼️ {appState.L('Finalizar & Pré-visualizar', 'Finish & Preview', 'Finalizar y Previsualizar')}
 				</button>
 			</div>
@@ -1869,6 +1937,12 @@
 				</div>
 			</div>
 		</section>
+	</div>
+
+	<div class="mobile-bottom-finalize-bar">
+		<button type="button" class="btn btn-primary full" style="padding: 0.9rem;" onclick={renderFinalComposition}>
+			🖼️ {appState.L('Finalizar & Pré-visualizar', 'Finish & Preview', 'Finalizar y Previsualizar')}
+		</button>
 	</div>
 </div>
 
@@ -2672,9 +2746,65 @@
 		letter-spacing: 0.06em;
 		color: var(--text-muted);
 	}
+	.layers-accordion-btn {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		width: 100%;
+		padding: 0.62rem 0.75rem;
+		border-radius: 10px;
+		border: 1.5px solid var(--border);
+		background: var(--surface-2);
+		color: var(--text);
+		font-weight: 800;
+		font-size: 0.84rem;
+		cursor: pointer;
+	}
+	.layers-drag-hint {
+		font-size: 0.72rem;
+		color: var(--text-muted);
+		margin: 0.45rem 0 0.35rem;
+	}
+	.layer-drag-handle {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		padding: 0.25rem 0.35rem;
+		cursor: grab;
+		touch-action: none;
+		user-select: none;
+		color: var(--text-muted);
+		font-size: 1rem;
+		line-height: 1;
+	}
+	.layer-drag-handle:active {
+		cursor: grabbing;
+		color: var(--brand-primary);
+	}
+	.layer-row.is-dragging-row {
+		opacity: 0.55;
+		border-color: var(--brand-primary);
+		background: color-mix(in srgb, var(--brand-primary) 16%, var(--surface-2));
+	}
+	.layer-row.drag-over-row {
+		border-color: var(--brand-accent);
+		box-shadow: 0 -2px 0 0 var(--brand-accent);
+	}
+	.mobile-bottom-finalize-bar {
+		display: none;
+	}
 	@media (max-width: 900px) {
 		.thumb-projects-bar.mobile-collapsed {
 			display: none;
+		}
+		.desktop-only-finalize-btn {
+			display: none !important;
+		}
+		.mobile-bottom-finalize-bar {
+			display: block;
+			margin-top: 0.85rem;
+			padding-top: 0.65rem;
+			border-top: 1px solid var(--border);
 		}
 	}
 </style>
