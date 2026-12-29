@@ -165,6 +165,7 @@
 	let kitCutoutByFile = $state<Record<string, Blob>>({});
 	let kitBgBusy = $state(false);
 	let kitBgRemovingAi = $state(false);
+	let ecomRemovingBg = $state(false);
 	let kitBgModified = $state(false);
 	let mobilePreviewThumbsOpen = $state(false);
 
@@ -243,6 +244,47 @@
 			errorMessage = toUserSafeError(e, appState.locale);
 		} finally {
 			kitBgBusy = false;
+		}
+	}
+
+	async function handleEcomFirstScreenRemoveBgPro() {
+		if (!ecomFile) return;
+		if (!isPaidOrAdminUser) {
+			errorMessage = appState.L(
+				'🔒 A remoção de fundo com IA no E-commerce é exclusiva do Plano Pro. Faça upgrade em Planos para liberar este recurso.',
+				'🔒 AI background removal in E-commerce is exclusive to the Pro Plan. Upgrade in Plans to unlock it.',
+				'🔒 La eliminación de fondo con IA en E-commerce es exclusiva del Plan Pro. Mejora tu plan para desbloquearlo.'
+			);
+			return;
+		}
+		const token = requireToken();
+		ecomRemovingBg = true;
+		errorMessage = null;
+		try {
+			const res = await api.removeBackgroundAi(token, ecomFile);
+			const cutoutBlob = res.primary?.blob;
+			if (!cutoutBlob) {
+				throw new Error(
+					appState.L(
+						'Não foi possível remover o fundo da imagem selecionada.',
+						'Could not remove background from selected image.',
+						'No se pudo quitar el fondo de la imagen seleccionada.'
+					)
+				);
+			}
+			const baseName = ecomFile.name.replace(/\.[^.]+$/, '');
+			ecomFile = new File([cutoutBlob], `${baseName}_sem_fundo.png`, {
+				type: cutoutBlob.type || 'image/png'
+			});
+			statusMessage = appState.L(
+				'Fundo removido com IA! Agora você pode ajustar ou gerar o kit completo.',
+				'Background removed with AI! Now you can adjust or generate the full kit.',
+				'¡Fondo eliminado con IA! Ahora puedes ajustar o generar el kit completo.'
+			);
+		} catch (e) {
+			errorMessage = toUserSafeError(e, appState.locale);
+		} finally {
+			ecomRemovingBg = false;
 		}
 	}
 
@@ -540,6 +582,9 @@
 		ecomSelectedPortal = portalName;
 		ecomCustomSize = false;
 		ecomSelectedPreset = null;
+		if (typeof window !== 'undefined' && window.innerWidth <= 900) {
+			ecomDropdownOpen = false;
+		}
 		try {
 			const res = await api.getPresetsByPortal(appState.token, portalName);
 			ecomPortalPresets = res.items;
@@ -3018,19 +3063,6 @@
 
 											<button
 												type="button"
-												class="btn {kitBgMode === 'remove' ? 'btn-primary' : 'btn-secondary'}"
-												class:btn-loading={kitBgRemovingAi}
-												disabled={kitBgBusy || kitBgRemovingAi}
-												onclick={() => void handleKitRemoveBackgroundPro()}
-											>
-												✂️ {appState.L('Remover Fundo', 'Remove Background', 'Quitar Fondo')}
-												{#if !isPaidOrAdminUser}
-													<span class="badge badge-paid" style="margin-left: 0.3rem; font-size: 0.66rem;">👑 PRO</span>
-												{/if}
-											</button>
-
-											<button
-												type="button"
 												class="btn {kitBgMode === 'solid' ? 'btn-primary' : 'btn-secondary'}"
 												disabled={kitBgBusy || kitBgRemovingAi}
 												onclick={() => void applyKitBackgroundToAll('solid', kitBgSolidColor)}
@@ -3702,6 +3734,9 @@
 											onclick={() => {
 												ecomCustomSize = true;
 												ecomSelectedPreset = null;
+												if (typeof window !== 'undefined' && window.innerWidth <= 900) {
+													ecomDropdownOpen = false;
+												}
 											}}
 										>
 											<div class="ecom-portal-row">
@@ -3791,6 +3826,22 @@
 									/>
 								</div>
 							{:else}
+								<div class="row-gap" style="margin-bottom: 0.65rem; flex-wrap: wrap;">
+									<button
+										type="button"
+										class="btn btn-secondary"
+										class:btn-loading={ecomRemovingBg}
+										disabled={busy || ecomRemovingBg}
+										onclick={() => void handleEcomFirstScreenRemoveBgPro()}
+									>
+										{ecomRemovingBg
+											? `⏳ ${appState.L('Removendo fundo com IA...', 'Removing background with AI...', 'Quitando fondo con IA...')}`
+											: `✂️ ${appState.L('Remover Fundo', 'Remove Background', 'Quitar Fondo')}`}
+										{#if !isPaidOrAdminUser}
+											<span class="badge badge-paid" style="margin-left: 0.3rem; font-size: 0.66rem;">👑 PRO</span>
+										{/if}
+									</button>
+								</div>
 								<div class="field">
 									<EcommerceCanvasEditor
 										file={ecomFile}
