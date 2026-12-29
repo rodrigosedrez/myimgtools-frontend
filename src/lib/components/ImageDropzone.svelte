@@ -4,6 +4,7 @@
 		UNIVERSAL_IMAGE_ACCEPT,
 		getFileExtension,
 		isSupportedImageFile,
+		normalizeSpecialImageFile,
 		resolveBrowserSafePreview
 	} from '$lib/localThumbnailCache';
 	import { appState } from '$lib/stores.svelte';
@@ -104,15 +105,24 @@
 		};
 	});
 
-	function handleFiles(list: FileList | null) {
+	async function handleFiles(list: FileList | null) {
 		if (!list || list.length === 0) return;
-		if (multiple) {
-			files = list;
-			file = list[0];
-		} else {
-			file = list[0];
+		const normalizedArr: File[] = [];
+		for (const item of Array.from(list)) {
+			if (isSupportedImageFile(item)) {
+				normalizedArr.push(await normalizeSpecialImageFile(item, appState.token));
+			} else {
+				normalizedArr.push(item);
+			}
+		}
+		try {
+			const dt = new DataTransfer();
+			for (const nf of normalizedArr) dt.items.add(nf);
+			files = dt.files;
+		} catch {
 			files = list;
 		}
+		file = normalizedArr[0] ?? list[0];
 	}
 
 	function onDrop(e: DragEvent) {

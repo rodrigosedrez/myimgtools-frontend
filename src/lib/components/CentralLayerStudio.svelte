@@ -1390,9 +1390,9 @@
 			<!-- INSPETOR CONTEXTUAL DA CAMADA CLICADA -->
 			<div class="sidebar-block inspector">
 				{#if selectedLayer?.kind === 'image'}
-					<div class="block-title">🖼️ {appState.L('Editar Imagem', 'Edit Image', 'Editar Imagen')} — {selectedLayer.name}</div>
+					<div class="block-title">🖼️ {appState.L('Editar Imagem', 'Edit Image', 'Editar Imagen')}</div>
 
-					{#if selectedLayer.originalFile || selectedLayer.file}
+					{#if selectedLayer.originalFile || selectedLayer.file || selectedLayer.imgUrl}
 						<div style="display:flex; flex-direction:column; gap:0.45rem; margin-bottom: 0.65rem;">
 							<button
 								type="button"
@@ -1424,42 +1424,38 @@
 								</label>
 							{/if}
 						</div>
+					{:else}
+						<div class="row-gap" style="margin-bottom: 0.5rem;">
+							<label class="btn full" style="text-align: center; cursor: pointer;">
+								{appState.t.localShortBtn}
+								<input
+									type="file"
+									accept={UNIVERSAL_IMAGE_ACCEPT}
+									class="hidden-file"
+									onchange={(e) => {
+										void onReplaceLayerFile(selectedLayer, (e.currentTarget as HTMLInputElement).files?.[0] ?? null);
+										(e.currentTarget as HTMLInputElement).value = '';
+									}}
+								/>
+							</label>
+							<button type="button" class="btn btn-accent full" onclick={() => (libraryPickerTarget = selectedLayer.id)}>
+								{appState.t.libraryShortBtn}
+							</button>
+							{#if appState.galleryAvailable}
+								<button type="button" class="btn full" onclick={() => (stockGalleryTarget = selectedLayer.id)}>
+									{appState.t.galleryButton}
+								</button>
+							{/if}
+						</div>
 					{/if}
 
-					<div class="row-gap" style="margin-bottom: 0.5rem;">
-						<label class="btn full" style="text-align: center; cursor: pointer;">
-							{appState.t.localShortBtn}
-							<input
-								type="file"
-								accept={UNIVERSAL_IMAGE_ACCEPT}
-								class="hidden-file"
-								onchange={(e) => {
-									void onReplaceLayerFile(selectedLayer, (e.currentTarget as HTMLInputElement).files?.[0] ?? null);
-									(e.currentTarget as HTMLInputElement).value = '';
-								}}
-							/>
-						</label>
-						<button type="button" class="btn btn-accent full" onclick={() => (libraryPickerTarget = selectedLayer.id)}>
-							{appState.t.libraryShortBtn}
-						</button>
-						{#if appState.galleryAvailable}
-							<button type="button" class="btn full" onclick={() => (stockGalleryTarget = selectedLayer.id)}>
-								{appState.t.galleryButton}
-							</button>
-						{/if}
-					</div>
-
-					<div style="display:flex; flex-direction:column; gap:0.35rem; margin: 0.45rem 0;">
-						<label class="check-row" style="font-size: 0.8rem; font-weight: 700;">
-							<input type="checkbox" bind:checked={selectedLayer.isFrame} style="width:auto;" />
-							<span>🖼️ {appState.L('Modo Moldura (recorte interno)', 'Frame Mode (inner clipping)', 'Modo Marco (recorte interno)')}</span>
-						</label>
-						{#if selectedLayer.isFrame}
+					{#if selectedLayer.isFrame}
+						<div style="display:flex; flex-direction:column; gap:0.35rem; margin: 0.45rem 0;">
 							<button type="button" class="btn btn-secondary full" onclick={() => (editingFrameId = selectedLayer.id)}>
 								📂 {appState.L('Editar Camadas da Moldura', 'Edit Frame Layers', 'Editar Capas del Marco')} ({selectedLayer.frameChildren?.length ?? 0})
 							</button>
-						{/if}
-					</div>
+						</div>
+					{/if}
 
 					{#if selectedLayer.file && onOpenGimpEditor}
 						<div class="row-gap" style="margin-bottom: 0.65rem;">

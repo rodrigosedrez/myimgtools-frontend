@@ -12,7 +12,13 @@ const DB_NAME = 'myimgtools_local_thumbs_v1';
 const STORE_NAME = 'thumbnails';
 const MAX_CACHED_ENTRIES = 40;
 const TOKEN_STORAGE_KEY = 'myimgtools:access_token';
-const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ?? '';
+const API_BASE = (
+	(import.meta.env.VITE_API_BASE_URL as string | undefined) ||
+	(typeof window !== 'undefined' &&
+	(window.location.hostname === 'myimgtools.net' || window.location.hostname === 'www.myimgtools.net')
+		? 'https://api.myimgtools.net'
+		: '')
+).replace(/\/+$/, '');
 
 export const UNIVERSAL_IMAGE_EXTENSIONS = [
 	'png',
@@ -38,18 +44,123 @@ export const UNIVERSAL_IMAGE_EXTENSIONS = [
 	'qoi',
 	'heic',
 	'heif',
+	'hif',
+	'heics',
+	'heifs',
 	'psd',
 	'jxl',
 	'apng',
 	'dng',
+	'srw',
 	'raw',
 	'cr2',
 	'nef',
-	'arw'
+	'arw',
+	'orf',
+	'rw2'
 ];
 
 export const UNIVERSAL_IMAGE_ACCEPT =
-	'image/*,' + UNIVERSAL_IMAGE_EXTENSIONS.map((ext) => `.${ext}`).join(',');
+	'image/*,image/heic,image/heif,image/heic-sequence,image/heif-sequence,image/avif,image/webp,image/jxl,image/x-adobe-dng,' +
+	UNIVERSAL_IMAGE_EXTENSIONS.map((ext) => `.${ext}`).join(',');
+
+export function isHeicOrHeifFile(file: File | null | undefined): boolean {
+	if (!file) return false;
+	const ct = (file.type || '').toLowerCase();
+	if (
+		ct === 'image/heic' ||
+		ct === 'image/heif' ||
+		ct === 'image/heic-sequence' ||
+		ct === 'image/heif-sequence'
+	) {
+		return true;
+	}
+	const ext = getFileExtension(file.name);
+	return ext === 'heic' || ext === 'heif' || ext === 'hif' || ext === 'heics' || ext === 'heifs';
+}
+
+async function decodeHeicInBrowser(file: File): Promise<Blob | null> {
+	if (typeof window === 'undefined') return null;
+	try {
+		const mod = await import('heic2any');
+		const heic2anyFn = (mod.default ?? mod) as (opts: {
+			blob: Blob;
+			toType?: string;
+			quality?: number;
+		}) => Promise<Blob | Blob[]>;
+		const converted = await heic2anyFn({
+			blob: file,
+			toType: 'image/png',
+			quality: 0.94
+		});
+		const outBlob = Array.isArray(converted) ? converted[0] : converted;
+		return outBlob && outBlob.size > 0 ? outBlob : null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Converte automaticamente formatos especiais de câmeras Samsung Galaxy e Apple iPhone
+ * (HEIC, HEIF, HIF, DNG, RAW, JXL, etc.) em um File PNG/WebP universalmente legível
+ * pelo navegador e pelo backend. Formatos comuns (JPG, PNG, WebP, GIF) passam direto sem alteração.
+ */
+export async function normalizeSpecialImageFile(
+	file: File,
+	token?: string | null
+): Promise<File> {
+	if (typeof window === 'undefined') return file;
+	const ext = getFileExtension(file.name);
+	const ct = (file.type || '').toLowerCase();
+	const isCommonWeb =
+		(ct === 'image/jpeg' || ct === 'image/png' || ct === 'image/webp' || ct === 'image/gif' || ct === 'image/svg+xml') &&
+		['jpg', 'jpeg', 'png', 'webp', 'gif', 'svg'].includes(ext);
+
+	if (isCommonWeb) return file;
+
+	const baseName = file.name.replace(/\.[^.]+$/, '') || 'imagem';
+
+	// 1. Samsung / Apple HEIC / HEIF / HIF -> decodificação instantânea client-side via heic2any
+	if (isHeicOrHeifFile(file)) {
+		const pngBlob = await decodeHeicInBrowser(file);
+		if (pngBlob) {
+			return new File([pngBlob], `${baseName}.png`, {
+				type: pngBlob.type || 'image/png',
+				lastModified: file.lastModified
+			});
+		}
+	}
+
+	// 2. Testa se o navegador decodifica nativamente (ex: AVIF, BMP, ICO, JFIF)
+	const native = await renderBlobToBrowserSafeFormat(file, 4096);
+	if (native) {
+		// Se já é AVIF/BMP/etc. suportado nativamente mas com extensão/MIME especial, normaliza para PNG/WebP
+		const needsNormalization =
+			!['jpg', 'jpeg', 'png', 'webp', 'gif', 'svg'].includes(ext) || !ct.startsWith('image/');
+		if (!needsNormalization) return file;
+		const outExt = native.mimeType === 'image/webp' ? 'webp' : 'png';
+		return new File([native.blob], `${baseName}.${outExt}`, {
+			type: native.mimeType,
+			lastModified: file.lastModified
+		});
+	}
+
+	// 3. Fallback via backend (TIFF, TGA, DNG/RAW suportados)
+	const activeToken =
+		token ??
+		(typeof localStorage !== 'undefined' ? localStorage.getItem(TOKEN_STORAGE_KEY) : null);
+	if (activeToken) {
+		const backendPng = await convertViaBackendToPng(file, activeToken);
+		if (backendPng) {
+			return new File([backendPng], `${baseName}.png`, {
+				type: 'image/png',
+				lastModified: file.lastModified
+			});
+		}
+	}
+
+	return file;
+}
 
 export function getFileExtension(fileName: string): string {
 	const idx = fileName.lastIndexOf('.');
@@ -291,7 +402,38 @@ export async function resolveBrowserSafePreview(
 		};
 	}
 
-	// 2. Tenta decodificação nativa no navegador e normaliza para WebP/PNG
+	// 2. Samsung / Apple HEIC / HEIF / HIF via heic2any no navegador
+	if (isHeicOrHeifFile(file)) {
+		const heicBlob = await decodeHeicInBrowser(file);
+		if (heicBlob) {
+			const scaled = (await renderBlobToBrowserSafeFormat(heicBlob, maxDim)) ?? {
+				blob: heicBlob,
+				width: 0,
+				height: 0,
+				mimeType: 'image/png'
+			};
+			await writeToLocalCache({
+				key: cacheKey,
+				blob: scaled.blob,
+				width: scaled.width,
+				height: scaled.height,
+				mimeType: scaled.mimeType,
+				convertedViaBackend: false,
+				updatedAt: Date.now()
+			});
+			return {
+				url: URL.createObjectURL(scaled.blob),
+				blob: scaled.blob,
+				width: scaled.width,
+				height: scaled.height,
+				mimeType: scaled.mimeType,
+				fromCache: false,
+				convertedViaBackend: false
+			};
+		}
+	}
+
+	// 3. Tenta decodificação nativa no navegador e normaliza para WebP/PNG
 	const nativeDecoded = await renderBlobToBrowserSafeFormat(file, maxDim);
 	if (nativeDecoded) {
 		await writeToLocalCache({

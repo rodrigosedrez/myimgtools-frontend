@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { api, toUserSafeError, type UserLibraryItemDto } from '$lib/api';
 	import { appState } from '$lib/stores.svelte';
+	import { UNIVERSAL_IMAGE_ACCEPT, normalizeSpecialImageFile } from '$lib/localThumbnailCache';
 	import AutoGrowPromptBox from './AutoGrowPromptBox.svelte';
 
 	export type ImageElementsTab = 'local' | 'library' | 'elements' | 'ai';
@@ -366,8 +367,13 @@
 	async function handleLocalFile(file: File | undefined | null) {
 		if (!file) return;
 		modalError = null;
-		await onSelectFile(file, { isElement: false, backgroundRemoved: !localAutoCutout });
-		open = false;
+		try {
+			const safeFile = await normalizeSpecialImageFile(file, token ?? appState.token);
+			await onSelectFile(safeFile, { isElement: false, backgroundRemoved: !localAutoCutout });
+			open = false;
+		} catch (e) {
+			modalError = toUserSafeError(e, appState.locale);
+		}
 	}
 
 	async function handleGenerateAiElement() {
@@ -441,7 +447,7 @@
 			<input
 				bind:this={localInputEl}
 				type="file"
-				accept="image/*"
+				accept={UNIVERSAL_IMAGE_ACCEPT}
 				style="display: none;"
 				onchange={(e) => {
 					const f = (e.currentTarget as HTMLInputElement).files?.[0];
