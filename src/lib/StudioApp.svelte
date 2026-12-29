@@ -27,6 +27,7 @@
 	import AdminSettingsPanel from '$lib/components/AdminSettingsPanel.svelte';
 	import OutOfCreditsModal from '$lib/components/OutOfCreditsModal.svelte';
 	import ColorPalettePicker from '$lib/components/ColorPalettePicker.svelte';
+	import ToneAdjustmentsPanel from '$lib/components/ToneAdjustmentsPanel.svelte';
 	import {
 		buildClientZipBlob,
 		compositeKitImageWithBackground,
@@ -170,6 +171,11 @@
 	let ecomCutoutFile = $state<File | null>(null);
 	let ecomUsingCutout = $state(false);
 	let kitBgModified = $state(false);
+	let kitBrightness = $state(100);
+	let kitContrast = $state(100);
+	let kitGamma = $state(1);
+	let kitScalePct = $state(100);
+	let kitToneDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 	let mobilePreviewThumbsOpen = $state(false);
 
 	let isPaidOrAdminUser = $derived(
@@ -188,7 +194,31 @@
 		kitBgBusy = false;
 		kitBgRemovingAi = false;
 		kitBgModified = false;
+		kitBrightness = 100;
+		kitContrast = 100;
+		kitGamma = 1;
+		kitScalePct = 100;
+		if (kitToneDebounceTimer) {
+			clearTimeout(kitToneDebounceTimer);
+			kitToneDebounceTimer = null;
+		}
 		mobilePreviewThumbsOpen = false;
+	}
+
+	function scheduleKitToneRecompose() {
+		if (!previewResult || section !== 'ecommerce' || kitOriginalGallery.length === 0) return;
+		if (kitToneDebounceTimer) clearTimeout(kitToneDebounceTimer);
+		kitToneDebounceTimer = setTimeout(() => {
+			void applyKitBackgroundToAll(kitBgMode, kitBgSolidColor, kitBgCustomImg);
+		}, 180);
+	}
+
+	function resetKitAdjustments() {
+		kitBrightness = 100;
+		kitContrast = 100;
+		kitGamma = 1;
+		kitScalePct = 100;
+		void applyKitBackgroundToAll('keep', '#FFFFFF', null);
 	}
 
 	async function applyKitBackgroundToAll(
@@ -205,16 +235,25 @@
 			const updatedGallery: ProcessedPreviewItem[] = [];
 			for (const orig of kitOriginalGallery) {
 				const cutoutBlob = kitCutoutByFile[orig.fileName];
+				const baseSource = cutoutBlob ?? orig.blob;
+				const hasToneOrScale =
+					kitBrightness !== 100 ||
+					kitContrast !== 100 ||
+					Math.abs(kitGamma - 1) > 0.005 ||
+					kitScalePct !== 100;
 				let nextBlob: Blob;
-				if (mode === 'keep' || mode === 'remove') {
-					nextBlob = cutoutBlob ?? orig.blob;
+				if ((mode === 'keep' || mode === 'remove') && !hasToneOrScale) {
+					nextBlob = baseSource;
 				} else {
-					const baseSource = cutoutBlob ?? orig.blob;
 					nextBlob = await compositeKitImageWithBackground(baseSource, {
 						mode,
 						solidColor,
 						bgImage: bgImg,
-						mimeType: orig.contentType || 'image/png'
+						mimeType: orig.contentType || 'image/png',
+						brightness: kitBrightness,
+						contrast: kitContrast,
+						gamma: kitGamma,
+						scalePct: kitScalePct
 					});
 				}
 				const nextUrl = URL.createObjectURL(nextBlob);
@@ -239,7 +278,13 @@
 				gallery: updatedGallery
 			};
 			activePreviewItem = nextActive;
-			kitBgModified = mode !== 'keep' || Object.keys(kitCutoutByFile).length > 0;
+			kitBgModified =
+				mode !== 'keep' ||
+				Object.keys(kitCutoutByFile).length > 0 ||
+				kitBrightness !== 100 ||
+				kitContrast !== 100 ||
+				Math.abs(kitGamma - 1) > 0.005 ||
+				kitScalePct !== 100;
 			if (mode === 'solid' || mode === 'image') {
 				previewShowTransparent = false;
 			}
@@ -2968,12 +3013,7 @@
 							</div>
 
 							<div class="row-gap">
-								{#if section === 'ecommerce' && activePreviewItem && activePreviewItem.contentType.startsWith('image/') && !previewFineTuneActive}
-									<button type="button" class="btn btn-accent" onclick={openPostProcessFineTune}>
-										{appState.t.ecomFineTuneBtn}
-									</button>
-								{/if}
-								{#if activePreviewItem && activePreviewItem.contentType.startsWith('image/') && !previewFineTuneActive}
+								{#if section !== 'ecommerce' && activePreviewItem && activePreviewItem.contentType.startsWith('image/') && !previewFineTuneActive}
 									<button type="button" class="btn" onclick={sendPreviewToGimpEditor}>
 										{appState.t.reopenInEditor}
 									</button>
@@ -3077,6 +3117,19 @@
 
 											<button
 												type="button"
+												class="btn {kitBgMode === 'remove' ? 'btn-primary' : 'btn-secondary'}"
+												class:btn-loading={kitBgRemovingAi}
+												disabled={kitBgBusy || kitBgRemovingAi}
+												onclick={() => void handleKitRemoveBackgroundPro()}
+											>
+												✂️ {appState.L('Remover Fundo com IA', 'Remove Background (AI)', 'Quitar Fondo con IA')}
+												{#if !isPaidOrAdminUser}
+													<span class="badge badge-paid" style="margin-left: 0.3rem; font-size: 0.66rem;">👑 PRO</span>
+												{/if}
+											</button>
+
+											<button
+												type="button"
 												class="btn {kitBgMode === 'solid' ? 'btn-primary' : 'btn-secondary'}"
 												disabled={kitBgBusy || kitBgRemovingAi}
 												onclick={() => void applyKitBackgroundToAll('solid', kitBgSolidColor)}
@@ -3113,6 +3166,39 @@
 												✅ {appState.L('Fundo carregado:', 'Background loaded:', 'Fondo cargado:')} <strong>{kitBgCustomName}</strong>
 											</div>
 										{/if}
+
+										<div
+											class="kit-tone-controls"
+											oninput={scheduleKitToneRecompose}
+											onchange={scheduleKitToneRecompose}
+										>
+											<ToneAdjustmentsPanel
+												bind:brightness={kitBrightness}
+												bind:contrast={kitContrast}
+												bind:gamma={kitGamma}
+												compact
+											/>
+											<div class="kit-scale-row">
+												<label for="kit-scale-slider">
+													🔍 {appState.t.ecomScaleLabel}: <strong>{kitScalePct}%</strong>
+												</label>
+												<input
+													id="kit-scale-slider"
+													type="range"
+													min="50"
+													max="140"
+													bind:value={kitScalePct}
+												/>
+												<button
+													type="button"
+													class="btn"
+													disabled={kitBgBusy || kitBgRemovingAi}
+													onclick={resetKitAdjustments}
+												>
+													↺ {appState.t.ecomResetBtn}
+												</button>
+											</div>
+										</div>
 									</div>
 								{/if}
 
@@ -3709,7 +3795,16 @@
 									class="ecom-dropdown-trigger"
 									onclick={() => (ecomDropdownOpen = !ecomDropdownOpen)}
 								>
-									<span>🏪 {appState.t.ecomPortalsMenuTitle} ({regionalEcomPortals.length})</span>
+									<span class="ecom-dropdown-trigger-labels">
+										<span>🏪 {appState.t.ecomPortalsMenuTitle} ({regionalEcomPortals.length})</span>
+										<small class="ecom-dropdown-selected-mobile">
+											{#if ecomCustomSize}
+												⚙️ {appState.t.ecomCustomSize}
+											{:else}
+												{activeEcomPortalMeta?.icon ?? '🏪'} {(activeEcomPortalMeta?.labels[appState.locale] ?? ecomSelectedPortal) || appState.t.primaryActionEcommerce}
+											{/if}
+										</small>
+									</span>
 									<span>{ecomDropdownOpen ? '▴' : '▾'}</span>
 								</button>
 
@@ -3777,31 +3872,6 @@
 										({ecomPortalPresets.length})
 									{/if}
 								</button>
-
-								<div class="ecom-side-mini-row">
-									<button
-										type="button"
-										class="btn"
-										disabled={ecomLoadingPortals || busy}
-										onclick={() => loadEcommercePortals(true)}
-									>
-										{appState.t.ecomRefreshPortals}
-									</button>
-									<button
-										type="button"
-										class="btn btn-accent"
-										disabled={busy}
-										onclick={() =>
-											runAction(async () => {
-												const token = requireToken();
-												await api.syncPresets(token);
-												await loadEcommercePortals(true);
-												statusMessage = 'Portais e presets sincronizados!';
-											})}
-									>
-										{appState.t.ecomSyncCatalog}
-									</button>
-								</div>
 							</div>
 						</aside>
 
@@ -5643,12 +5713,51 @@
 		padding-top: 0.25rem;
 	}
 
+	.kit-tone-controls {
+		display: flex;
+		flex-direction: column;
+		gap: 0.55rem;
+		padding-top: 0.35rem;
+		border-top: 1px solid var(--border);
+	}
+
+	.kit-scale-row {
+		display: flex;
+		align-items: center;
+		gap: 0.65rem;
+		flex-wrap: wrap;
+		font-size: 0.8rem;
+	}
+
+	.kit-scale-row input[type='range'] {
+		flex: 1;
+		min-width: 140px;
+	}
+
+	.ecom-dropdown-trigger-labels {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.15rem;
+		text-align: left;
+	}
+
+	.ecom-dropdown-selected-mobile {
+		display: none;
+		font-size: 0.78rem;
+		font-weight: 700;
+		color: var(--brand-primary);
+	}
+
 	.mobile-thumbs-toggle-btn,
 	.mobile-bottom-zip-bar {
 		display: none;
 	}
 
 	@media (max-width: 900px) {
+		.ecom-dropdown-selected-mobile {
+			display: block;
+		}
 		.desktop-only-zip-btn {
 			display: none !important;
 		}

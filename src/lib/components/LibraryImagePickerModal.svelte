@@ -16,7 +16,6 @@
 	let loading = $state(true);
 	let selectingId = $state<string | null>(null);
 	let search = $state('');
-	let showTransparentBg = $state(false);
 	let errorMsg = $state<string | null>(null);
 
 	let filtered = $derived.by(() => {
@@ -113,17 +112,11 @@
 		}}
 	>
 		<div class="lib-picker-head">
-			<div>
+			<div class="lib-picker-head-text">
 				<h3>📚 {appState.t.libraryTitle}</h3>
-				<span class="muted" style="font-size: 0.8rem;">{appState.t.pickLibraryHint}</span>
+				<span class="muted lib-picker-sub">{appState.t.pickLibraryHint}</span>
 			</div>
-			<div style="display:flex; align-items:center; gap:0.65rem;">
-				<label class="picker-transp-toggle">
-					<input type="checkbox" bind:checked={showTransparentBg} />
-					<span>{appState.L('Ver fundo transparente', 'Show transparent background', 'Ver fondo transparente')}</span>
-				</label>
-				<button type="button" class="btn" onclick={onClose}>✕</button>
-			</div>
+			<button type="button" class="btn lib-picker-close" onclick={onClose} aria-label="Fechar">✕</button>
 		</div>
 
 		<input
@@ -154,11 +147,7 @@
 						disabled={selectingId !== null}
 						onclick={() => pickItem(item)}
 					>
-						<div
-							class="lib-picker-thumb"
-							class:checkerboard={showTransparentBg}
-							class:white-stage-bg={!showTransparentBg}
-						>
+						<div class="lib-picker-thumb white-stage-bg">
 							{#if thumbBlobs[item.id]}
 								<ProtectedPreviewCanvas blob={thumbBlobs[item.id]} alt={item.title} compact={true} />
 							{:else}
@@ -177,22 +166,6 @@
 </div>
 
 <style>
-	.picker-transp-toggle {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.35rem;
-		font-size: 0.76rem;
-		font-weight: 600;
-		color: var(--text-muted);
-		cursor: pointer;
-		white-space: nowrap;
-	}
-	.picker-transp-toggle input[type='checkbox'] {
-		width: 14px;
-		height: 14px;
-		margin: 0;
-		cursor: pointer;
-	}
 	.white-stage-bg {
 		background: #ffffff !important;
 	}
@@ -204,29 +177,48 @@
 		backdrop-filter: blur(5px);
 		display: grid;
 		place-items: center;
-		padding: 1rem;
+		padding: 0.85rem;
 	}
 
 	.lib-picker-modal {
 		width: 100%;
-		max-width: 720px;
-		max-height: 82vh;
+		max-width: 760px;
+		max-height: 88vh;
 		display: flex;
 		flex-direction: column;
-		gap: 0.75rem;
-		padding: 1.15rem;
+		gap: 0.65rem;
+		padding: 1rem;
 		overflow: hidden;
 	}
 
 	.lib-picker-head {
 		display: flex;
-		align-items: center;
+		align-items: flex-start;
 		justify-content: space-between;
-		gap: 0.75rem;
+		gap: 0.65rem;
+		width: 100%;
+	}
+
+	.lib-picker-head-text {
+		flex: 1;
+		min-width: 0;
 	}
 
 	.lib-picker-head h3 {
-		margin: 0;
+		margin: 0 0 0.15rem;
+		font-size: 1rem;
+		line-height: 1.25;
+	}
+
+	.lib-picker-sub {
+		display: block;
+		font-size: 0.78rem;
+		line-height: 1.3;
+	}
+
+	.lib-picker-close {
+		flex-shrink: 0;
+		padding: 0.38rem 0.62rem;
 	}
 
 	.lib-picker-search {
@@ -249,9 +241,11 @@
 	}
 
 	.lib-picker-grid {
+		flex: 1;
+		min-height: 0;
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-		gap: 0.7rem;
+		grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+		gap: 0.65rem;
 		overflow-y: auto;
 		padding-right: 4px;
 	}

@@ -1,3 +1,5 @@
+import { applyToneAdjustmentsToCanvas } from '$lib/imageAdjustments';
+
 export type KitBgMode = 'keep' | 'remove' | 'solid' | 'image';
 
 async function blobToImage(blob: Blob): Promise<HTMLImageElement> {
@@ -133,9 +135,20 @@ export async function compositeKitImageWithBackground(
 		solidColor: string;
 		bgImage?: HTMLImageElement | null;
 		mimeType?: string;
+		brightness?: number;
+		contrast?: number;
+		gamma?: number;
+		scalePct?: number;
 	}
 ): Promise<Blob> {
-	if (options.mode === 'keep' || options.mode === 'remove') {
+	const brightness = options.brightness ?? 100;
+	const contrast = options.contrast ?? 100;
+	const gamma = options.gamma ?? 1;
+	const scalePct = options.scalePct ?? 100;
+	const hasToneOrScale =
+		brightness !== 100 || contrast !== 100 || Math.abs(gamma - 1) > 0.005 || scalePct !== 100;
+
+	if ((options.mode === 'keep' || options.mode === 'remove') && !hasToneOrScale) {
 		return sourceBlob;
 	}
 
@@ -161,18 +174,41 @@ export async function compositeKitImageWithBackground(
 		const dx = (w - drawW) / 2;
 		const dy = (h - drawH) / 2;
 		ctx.drawImage(options.bgImage, dx, dy, drawW, drawH);
+	} else if (options.mode === 'keep') {
+		ctx.clearRect(0, 0, w, h);
 	} else {
-		ctx.fillStyle = '#FFFFFF';
-		ctx.fillRect(0, 0, w, h);
+		ctx.clearRect(0, 0, w, h);
 	}
 
-	const fgCanvas = ensureForegroundWithAlpha(img);
-	ctx.drawImage(fgCanvas, 0, 0, w, h);
+	const fgCanvas =
+		options.mode === 'solid' || options.mode === 'image'
+			? ensureForegroundWithAlpha(img)
+			: (() => {
+					const c = document.createElement('canvas');
+					c.width = w;
+					c.height = h;
+					const cctx = c.getContext('2d');
+					cctx?.drawImage(img, 0, 0, w, h);
+					return c;
+				})();
+
+	if (brightness !== 100 || contrast !== 100 || Math.abs(gamma - 1) > 0.005) {
+		applyToneAdjustmentsToCanvas(fgCanvas, { brightness, contrast, gamma });
+	}
+
+	const factor = Math.max(0.4, Math.min(1.5, scalePct / 100));
+	const dw = w * factor;
+	const dh = h * factor;
+	const dx = (w - dw) / 2;
+	const dy = (h - dh) / 2;
+	ctx.drawImage(fgCanvas, dx, dy, dw, dh);
 
 	const targetMime =
-		options.mimeType && (options.mimeType === 'image/png' || options.mimeType === 'image/webp' || options.mimeType === 'image/jpeg')
-			? options.mimeType
-			: 'image/png';
+		options.mode === 'remove'
+			? 'image/png'
+			: options.mimeType && (options.mimeType === 'image/png' || options.mimeType === 'image/webp' || options.mimeType === 'image/jpeg')
+				? options.mimeType
+				: 'image/png';
 
 	return await new Promise<Blob>((resolve) => {
 		out.toBlob((b) => resolve(b ?? sourceBlob), targetMime, 0.94);
