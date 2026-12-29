@@ -11,6 +11,12 @@
 	import FrameLayersPanel from '$lib/components/FrameLayersPanel.svelte';
 	import ColorPalettePicker from '$lib/components/ColorPalettePicker.svelte';
 	import {
+		CORNER_STYLE_OPTIONS,
+		buildCornerCss,
+		traceCornerPath,
+		type CornerStyle
+	} from '$lib/cornerStyles';
+	import {
 		createFrameImageChild,
 		drawClippedFrameChildren,
 		restoreFrameChildren,
@@ -59,6 +65,8 @@
 		brightness: number;
 		contrast: number;
 		gamma: number;
+		cornerRadius?: number;
+		cornerStyle?: CornerStyle;
 		isFrame: boolean;
 		frameChildren: FrameChildLayer[];
 	}
@@ -79,6 +87,7 @@
 		y: number; // %
 		rotation: number;
 		cornerRadius: number;
+		cornerStyle?: CornerStyle;
 		visible: boolean;
 	}
 
@@ -1030,7 +1039,16 @@
 					if (layer.isFrame && layer.frameChildren?.length) {
 						await drawClippedFrameChildren(ctx, drawW, drawH, layer.frameChildren, loadImgElement);
 					}
-					ctx.drawImage(adjIm, -drawW / 2, -drawH / 2, drawW, drawH);
+					const imgCr = layer.cornerRadius ?? 0;
+					if (imgCr > 0) {
+						ctx.save();
+						traceCornerPath(ctx, -drawW / 2, -drawH / 2, drawW, drawH, layer.cornerStyle, imgCr);
+						ctx.clip();
+						ctx.drawImage(adjIm, -drawW / 2, -drawH / 2, drawW, drawH);
+						ctx.restore();
+					} else {
+						ctx.drawImage(adjIm, -drawW / 2, -drawH / 2, drawW, drawH);
+					}
 				} catch {
 					// ignora imagem inválida
 				}
@@ -1052,12 +1070,7 @@
 					ctx.save();
 					ctx.fillStyle = layer.bgColor;
 					ctx.globalAlpha = layer.preset === 'translucent' ? 0.65 : 1;
-					ctx.beginPath();
-					if (tcr >= 99) {
-						ctx.ellipse(0, 0, boxW / 2, boxH / 2, 0, 0, Math.PI * 2);
-					} else {
-						ctx.roundRect(-boxW / 2, -boxH / 2, boxW, boxH, (Math.min(boxW, boxH) / 2) * (tcr / 100));
-					}
+					traceCornerPath(ctx, -boxW / 2, -boxH / 2, boxW, boxH, layer.cornerStyle, tcr);
 					ctx.fill();
 					ctx.restore();
 				}
@@ -1414,8 +1427,19 @@
 						<input type="range" min="-180" max="180" bind:value={selectedLayer.rotation} />
 					</div>
 
+					<div class="field" style="margin-top: 0.4rem;">
+						<label>{appState.L('Estilo de Suavização', 'Corner Style', 'Estilo de Esquinas')}</label>
+						<select
+							value={selectedLayer.cornerStyle ?? 'rounded'}
+							onchange={(e) => (selectedLayer.cornerStyle = (e.currentTarget as HTMLSelectElement).value as CornerStyle)}
+						>
+							{#each CORNER_STYLE_OPTIONS as opt}
+								<option value={opt.id}>{appState.L(opt.labelPt, opt.labelEn, opt.labelEs)}</option>
+							{/each}
+						</select>
+					</div>
 					<div class="slider-field">
-						<label>{appState.L('Suavização de Cantos', 'Corner Smoothness', 'Suavizado de Esquinas')}: <strong>{selectedLayer.cornerRadius ?? 25}%</strong></label>
+						<label>{appState.L('Suavização de Cantos', 'Corner Smoothness', 'Suavizado de Esquinas')}: <strong>{selectedLayer.cornerRadius ?? 0}%</strong></label>
 						<input type="range" min="0" max="100" bind:value={selectedLayer.cornerRadius} />
 					</div>
 					<div class="slider-field">
@@ -1489,6 +1513,17 @@
 						<input type="range" min="-180" max="180" bind:value={selectedLayer.rotation} />
 					</div>
 
+					<div class="field" style="margin-top: 0.4rem;">
+						<label>{appState.L('Estilo de Suavização', 'Corner Style', 'Estilo de Esquinas')}</label>
+						<select
+							value={selectedLayer.cornerStyle ?? 'rounded'}
+							onchange={(e) => (selectedLayer.cornerStyle = (e.currentTarget as HTMLSelectElement).value as CornerStyle)}
+						>
+							{#each CORNER_STYLE_OPTIONS as opt}
+								<option value={opt.id}>{appState.L(opt.labelPt, opt.labelEn, opt.labelEs)}</option>
+							{/each}
+						</select>
+					</div>
 					<div class="slider-field">
 						<label>{appState.L('Suavização de Cantos', 'Corner Smoothness', 'Suavizado de Esquinas')}: <strong>{selectedLayer.cornerRadius ?? 25}%</strong></label>
 						<input type="range" min="0" max="100" bind:value={selectedLayer.cornerRadius} />
@@ -1740,7 +1775,7 @@
 											alt={layer.name}
 											class="layer-img-el"
 											class:flip-x={layer.flipX}
-											style="position: relative; z-index: 2; filter: {buildToneCssFilter({ brightness: layer.brightness, contrast: layer.contrast, gamma: layer.gamma }, `thumb-gamma-${layer.id}`)};"
+											style="position: relative; z-index: 2; {buildCornerCss(layer.cornerStyle, layer.cornerRadius)} filter: {buildToneCssFilter({ brightness: layer.brightness, contrast: layer.contrast, gamma: layer.gamma }, `thumb-gamma-${layer.id}`)};"
 											draggable="false"
 										/>
 									</div>
@@ -1789,7 +1824,7 @@
 								class="stage-item stage-text-item preset-{layer.preset}"
 								class:selected={selectedId === layer.id}
 								class:is-interacting={interactionMode !== null && activeLayerId === layer.id}
-								style="left:{layer.x}%; top:{layer.y}%; transform: translate(-50%, -50%) rotate({layer.rotation}deg); font-family: '{layer.fontFamily}', sans-serif; font-size: clamp(16px, {layer.fontSize / 16}vw, {layer.fontSize * 0.72}px); color: {layer.color}; --pill-bg: {layer.bgColor}; --stroke-c: {layer.strokeColor}; border-radius: {thumbCr >= 100 ? '50%' : `${(thumbCr / 2).toFixed(1)}%`};"
+								style="left:{layer.x}%; top:{layer.y}%; transform: translate(-50%, -50%) rotate({layer.rotation}deg); font-family: '{layer.fontFamily}', sans-serif; font-size: clamp(16px, {layer.fontSize / 16}vw, {layer.fontSize * 0.72}px); color: {layer.color}; --pill-bg: {layer.bgColor}; --stroke-c: {layer.strokeColor}; {buildCornerCss(layer.cornerStyle, thumbCr)}"
 								role="button"
 								tabindex="0"
 								onpointerdown={(e) => startDragLayer(layer, e)}
