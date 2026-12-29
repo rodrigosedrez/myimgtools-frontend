@@ -26,6 +26,12 @@
 	import PublicLegalAndSupportView from '$lib/components/PublicLegalAndSupportView.svelte';
 	import AdminSettingsPanel from '$lib/components/AdminSettingsPanel.svelte';
 	import OutOfCreditsModal from '$lib/components/OutOfCreditsModal.svelte';
+	import ColorPalettePicker from '$lib/components/ColorPalettePicker.svelte';
+	import {
+		buildClientZipBlob,
+		compositeKitImageWithBackground,
+		type KitBgMode
+	} from '$lib/kitBackgroundCompositor';
 	import {
 		searchInternalServices,
 		type SearchableInternalService
@@ -148,6 +154,165 @@
 	let previewShowTransparent = $state(false);
 	let previewFineTuneExporter = $state<(() => Promise<File>) | null>(null);
 	let lastJson = $state<unknown>(null);
+
+	// --- Editor de Fundo na Tela de Resultado do Kit E-commerce + Expansão Mobile das Miniaturas ---
+	let kitBgMode = $state<KitBgMode>('keep');
+	let kitBgSolidColor = $state('#FFFFFF');
+	let kitBgCustomImg = $state<HTMLImageElement | null>(null);
+	let kitBgCustomName = $state<string | null>(null);
+	let kitBgCustomInput: HTMLInputElement | null = $state(null);
+	let kitOriginalGallery = $state<ProcessedPreviewItem[]>([]);
+	let kitCutoutByFile = $state<Record<string, Blob>>({});
+	let kitBgBusy = $state(false);
+	let kitBgRemovingAi = $state(false);
+	let kitBgModified = $state(false);
+	let mobilePreviewThumbsOpen = $state(false);
+
+	let isPaidOrAdminUser = $derived(
+		appState.user?.planTier === 'Paid' ||
+		appState.user?.planTier === 'Admin' ||
+		Boolean(appState.user?.isAdmin)
+	);
+
+	function resetKitBgEditorState(gallery: ProcessedPreviewItem[] = []) {
+		kitBgMode = 'keep';
+		kitBgSolidColor = '#FFFFFF';
+		kitBgCustomImg = null;
+		kitBgCustomName = null;
+		kitOriginalGallery = gallery.map((g) => ({ ...g }));
+		kitCutoutByFile = {};
+		kitBgBusy = false;
+		kitBgRemovingAi = false;
+		kitBgModified = false;
+		mobilePreviewThumbsOpen = false;
+	}
+
+	async function applyKitBackgroundToAll(
+		mode: KitBgMode,
+		solidColor = kitBgSolidColor,
+		bgImg: HTMLImageElement | null = kitBgCustomImg
+	) {
+		if (!previewResult || kitOriginalGallery.length === 0) return;
+		kitBgMode = mode;
+		kitBgSolidColor = solidColor;
+		kitBgBusy = true;
+		errorMessage = null;
+		try {
+			const updatedGallery: ProcessedPreviewItem[] = [];
+			for (const orig of kitOriginalGallery) {
+				const cutoutBlob = kitCutoutByFile[orig.fileName];
+				let nextBlob: Blob;
+				if (mode === 'keep' || mode === 'remove') {
+					nextBlob = cutoutBlob ?? orig.blob;
+				} else {
+					const baseSource = cutoutBlob ?? orig.blob;
+					nextBlob = await compositeKitImageWithBackground(baseSource, {
+						mode,
+						solidColor,
+						bgImage: bgImg,
+						mimeType: orig.contentType || 'image/png'
+					});
+				}
+				const nextUrl = URL.createObjectURL(nextBlob);
+				updatedGallery.push({
+					...orig,
+					blob: nextBlob,
+					blobUrl: nextUrl,
+					sizeBytes: nextBlob.size
+				});
+			}
+
+			const activeName = activePreviewItem?.fileName;
+			const nextActive = updatedGallery.find((it) => it.fileName === activeName) ?? updatedGallery[0] ?? null;
+			const nextPrimary =
+				updatedGallery.find((it) => it.fileName === previewResult?.primary?.fileName) ??
+				updatedGallery[0] ??
+				previewResult.primary;
+
+			previewResult = {
+				...previewResult,
+				primary: nextPrimary,
+				gallery: updatedGallery
+			};
+			activePreviewItem = nextActive;
+			kitBgModified = mode !== 'keep' || Object.keys(kitCutoutByFile).length > 0;
+			if (mode === 'solid' || mode === 'image') {
+				previewShowTransparent = false;
+			}
+		} catch (e) {
+			errorMessage = toUserSafeError(e, appState.locale);
+		} finally {
+			kitBgBusy = false;
+		}
+	}
+
+	async function handleKitRemoveBackgroundPro() {
+		if (!activePreviewItem || !previewResult) return;
+		if (!isPaidOrAdminUser) {
+			errorMessage = appState.L(
+				'🔒 A remoção de fundo com IA no kit E-commerce é exclusiva do Plano Pro. Faça upgrade em Planos para liberar este recurso.',
+				'🔒 AI background removal inside the E-commerce kit is exclusive to the Pro Plan. Upgrade in Plans to unlock it.',
+				'🔒 La eliminación de fondo con IA en el kit de E-commerce es exclusiva del Plan Pro. Mejora tu plan para desbloquearlo.'
+			);
+			return;
+		}
+		const token = requireToken();
+		kitBgRemovingAi = true;
+		errorMessage = null;
+		try {
+			const targetItem = activePreviewItem;
+			const origItem = kitOriginalGallery.find((it) => it.fileName === targetItem.fileName) ?? targetItem;
+			const srcFile = new File([origItem.blob], origItem.fileName, {
+				type: origItem.contentType || 'image/png'
+			});
+			const res = await api.removeBackgroundAi(token, srcFile);
+			const cutoutBlob = res.primary?.blob;
+			if (!cutoutBlob) {
+				throw new Error(appState.L('Não foi possível remover o fundo da imagem selecionada.', 'Could not remove background from selected image.', 'No se pudo quitar el fondo de la imagen seleccionada.'));
+			}
+			kitCutoutByFile = { ...kitCutoutByFile, [targetItem.fileName]: cutoutBlob };
+			kitBgModified = true;
+			if (kitBgMode === 'solid' || kitBgMode === 'image') {
+				await applyKitBackgroundToAll(kitBgMode, kitBgSolidColor, kitBgCustomImg);
+			} else {
+				kitBgMode = 'remove';
+				previewShowTransparent = true;
+				await applyKitBackgroundToAll('remove', kitBgSolidColor, kitBgCustomImg);
+			}
+			statusMessage = appState.L(
+				`Fundo removido com IA em "${targetItem.fileName}"!`,
+				`Background removed with AI on "${targetItem.fileName}"!`,
+				`¡Fondo eliminado con IA en "${targetItem.fileName}"!`
+			);
+		} catch (e) {
+			errorMessage = toUserSafeError(e, appState.locale);
+		} finally {
+			kitBgRemovingAi = false;
+		}
+	}
+
+	async function handleKitUploadBgFile(e: Event) {
+		const input = e.currentTarget as HTMLInputElement;
+		const f = input.files?.[0];
+		if (!f) return;
+		try {
+			const safe = await resolveBrowserSafePreview(f, { maxDim: 2048 });
+			const url = safe?.url ?? URL.createObjectURL(f);
+			const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+				const el = new Image();
+				el.onload = () => resolve(el);
+				el.onerror = () => reject(new Error('Imagem de fundo inválida.'));
+				el.src = url;
+			});
+			kitBgCustomImg = img;
+			kitBgCustomName = f.name;
+			await applyKitBackgroundToAll('image', kitBgSolidColor, img);
+		} catch (err) {
+			errorMessage = toUserSafeError(err, appState.locale);
+		} finally {
+			input.value = '';
+		}
+	}
 
 	// Limpa a tela de pré-visualização ao trocar de seção no menu lateral
 	$effect(() => {
@@ -1270,6 +1435,7 @@
 		}
 		previewResult = result;
 		activePreviewItem = result.primary;
+		resetKitBgEditorState(result.gallery ?? []);
 		lastJson = result.rawMeta;
 		statusMessage = section === 'formatos' ? null : `${result.title}${chargeNotice}`;
 		void saveResultToLibraryAsync(result);
@@ -1299,37 +1465,50 @@
 		const rawZipKey = (previewResult?.rawMeta as { zipArchiveStorageKey?: string } | undefined)?.zipArchiveStorageKey;
 		const gallery = previewResult?.gallery ?? [];
 
+		const computeFinalGalleryItems = (): ProcessedPreviewItem[] => {
+			if (selectedPackFileNames.length === 0) return gallery;
+			const finalItems: ProcessedPreviewItem[] = [];
+			const grouped = new Map<string, ProcessedPreviewItem[]>();
+			for (const item of gallery) {
+				if (!isSelectablePackVariation(item)) {
+					finalItems.push(item);
+				} else {
+					const gk = getVariationGroupKey(item)!;
+					const list = grouped.get(gk) ?? [];
+					list.push(item);
+					grouped.set(gk, list);
+				}
+			}
+			for (const [, groupItems] of grouped.entries()) {
+				const pickedInGroup = groupItems.filter((it) => selectedPackFileNames.includes(it.fileName));
+				if (pickedInGroup.length > 0) {
+					for (const p of pickedInGroup) finalItems.push(p);
+				} else {
+					for (const all of groupItems) finalItems.push(all);
+				}
+			}
+			return finalItems;
+		};
+
+		if (kitBgModified && gallery.length > 0) {
+			packZipFiltering = true;
+			try {
+				const chosen = computeFinalGalleryItems();
+				const zipBlob = await buildClientZipBlob(
+					chosen.map((it) => ({ fileName: it.fileName, blob: it.blob }))
+				);
+				const outName = fileName.replace(/\.zip$/i, '') + `_${chosen.length}_arquivos.zip`;
+				await triggerProtectedDownload(zipBlob, outName);
+				return;
+			} finally {
+				packZipFiltering = false;
+			}
+		}
+
 		if (selectedPackFileNames.length > 0 && rawZipKey && appState.token && gallery.length > 0) {
 			packZipFiltering = true;
 			try {
-				// Regra por grupo de 3 variações (válida para todos os e-commerces atuais e futuros):
-				// - Imagens sem 3 variações (fixadas) vão SEMPRE no ZIP.
-				// - Para cada grupo de 3 variações: se o usuário selecionou >= 1 dele, inclui apenas as selecionadas daquele grupo;
-				//   se não selecionou NENHUMA daquele grupo, inclui TODAS as 3 daquele grupo no ZIP!
-				const finalFiles: string[] = [];
-				const grouped = new Map<string, ProcessedPreviewItem[]>();
-
-				for (const item of gallery) {
-					if (!isSelectablePackVariation(item)) {
-						finalFiles.push(item.fileName);
-					} else {
-						const gk = getVariationGroupKey(item)!;
-						const list = grouped.get(gk) ?? [];
-						list.push(item);
-						grouped.set(gk, list);
-					}
-				}
-
-				for (const [, groupItems] of grouped.entries()) {
-					const pickedInGroup = groupItems.filter((it) => selectedPackFileNames.includes(it.fileName));
-					if (pickedInGroup.length > 0) {
-						for (const p of pickedInGroup) finalFiles.push(p.fileName);
-					} else {
-						for (const all of groupItems) finalFiles.push(all.fileName);
-					}
-				}
-
-				const uniqueFinal = Array.from(new Set(finalFiles));
+				const uniqueFinal = Array.from(new Set(computeFinalGalleryItems().map((it) => it.fileName)));
 				const filteredName = fileName.replace(/\.zip$/i, '') + `_${uniqueFinal.length}_arquivos.zip`;
 				const filteredBlob = await api.filterEcommerceBundleZip(
 					appState.token,
@@ -1355,6 +1534,7 @@
 		previewResult = null;
 		activePreviewItem = null;
 		selectedPackFileNames = [];
+		resetKitBgEditorState([]);
 		statusMessage = null;
 	}
 
@@ -2742,7 +2922,7 @@
 								{#if previewResult.zipDownload}
 									<button
 										type="button"
-										class="btn btn-primary"
+										class="btn btn-primary desktop-only-zip-btn"
 										disabled={packZipFiltering}
 										onclick={() =>
 											previewResult?.zipDownload &&
@@ -2817,6 +2997,79 @@
 									</div>
 								</div>
 							{:else}
+								{#if section === 'ecommerce' && previewResult.gallery.length > 0}
+									<div class="kit-bg-editor-bar">
+										<div class="kit-bg-editor-head">
+											<strong>🎨 {appState.L('Editor de Fundo do Kit (pré-visualizado em todas as imagens)', 'Kit Background Editor (previewed across all images)', 'Editor de Fondo del Kit (previsualizado en todas las imágenes)')}</strong>
+											{#if kitBgBusy || kitBgRemovingAi}
+												<span class="badge mono">⏳ {appState.L('Aplicando...', 'Applying...', 'Aplicando...')}</span>
+											{/if}
+										</div>
+
+										<div class="kit-bg-editor-actions">
+											<button
+												type="button"
+												class="btn {kitBgMode === 'keep' ? 'btn-primary' : 'btn-secondary'}"
+												disabled={kitBgBusy || kitBgRemovingAi}
+												onclick={() => void applyKitBackgroundToAll('keep')}
+											>
+												🖼️ {appState.L('Manter Fundo', 'Keep Background', 'Mantener Fondo')}
+											</button>
+
+											<button
+												type="button"
+												class="btn {kitBgMode === 'remove' ? 'btn-primary' : 'btn-secondary'}"
+												class:btn-loading={kitBgRemovingAi}
+												disabled={kitBgBusy || kitBgRemovingAi}
+												onclick={() => void handleKitRemoveBackgroundPro()}
+											>
+												✂️ {appState.L('Remover Fundo', 'Remove Background', 'Quitar Fondo')}
+												{#if !isPaidOrAdminUser}
+													<span class="badge badge-paid" style="margin-left: 0.3rem; font-size: 0.66rem;">👑 PRO</span>
+												{/if}
+											</button>
+
+											<button
+												type="button"
+												class="btn {kitBgMode === 'solid' ? 'btn-primary' : 'btn-secondary'}"
+												disabled={kitBgBusy || kitBgRemovingAi}
+												onclick={() => void applyKitBackgroundToAll('solid', kitBgSolidColor)}
+											>
+												🎨 {appState.L('Fundo Sólido', 'Solid Color', 'Fondo Sólido')}
+											</button>
+
+											<button
+												type="button"
+												class="btn {kitBgMode === 'image' ? 'btn-primary' : 'btn-secondary'}"
+												disabled={kitBgBusy || kitBgRemovingAi}
+												onclick={() => kitBgCustomInput?.click()}
+											>
+												📤 {appState.L('Carregar Fundo', 'Upload Background', 'Cargar Fondo')}
+											</button>
+											<input
+												bind:this={kitBgCustomInput}
+												type="file"
+												accept="image/*"
+												style="display: none;"
+												onchange={(e) => void handleKitUploadBgFile(e)}
+											/>
+										</div>
+
+										{#if kitBgMode === 'solid'}
+											<div class="kit-bg-solid-row">
+												<ColorPalettePicker
+													value={kitBgSolidColor}
+													onSelect={(hex) => void applyKitBackgroundToAll('solid', hex)}
+												/>
+											</div>
+										{:else if kitBgMode === 'image' && kitBgCustomName}
+											<div class="muted" style="font-size: 0.76rem;">
+												✅ {appState.L('Fundo carregado:', 'Background loaded:', 'Fondo cargado:')} <strong>{kitBgCustomName}</strong>
+											</div>
+										{/if}
+									</div>
+								{/if}
+
 								{#if activePreviewItem.contentType.startsWith('image/') || activePreviewItem.fileName.endsWith('.ico')}
 									<div class="transparent-toggle-bar">
 										<label class="transparent-toggle-label">
@@ -2890,6 +3143,17 @@
 						{/if}
 
 						{#if previewResult.gallery.length > 1}
+							<div class="preview-thumbs-wrap" class:mobile-open={mobilePreviewThumbsOpen}>
+								<button
+									type="button"
+									class="mobile-thumbs-toggle-btn"
+									aria-expanded={mobilePreviewThumbsOpen}
+									onclick={() => (mobilePreviewThumbsOpen = !mobilePreviewThumbsOpen)}
+								>
+									<span>🖼️ {appState.L('Miniaturas da Pré-visualização', 'Preview Thumbnails', 'Miniaturas de Vista Previa')} ({previewResult.gallery.length})</span>
+									<span>{mobilePreviewThumbsOpen ? '▴' : '▾'}</span>
+								</button>
+								<div class="preview-thumbs-collapsible">
 							{#if hasSelectableVariationsInGallery}
 								<div class="pack-select-bar">
 									<span>
@@ -2947,6 +3211,31 @@
 										<span class="mono">{item.format?.toUpperCase() || item.fileName}</span>
 									</button>
 								{/each}
+							</div>
+								</div>
+							</div>
+						{/if}
+
+						{#if previewResult.zipDownload}
+							<div class="mobile-bottom-zip-bar">
+								<button
+									type="button"
+									class="btn btn-primary full"
+									style="padding: 0.9rem;"
+									disabled={packZipFiltering}
+									onclick={() =>
+										previewResult?.zipDownload &&
+										void triggerProtectedZipDownload(
+											previewResult.zipDownload.blobUrl,
+											previewResult.zipDownload.fileName
+										)}
+								>
+									{#if packZipFiltering}
+										⏳ {appState.L('Montando ZIP...', 'Building ZIP...', 'Creando ZIP...')}
+									{:else}
+										⬇️ {appState.L('Baixar Arquivo ZIP', 'Download ZIP File', 'Descargar Archivo ZIP')}
+									{/if}
+								</button>
 							</div>
 						{/if}
 					</section>
@@ -5242,6 +5531,74 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.65rem;
+	}
+
+	.kit-bg-editor-bar {
+		display: flex;
+		flex-direction: column;
+		gap: 0.6rem;
+		padding: 0.85rem 1rem;
+		border-radius: 14px;
+		border: 1px solid var(--border);
+		background: var(--surface-2);
+		margin-bottom: 0.75rem;
+	}
+
+	.kit-bg-editor-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+		font-size: 0.86rem;
+	}
+
+	.kit-bg-editor-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+
+	.kit-bg-solid-row {
+		padding-top: 0.25rem;
+	}
+
+	.mobile-thumbs-toggle-btn,
+	.mobile-bottom-zip-bar {
+		display: none;
+	}
+
+	@media (max-width: 900px) {
+		.desktop-only-zip-btn {
+			display: none !important;
+		}
+		.mobile-bottom-zip-bar {
+			display: block;
+			margin-top: 1rem;
+			padding-top: 0.75rem;
+			border-top: 1px solid var(--border);
+		}
+		.mobile-thumbs-toggle-btn {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			width: 100%;
+			padding: 0.78rem 1rem;
+			border-radius: 12px;
+			border: 1.5px solid var(--border);
+			background: var(--surface-2);
+			color: var(--text);
+			font-weight: 700;
+			font-size: 0.88rem;
+			margin-top: 0.75rem;
+		}
+		.preview-thumbs-wrap .preview-thumbs-collapsible {
+			display: none;
+			margin-top: 0.65rem;
+		}
+		.preview-thumbs-wrap.mobile-open .preview-thumbs-collapsible {
+			display: block;
+		}
 	}
 
 	.gallery-thumb {
