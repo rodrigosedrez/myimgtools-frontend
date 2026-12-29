@@ -3206,6 +3206,7 @@
 							{/if}
 							<div
 								class="preview-gallery"
+								class:ecom-large-gallery={section === 'ecommerce'}
 								oncontextmenu={(e) => e.preventDefault()}
 								ondragstart={(e) => e.preventDefault()}
 							>
@@ -3233,7 +3234,12 @@
 										{:else if hasSelectableVariationsInGallery}
 											<span class="pack-fixed-badge" title={appState.L('Sempre incluso no pack', 'Always included in pack', 'Siempre incluido en el pack')}>📌</span>
 										{/if}
-										<ProtectedPreviewCanvas blob={item.blob} alt={item.fileName} compact={true} />
+										<ProtectedPreviewCanvas
+											blob={item.blob}
+											alt={item.fileName}
+											compact={true}
+											tileHeight={section === 'ecommerce' ? 180 : undefined}
+										/>
 										<span class="mono">
 											{#if section === 'ecommerce' && item.width && item.height}
 												{item.width} × {item.height} px
@@ -5581,6 +5587,31 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.65rem;
+	}
+
+	.preview-gallery.ecom-large-gallery {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+		gap: 0.9rem;
+		width: 100%;
+	}
+
+	.preview-gallery.ecom-large-gallery .gallery-thumb {
+		width: 100%;
+		padding: 0.7rem;
+		gap: 0.55rem;
+		font-size: 0.82rem;
+	}
+
+	@media (max-width: 640px) {
+		.preview-gallery.ecom-large-gallery {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: 0.7rem;
+		}
+		.preview-gallery.ecom-large-gallery .gallery-thumb {
+			padding: 0.55rem;
+			font-size: 0.78rem;
+		}
 	}
 
 	.kit-bg-editor-bar {

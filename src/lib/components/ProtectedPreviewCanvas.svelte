@@ -10,12 +10,14 @@
 		blob,
 		alt = '',
 		compact = false,
-		maxHeight = 480
+		maxHeight = 480,
+		tileHeight
 	}: {
 		blob: Blob | null | undefined;
 		alt?: string;
 		compact?: boolean;
 		maxHeight?: number;
+		tileHeight?: number;
 	} = $props();
 
 	let canvasEl: HTMLCanvasElement | null = $state(null);
@@ -65,7 +67,7 @@
 				}
 
 				// Limita resolução interna no canvas de pré-visualização mantendo nitidez
-				const maxDim = compact ? 240 : 1600;
+				const maxDim = compact ? Math.max(240, (tileHeight ?? 0) * 2) : 1600;
 				const ratio = Math.min(1, maxDim / Math.max(srcW, srcH));
 				const targetW = Math.max(1, Math.round(srcW * ratio));
 				const targetH = Math.max(1, Math.round(srcH * ratio));
@@ -110,6 +112,7 @@
 <div
 	class="protected-wrap"
 	class:compact
+	style={compact && tileHeight ? `height: ${tileHeight}px;` : ''}
 	role="img"
 	aria-label={alt}
 	oncontextmenu={blockEvent}
@@ -123,7 +126,7 @@
 		<canvas
 			bind:this={canvasEl}
 			class="protected-canvas"
-			style={compact ? '' : `max-height: ${maxHeight}px;`}
+			style={compact ? (tileHeight ? `max-height: ${tileHeight - 4}px;` : '') : `max-height: ${maxHeight}px;`}
 		></canvas>
 		<div
 			class="protected-shield"
