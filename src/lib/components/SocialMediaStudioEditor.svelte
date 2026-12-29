@@ -909,9 +909,9 @@
 			await appState.chargePremiumCredits(audioCost, `Áudio IA Estúdio Pro (${ttsText.trim().length} chars)`, 'social_tts_pro');
 			closeMicRecorder();
 			studioInfo = appState.L(
-				`Áudio de alta qualidade gerado com IA (-${audioCost} créditos)!`,
-				`High-quality AI audio generated (-${audioCost} credits)!`,
-				`¡Audio de alta calidad generado con IA (-${audioCost} créditos)!`
+				'Áudio de alta qualidade gerado com IA!',
+				'High-quality AI audio generated!',
+				'¡Audio de alta calidad generado con IA!'
 			);
 		} catch (err) {
 			studioError = toUserSafeError(err, appState.locale);
@@ -1039,9 +1039,9 @@
 			audioLayers = [...audioLayers];
 			await appState.chargePremiumCredits(audioCost, `Troca de Narrador IA Pro (${savedScript.length || 0} chars)`, 'social_voice_pro');
 			studioInfo = appState.L(
-				`Narrador atualizado com sucesso (-${audioCost} créditos)!`,
-				`Narrator updated successfully (-${audioCost} credits)!`,
-				`¡Narrador actualizado con éxito (-${audioCost} créditos)!`
+				'Narrador atualizado com sucesso!',
+				'Narrator updated successfully!',
+				'¡Narrador actualizado con éxito!'
 			);
 		} catch (err) {
 			studioError = toUserSafeError(err, appState.locale);
@@ -1107,9 +1107,9 @@
 			await appState.chargePremiumCredits(PRO_VIDEO_CREDITS, 'Vídeo Curto IA Cinema Pro (Social Mídia)', 'social_video_pro');
 			closeCameraRecorder();
 			studioInfo = appState.L(
-				`Vídeo curto cinematográfico gerado com IA (-${PRO_VIDEO_CREDITS} créditos)!`,
-				`Cinematic short AI video generated (-${PRO_VIDEO_CREDITS} credits)!`,
-				`¡Video corto cinematográfico generado con IA (-${PRO_VIDEO_CREDITS} créditos)!`
+				'Vídeo curto cinematográfico gerado com IA!',
+				'Cinematic short AI video generated!',
+				'¡Video corto cinematográfico generado con IA!'
 			);
 		} catch (err) {
 			studioError = toUserSafeError(err, appState.locale);
@@ -2400,12 +2400,12 @@
 							<img src={bgImageUrl} alt="Background" class="stage-media-bg" draggable="false" />
 						{/if}
 
-						{#each visualLayers as layer}
+						{#each visualLayers as layer, layerIdx (layer.id)}
 							{#if layer.visible}
 								<div
 									class="social-item"
 									class:selected={selectedId === layer.id}
-									style="left:{layer.x}%; top:{layer.y}%; opacity:{layer.opacity / 100}; transform: translate(-50%,-50%) rotate({layer.rotation}deg);"
+									style="left:{layer.x}%; top:{layer.y}%; z-index: {10 + layerIdx}; opacity:{layer.opacity / 100}; transform: translate(-50%,-50%) rotate({layer.rotation}deg);"
 									role="button"
 									tabindex="0"
 									onpointerdown={(e) => startDrag(layer, e)}

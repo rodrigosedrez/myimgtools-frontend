@@ -273,6 +273,7 @@
 	]);
 
 	let selectedId = $state<string>('background');
+	let previewWhiteBg = $state(false);
 	let layersPanelOpen = $state(false);
 	let dragReorderId = $state<string | null>(null);
 	let dragOverLayerId = $state<string | null>(null);
@@ -440,8 +441,8 @@
 			layers = nextLayers;
 			selectedId = nextLayers.find((l) => l.kind === 'image')?.id ?? nextLayers[0]?.id ?? 'background';
 
-			const charge = await appState.registerProjectModification('Estrutura de Flyer IA', 'ai', 'flyer_plan');
-			studioInfo = `${plan.note} · ${charge.notice}`;
+			await appState.registerProjectModification('Estrutura de Flyer IA', 'ai', 'flyer_plan');
+			studioInfo = plan.note;
 		} catch (err) {
 			studioError = toUserSafeError(err, appState.locale);
 		} finally {
@@ -728,7 +729,7 @@
 			cornerRadius: shapeType === 'badge' ? 100 : 18,
 			visible: true
 		};
-		layers = [newLayer, ...layers];
+		layers = [...layers, newLayer];
 		selectedId = newLayer.id;
 	}
 
@@ -854,7 +855,7 @@
 				5,
 				'Flyers: Fundo gerado com IA (Google Gemini)'
 			);
-			studioInfo = `Fundo gerado (${res.providerUsed})! · ${charge.notice}`;
+			studioInfo = `Fundo gerado (${res.providerUsed})!`;
 		} catch (err) {
 			studioError = toUserSafeError(err, appState.locale);
 		} finally {
@@ -901,7 +902,7 @@
 				5,
 				`Flyers: Camada "${layer.name}" gerada com IA (Google Gemini)`
 			);
-			studioInfo = `Camada "${layer.name}" gerada (${res.providerUsed})! · ${charge.notice}`;
+			studioInfo = `Camada "${layer.name}" gerada (${res.providerUsed})!`;
 		} catch (err) {
 			studioError = toUserSafeError(err, appState.locale);
 		} finally {
@@ -964,15 +965,15 @@
 				layer.imgUrl = res.primary.blobUrl;
 				layer.bgRemoved = true;
 				layers = [...layers];
-				const charge = await appState.chargeDirectOperationCredits(
+				await appState.chargeDirectOperationCredits(
 					'ai.remove_background_local',
 					2,
 					`Flyers: Remoção de fundo IA (${layer.name})`
 				);
 				studioInfo = appState.L(
-					`Fundo removido em "${layer.name}"! Use a caixa de seleção para alternar entre a versão sem fundo e a original. · ${charge.notice}`,
-					`Background removed on "${layer.name}"! Use the checkbox to switch between cutout and original versions. · ${charge.notice}`,
-					`¡Fondo eliminado en "${layer.name}"! Usa la casilla para alternar entre la versión sin fondo y la original. · ${charge.notice}`
+					`Fundo removido em "${layer.name}"! Use a caixa de seleção para alternar entre a versão sem fundo e a original.`,
+					`Background removed on "${layer.name}"! Use the checkbox to switch between cutout and original versions.`,
+					`¡Fondo eliminado en "${layer.name}"! Usa la casilla para alternar entre la versión sin fondo y la original.`
 				);
 			}
 		} catch (err) {
@@ -1365,7 +1366,7 @@
 				2,
 				`Criação de Flyer (${canvasW}×${canvasH})`
 			);
-			studioInfo = `Flyer criado! · ${flyerCharge.notice}`;
+			studioInfo = appState.L('Flyer criado!', 'Flyer created!', '¡Flyer creado!');
 		} catch (err) {
 			studioError = toUserSafeError(err, appState.locale);
 			return;
@@ -2120,7 +2121,7 @@
 					bind:this={stageEl}
 					bind:clientWidth={stageRenderW}
 					class="flyer-stage ratio-{stageOrientation}"
-					style="aspect-ratio: {canvasW} / {canvasH}; --stage-ratio: {canvasW / canvasH}; background: {bgImageUrl ? '#0b0f19' : bgGradient};"
+					style="aspect-ratio: {canvasW} / {canvasH}; --stage-ratio: {canvasW / canvasH}; background: {previewWhiteBg ? '#FFFFFF' : (bgImageUrl ? '#0b0f19' : bgGradient)};"
 					role="application"
 					aria-label="Palco de Edição de Flyer"
 					onpointermove={onPointerMoveStage}
@@ -2162,7 +2163,7 @@
 						</defs>
 					</svg>
 
-					{#if bgImageUrl}
+					{#if bgImageUrl && !previewWhiteBg}
 						<img
 							src={bgImageUrl}
 							alt="Fundo"
@@ -2195,7 +2196,7 @@
 						{/if}
 					{/if}
 
-					{#each layers as layer}
+					{#each layers as layer, layerIdx (layer.id)}
 						{#if layer.visible}
 							{#if layer.kind === 'shape'}
 								{@const shapeCr = layer.cornerRadius ?? (layer.shapeType === 'circle' || layer.shapeType === 'badge' ? 100 : 20)}
@@ -2203,7 +2204,7 @@
 								<div
 									class="flyer-item flyer-shape shape-{layer.shapeType}"
 									class:selected={selectedId === layer.id}
-									style="left:{layer.x}%; top:{layer.y}%; width:{shapeCs === 'oval' && shapeCr >= 100 ? layer.scale * 0.72 : (layer.shapeType === 'ribbon' ? layer.scale : layer.scale * 0.8)}%; height:{shapeCs === 'oval' && shapeCr >= 100 ? 'auto' : (layer.shapeType === 'ribbon' ? '9%' : layer.scale * 0.65 + '%')}; {shapeCs === 'oval' && shapeCr >= 100 ? 'aspect-ratio: 1 / 1;' : ''} {buildCornerCss(shapeCs, shapeCr)} background:{layer.fillColor}; border-color:{layer.strokeColor}; opacity:{layer.opacity / 100}; transform: translate(-50%,-50%) rotate({layer.rotation}deg);"
+									style="left:{layer.x}%; top:{layer.y}%; z-index: {10 + layerIdx}; width:{shapeCs === 'oval' && shapeCr >= 100 ? layer.scale * 0.72 : (layer.shapeType === 'ribbon' ? layer.scale : layer.scale * 0.8)}%; height:{shapeCs === 'oval' && shapeCr >= 100 ? 'auto' : (layer.shapeType === 'ribbon' ? '9%' : layer.scale * 0.65 + '%')}; {shapeCs === 'oval' && shapeCr >= 100 ? 'aspect-ratio: 1 / 1;' : ''} {buildCornerCss(shapeCs, shapeCr)} background:{layer.fillColor}; border-color:{layer.strokeColor}; opacity:{layer.opacity / 100}; transform: translate(-50%,-50%) rotate({layer.rotation}deg);"
 									role="button"
 									tabindex="0"
 									onpointerdown={(e) => startDrag(layer, e)}
@@ -2244,7 +2245,7 @@
 								<div
 									class="flyer-item flyer-image"
 									class:selected={selectedId === layer.id}
-									style="left:{layer.x}%; top:{layer.y}%; opacity:{layer.opacity / 100}; transform: translate(-50%,-50%) rotate({layer.rotation}deg) scale({layer.scale / 100});"
+									style="left:{layer.x}%; top:{layer.y}%; z-index: {10 + layerIdx}; opacity:{layer.opacity / 100}; transform: translate(-50%,-50%) rotate({layer.rotation}deg) scale({layer.scale / 100});"
 									role="button"
 									tabindex="0"
 									onpointerdown={(e) => startDrag(layer, e)}
@@ -2327,7 +2328,7 @@
 								<div
 									class="flyer-item flyer-text"
 									class:selected={selectedId === layer.id}
-									style="left:{layer.x}%; top:{layer.y}%; opacity:{layer.opacity / 100}; transform: translate(-50%,-50%) rotate({layer.rotation}deg); font-family:'{layer.fontFamily}',sans-serif; font-size: {Math.max(10, Math.round(layer.fontSize * stageScale))}px; font-weight:{layer.fontWeight}; letter-spacing:{(layer.letterSpacing * stageScale).toFixed(1)}px; text-align:{layer.textAlign}; color:{layer.color}; background:{layer.bgColor}; {buildCornerCss(layer.cornerStyle, textCr)} text-shadow:{layer.shadow ? '0 4px 12px rgba(0,0,0,0.65)' : 'none'};"
+									style="left:{layer.x}%; top:{layer.y}%; z-index: {10 + layerIdx}; opacity:{layer.opacity / 100}; transform: translate(-50%,-50%) rotate({layer.rotation}deg); font-family:'{layer.fontFamily}',sans-serif; font-size: {Math.max(10, Math.round(layer.fontSize * stageScale))}px; font-weight:{layer.fontWeight}; letter-spacing:{(layer.letterSpacing * stageScale).toFixed(1)}px; text-align:{layer.textAlign}; color:{layer.color}; background:{layer.bgColor}; {buildCornerCss(layer.cornerStyle, textCr)} text-shadow:{layer.shadow ? '0 4px 12px rgba(0,0,0,0.65)' : 'none'};"
 									role="button"
 									tabindex="0"
 									onpointerdown={(e) => startDrag(layer, e)}
@@ -2372,9 +2373,15 @@
 				</div>
 			</div>
 
-			<!-- RODAPÉ DO PALCO: DIMENSÕES E FINALIZAÇÃO -->
+			<!-- RODAPÉ DO PALCO: DIMENSÕES, FUNDO BRANCO DO PREVIEW E FINALIZAÇÃO -->
 			<div class="flyer-stage-footer">
-				<span class="badge mono">{canvasW} × {canvasH} px</span>
+				<div class="flyer-footer-left">
+					<span class="badge mono">{canvasW} × {canvasH} px</span>
+					<label class="f-check-inline">
+						<input type="checkbox" bind:checked={previewWhiteBg} />
+						<span>{appState.L('Fundo branco no preview', 'White preview background', 'Fondo blanco en vista previa')}</span>
+					</label>
+				</div>
 				<div class="flyer-footer-actions desktop-only-finalize-btn">
 					<button type="button" class="btn btn-primary" onclick={renderAndExportFlyer}>
 						✨ {appState.L('Finalizar & Pré-visualizar', 'Finish & Preview', 'Finalizar y Previsualizar')}
@@ -3377,6 +3384,25 @@
 	}
 	.mobile-bottom-finalize-bar {
 		display: none;
+	}
+	.flyer-footer-left {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		flex-wrap: wrap;
+	}
+	.f-check-inline {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		font-size: 0.78rem;
+		font-weight: 600;
+		color: var(--text-muted);
+		cursor: pointer;
+	}
+	.f-check-inline input[type='checkbox'] {
+		width: auto;
+		margin: 0;
 	}
 	@media (max-width: 900px) {
 		.desktop-only-finalize-btn {

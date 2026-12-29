@@ -1529,19 +1529,18 @@
 					: section === 'formatos'
 						? 'converter'
 						: 'normal';
-			const charge = await appState.registerProjectModification(
+			await appState.registerProjectModification(
 				result.title,
 				kind,
 				undefined,
 				customCreditCost
 			);
-			chargeNotice = ` · ${charge.notice}`;
 		}
 		previewResult = result;
 		activePreviewItem = result.primary;
 		resetKitBgEditorState(result.gallery ?? []);
 		lastJson = result.rawMeta;
-		statusMessage = section === 'formatos' ? null : `${result.title}${chargeNotice}`;
+		statusMessage = section === 'formatos' ? null : result.title;
 		void saveResultToLibraryAsync(result);
 	}
 

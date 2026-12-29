@@ -412,8 +412,8 @@
 
 			layers = nextLayers;
 			selectedId = nextLayers[0]?.id ?? 'background';
-			const charge = await appState.registerProjectModification('Thumbnail IA em camadas', 'ai', 'plan');
-			studioInfo = `IA fatorou em ${plan.subjects.length} camada(s) de personagem/imagem + ${plan.texts.length} texto(s) + fundo (${plan.engineUsed}) · ${charge.notice}`;
+			await appState.registerProjectModification('Thumbnail IA em camadas', 'ai', 'plan');
+			studioInfo = `IA fatorou em ${plan.subjects.length} camada(s) de personagem/imagem + ${plan.texts.length} texto(s) + fundo (${plan.engineUsed})`;
 		} catch (err) {
 			studioError = toUserSafeError(err, appState.locale);
 		} finally {
@@ -740,8 +740,8 @@
 			});
 			bgImageUrl = res.blobUrl;
 			bgPromptLabel = query;
-			const charge = await appState.registerProjectModification('Cena de fundo IA', 'ai', 'background');
-			studioInfo = `Cena de fundo gerada (${res.providerUsed}) · ${charge.notice}`;
+			await appState.registerProjectModification('Cena de fundo IA', 'ai', 'background');
+			studioInfo = `Cena de fundo gerada (${res.providerUsed})`;
 			if (res.storageKey) {
 				void api.saveLibraryItem(token, {
 					category: 'thumbnails',
@@ -794,8 +794,8 @@
 			layer.imgUrl = res.blobUrl;
 			layer.originalImgUrl = res.blobUrl;
 			layer.bgRemoved = res.backgroundRemoved;
-			const charge = await appState.registerProjectModification(`Camada IA: ${layer.name}`, 'ai', layer.id);
-			studioInfo = `Imagem gerada para "${layer.name}" (${res.providerUsed}) · ${charge.notice}`;
+			await appState.registerProjectModification(`Camada IA: ${layer.name}`, 'ai', layer.id);
+			studioInfo = `Imagem gerada para "${layer.name}" (${res.providerUsed})`;
 			if (res.storageKey) {
 				void api.saveLibraryItem(token, {
 					category: 'thumbnails',
@@ -848,11 +848,11 @@
 				layer.file = transparentFile;
 				layer.imgUrl = res.primary.blobUrl;
 				layer.bgRemoved = true;
-				const charge = await appState.registerProjectModification(`Remoção de fundo: ${layer.name}`, 'ai', layer.id, 2);
+				await appState.registerProjectModification(`Remoção de fundo: ${layer.name}`, 'ai', layer.id, 2);
 				studioInfo = appState.L(
-					`Fundo removido com transparência real em "${layer.name}"! Use a caixa de seleção para alternar entre a versão sem fundo e a original. · ${charge.notice}`,
-					`Background removed on "${layer.name}"! Use the checkbox to toggle between cutout and original versions. · ${charge.notice}`,
-					`¡Fondo eliminado en "${layer.name}"! Usa la casilla para alternar entre la versión sin fondo y la original. · ${charge.notice}`
+					`Fundo removido com transparência real em "${layer.name}"! Use a caixa de seleção para alternar entre a versão sem fundo e a original.`,
+					`Background removed on "${layer.name}"! Use the checkbox to toggle between cutout and original versions.`,
+					`¡Fondo eliminado en "${layer.name}"! Usa la casilla para alternar entre la versión sin fondo y la original.`
 				);
 			}
 		} catch (err) {
@@ -1801,14 +1801,14 @@
 					/>
 				{/if}
 
-				{#each layers as layer}
+				{#each layers as layer, layerIdx (layer.id)}
 					{#if layer.visible}
 						{#if layer.kind === 'image'}
 							<div
 								class="stage-item stage-image-item"
 								class:selected={selectedId === layer.id}
 								class:is-interacting={interactionMode !== null && activeLayerId === layer.id}
-								style="left:{layer.x}%; top:{layer.y}%; transform: translate(-50%, -50%) rotate({layer.rotation}deg) scale({layer.scale / 100}); opacity: {layer.opacity / 100};"
+								style="left:{layer.x}%; top:{layer.y}%; z-index: {10 + layerIdx}; transform: translate(-50%, -50%) rotate({layer.rotation}deg) scale({layer.scale / 100}); opacity: {layer.opacity / 100};"
 								role="button"
 								tabindex="0"
 								onpointerdown={(e) => startDragLayer(layer, e)}
@@ -1892,7 +1892,7 @@
 								class="stage-item stage-text-item preset-{layer.preset}"
 								class:selected={selectedId === layer.id}
 								class:is-interacting={interactionMode !== null && activeLayerId === layer.id}
-								style="left:{layer.x}%; top:{layer.y}%; transform: translate(-50%, -50%) rotate({layer.rotation}deg); font-family: '{layer.fontFamily}', sans-serif; font-size: clamp(16px, {layer.fontSize / 16}vw, {layer.fontSize * 0.72}px); color: {layer.color}; --pill-bg: {layer.bgColor}; --stroke-c: {layer.strokeColor}; {buildCornerCss(layer.cornerStyle, thumbCr)}"
+								style="left:{layer.x}%; top:{layer.y}%; z-index: {10 + layerIdx}; transform: translate(-50%, -50%) rotate({layer.rotation}deg); font-family: '{layer.fontFamily}', sans-serif; font-size: clamp(16px, {layer.fontSize / 16}vw, {layer.fontSize * 0.72}px); color: {layer.color}; --pill-bg: {layer.bgColor}; --stroke-c: {layer.strokeColor}; {buildCornerCss(layer.cornerStyle, thumbCr)}"
 								role="button"
 								tabindex="0"
 								onpointerdown={(e) => startDragLayer(layer, e)}

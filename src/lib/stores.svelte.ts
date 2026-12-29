@@ -603,9 +603,7 @@ class AppState {
 				remainingFreeInCycle: remaining,
 				totalEditsInProject: nextTotal,
 				creditsSpentInProject: this.projectCreditsSpent,
-				notice: isAi
-					? `Tentativa IA ${nextCount}/${cycleLimit} (0 créditos gastos · faltam ${remaining} ajuste(s) para ${creditCost} créditos).`
-					: `Tentativa ${nextCount}/${cycleLimit} (0 créditos gastos · faltam ${remaining} ajuste(s) para ${creditCost} crédito(s)).`
+				notice: ''
 			};
 		}
 
@@ -686,7 +684,7 @@ class AppState {
 			remainingFreeInCycle: cycleLimit,
 			totalEditsInProject: nextTotal,
 			creditsSpentInProject: this.projectCreditsSpent,
-			notice: `${cycleLimit}ª tentativa concluída! ${creditCost} crédito(s) consumido(s) (saldo atual: ${this.user?.creditBalance ?? '—'} créditos).`
+			notice: ''
 		};
 	}
 
