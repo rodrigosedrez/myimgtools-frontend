@@ -17,9 +17,12 @@
 	} from '$lib/frameClipping';
 	import {
 		blobToFileSafe,
+		clearAutoDraft,
 		deleteStudioProject,
 		generateStudioProjectId,
 		listStudioProjects,
+		loadAutoDraft,
+		saveAutoDraft,
 		saveStudioProject,
 		urlToSerializableBlob,
 		type SavedStudioProject
@@ -1635,6 +1638,159 @@
 		await deleteStudioProject(id);
 		await refreshSavedProjects();
 	}
+
+	let autoDraftReady = false;
+	let autoDraftTimer: ReturnType<typeof setTimeout> | null = null;
+	let autoDraftSaving = false;
+
+	async function persistSocialAutoDraft() {
+		if (!autoDraftReady || autoDraftSaving) return;
+		autoDraftSaving = true;
+		try {
+			const bgBlob = await urlToSerializableBlob(bgImageUrl);
+			const frameChildBlobs: Record<string, Blob> = {};
+			const serializedVisuals = await Promise.all(
+				visualLayers.map(async (l, idx) =>
+					l.kind === 'image'
+						? {
+								...l,
+								file: null,
+								imgUrl: null,
+								frameChildren: serializeFrameChildren(l.frameChildren, `sm_auto_${idx}`, frameChildBlobs),
+								imageBlob: l.file ? l.file : await urlToSerializableBlob(l.imgUrl),
+								fileName: l.file?.name || `${l.name}.png`
+							}
+						: { ...l }
+				)
+			);
+			const serializedVideo = videoLayer
+				? {
+						...videoLayer,
+						file: null,
+						videoUrl: '',
+						videoBlob: videoLayer.file ? videoLayer.file : await urlToSerializableBlob(videoLayer.videoUrl),
+						fileName: videoLayer.file?.name || `${videoLayer.name}.mp4`
+					}
+				: null;
+			const serializedAudios = await Promise.all(
+				audioLayers.map(async (a) => ({
+					...a,
+					file: null,
+					audioUrl: '',
+					audioBlob: a.file ? a.file : await urlToSerializableBlob(a.audioUrl),
+					fileName: a.file?.name || `${a.name}.mp3`
+				}))
+			);
+			await saveAutoDraft('social', appState.user?.id || 'guest', {
+				projectId: currentProjectId,
+				projectTitle,
+				formatChosen,
+				canvasW,
+				canvasH,
+				totalDurationSec,
+				bgGradient,
+				bgPrompt,
+				bgBlob,
+				frameChildBlobs,
+				visualLayers: serializedVisuals,
+				videoLayer: serializedVideo,
+				audioLayers: serializedAudios
+			});
+		} catch {
+			// ignora falha silenciosa
+		} finally {
+			autoDraftSaving = false;
+		}
+	}
+
+	$effect(() => {
+		const _sig = JSON.stringify({
+			t: projectTitle,
+			fc: formatChosen,
+			w: canvasW,
+			h: canvasH,
+			d: totalDurationSec,
+			bg: bgGradient,
+			bgu: Boolean(bgImageUrl),
+			vl: visualLayers.map((l) =>
+				l.kind === 'image'
+					? [l.id, l.x, l.y, l.scale, l.rotation, l.opacity, l.visible, l.brightness, l.contrast, l.gamma, Boolean(l.imgUrl), l.frameChildren?.length || 0]
+					: [l.id, l.text, l.x, l.y, l.fontSize, l.color, l.bgColor, l.rotation, l.visible, l.cornerRadius]
+			),
+			vid: videoLayer ? [videoLayer.id, videoLayer.name, videoLayer.visible] : null,
+			aud: audioLayers.map((a) => [a.id, a.name, a.volume, a.trimStartSec, a.trimEndSec])
+		});
+		if (!autoDraftReady) return;
+		if (autoDraftTimer) clearTimeout(autoDraftTimer);
+		autoDraftTimer = setTimeout(() => {
+			void persistSocialAutoDraft();
+		}, 1600);
+	});
+
+	onMount(() => {
+		let active = true;
+		void (async () => {
+			try {
+				const st = await loadAutoDraft<any>('social', appState.user?.id || 'guest');
+				if (active && st && Array.isArray(st.visualLayers)) {
+					if (st.projectId) currentProjectId = st.projectId;
+					if (st.projectTitle) projectTitle = st.projectTitle;
+					if (typeof st.formatChosen === 'boolean') formatChosen = st.formatChosen;
+					if (st.canvasW) canvasW = st.canvasW;
+					if (st.canvasH) canvasH = st.canvasH;
+					if (st.totalDurationSec) totalDurationSec = st.totalDurationSec;
+					if (st.bgGradient) bgGradient = st.bgGradient;
+					if (typeof st.bgPrompt === 'string') bgPrompt = st.bgPrompt;
+					bgImageUrl = st.bgBlob ? URL.createObjectURL(st.bgBlob) : null;
+					visualLayers = st.visualLayers.map((l: any) => {
+						if (l.kind === 'image') {
+							const file = blobToFileSafe(l.imageBlob, l.fileName || 'imagem.png');
+							return {
+								...l,
+								file,
+								imgUrl: file ? URL.createObjectURL(file) : null,
+								isFrame: Boolean(l.isFrame),
+								frameChildren: restoreFrameChildren(l.frameChildren, st.frameChildBlobs || {})
+							};
+						}
+						return { ...l, cornerRadius: l.cornerRadius ?? 20 };
+					});
+					if (st.videoLayer && st.videoLayer.videoBlob) {
+						const vf = blobToFileSafe(st.videoLayer.videoBlob, st.videoLayer.fileName || 'video.mp4', 'video/mp4');
+						videoLayer = vf ? { ...st.videoLayer, file: vf, videoUrl: URL.createObjectURL(vf) } : null;
+					}
+					if (Array.isArray(st.audioLayers)) {
+						audioLayers = st.audioLayers
+							.map((a: any) => {
+								const af = blobToFileSafe(a.audioBlob, a.fileName || 'audio.mp3', 'audio/mpeg');
+								if (!af) return null;
+								return { ...a, file: af, audioUrl: URL.createObjectURL(af) };
+							})
+							.filter(Boolean);
+					}
+					selectedId = visualLayers[0]?.id ?? 'background';
+				}
+			} finally {
+				autoDraftReady = true;
+			}
+		})();
+
+		const onVis = () => {
+			if (document.visibilityState === 'hidden') void persistSocialAutoDraft();
+		};
+		const onHide = () => {
+			void persistSocialAutoDraft();
+		};
+		document.addEventListener('visibilitychange', onVis);
+		window.addEventListener('pagehide', onHide);
+		return () => {
+			active = false;
+			if (autoDraftTimer) clearTimeout(autoDraftTimer);
+			void persistSocialAutoDraft();
+			document.removeEventListener('visibilitychange', onVis);
+			window.removeEventListener('pagehide', onHide);
+		};
+	});
 	let interactionMode = $state<'drag' | 'rotate' | 'resize' | null>(null);
 	let dragOrigScale = 60;
 	let dragOrigFontSize = 48;

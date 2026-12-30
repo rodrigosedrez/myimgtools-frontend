@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { api, toUserSafeError, type FlyerLayerPlan, type ProcessedPreviewResult } from '$lib/api';
 	import LibraryImagePickerModal from '$lib/components/LibraryImagePickerModal.svelte';
 	import StockGalleryModal from '$lib/components/StockGalleryModal.svelte';
@@ -24,9 +25,12 @@
 	} from '$lib/frameClipping';
 	import {
 		blobToFileSafe,
+		clearAutoDraft,
 		deleteStudioProject,
 		generateStudioProjectId,
 		listStudioProjects,
+		loadAutoDraft,
+		saveAutoDraft,
 		saveStudioProject,
 		urlToSerializableBlob,
 		type SavedStudioProject
@@ -611,6 +615,153 @@
 		await deleteStudioProject(id);
 		await refreshSavedProjects();
 	}
+
+	let autoDraftReady = false;
+	let autoDraftTimer: ReturnType<typeof setTimeout> | null = null;
+	let autoDraftSaving = false;
+
+	async function persistFlyerAutoDraft() {
+		if (!autoDraftReady || autoDraftSaving) return;
+		autoDraftSaving = true;
+		try {
+			const bgBlob = await urlToSerializableBlob(bgImageUrl);
+			const frameChildBlobs: Record<string, Blob> = {};
+			const serializedLayers = await Promise.all(
+				layers.map(async (l, idx) =>
+					l.kind === 'image'
+						? {
+								...l,
+								file: null,
+								originalFile: null,
+								cutoutFile: null,
+								imgUrl: null,
+								frameChildren: serializeFrameChildren(l.frameChildren, `fl_auto_${idx}`, frameChildBlobs),
+								imageBlob: l.file ? l.file : await urlToSerializableBlob(l.imgUrl),
+								fileName: l.file?.name || `${l.name}.png`
+							}
+						: { ...l }
+				)
+			);
+			await saveAutoDraft('flyer', appState.user?.id || 'guest', {
+				projectId: currentProjectId,
+				projectTitle,
+				formatChosen,
+				canvasW,
+				canvasH,
+				bgGradient,
+				bgBlob,
+				bgBrightness,
+				bgContrast,
+				bgGamma,
+				bgX,
+				bgY,
+				bgScale,
+				bgLocked,
+				primaryColor,
+				secondaryColor,
+				flyerPrompt,
+				frameChildBlobs,
+				layers: serializedLayers
+			});
+		} catch {
+			// ignora falha silenciosa
+		} finally {
+			autoDraftSaving = false;
+		}
+	}
+
+	$effect(() => {
+		const _sig = JSON.stringify({
+			t: projectTitle,
+			fc: formatChosen,
+			w: canvasW,
+			h: canvasH,
+			bg: bgGradient,
+			bgu: Boolean(bgImageUrl),
+			bb: bgBrightness,
+			bc: bgContrast,
+			bgm: bgGamma,
+			bx: bgX,
+			by: bgY,
+			bs: bgScale,
+			ls: layers.map((l) =>
+				l.kind === 'image'
+					? [l.id, l.x, l.y, l.scale, l.rotation, l.opacity, l.visible, l.brightness, l.contrast, l.gamma, l.cornerRadius, l.cornerStyle, Boolean(l.imgUrl), l.frameChildren?.length || 0]
+					: l.kind === 'text'
+						? [l.id, l.text, l.x, l.y, l.fontSize, l.color, l.bgColor, l.rotation, l.visible, l.uppercase, l.cornerRadius, l.cornerStyle]
+						: [l.id, l.x, l.y, l.w, l.h, l.fillColor, l.rotation, l.visible, l.cornerRadius, l.cornerStyle]
+			)
+		});
+		if (!autoDraftReady) return;
+		if (autoDraftTimer) clearTimeout(autoDraftTimer);
+		autoDraftTimer = setTimeout(() => {
+			void persistFlyerAutoDraft();
+		}, 1600);
+	});
+
+	onMount(() => {
+		let active = true;
+		void (async () => {
+			try {
+				const st = await loadAutoDraft<any>('flyer', appState.user?.id || 'guest');
+				if (active && st && Array.isArray(st.layers)) {
+					if (st.projectId) currentProjectId = st.projectId;
+					if (st.projectTitle) projectTitle = st.projectTitle;
+					if (typeof st.formatChosen === 'boolean') formatChosen = st.formatChosen;
+					if (st.canvasW) canvasW = st.canvasW;
+					if (st.canvasH) canvasH = st.canvasH;
+					if (st.bgGradient) bgGradient = st.bgGradient;
+					bgImageUrl = st.bgBlob ? URL.createObjectURL(st.bgBlob) : null;
+					bgBrightness = st.bgBrightness ?? 100;
+					bgContrast = st.bgContrast ?? 100;
+					bgGamma = st.bgGamma ?? 1;
+					bgX = st.bgX ?? 50;
+					bgY = st.bgY ?? 50;
+					bgScale = st.bgScale ?? 100;
+					bgLocked = st.bgLocked ?? true;
+					if (st.primaryColor) primaryColor = st.primaryColor;
+					if (st.secondaryColor) secondaryColor = st.secondaryColor;
+					if (typeof st.flyerPrompt === 'string') flyerPrompt = st.flyerPrompt;
+					layers = st.layers.map((l: any) => {
+						if (l.kind === 'image') {
+							const file = blobToFileSafe(l.imageBlob, l.fileName || 'imagem.png');
+							return {
+								...l,
+								file,
+								originalFile: file,
+								imgUrl: file ? URL.createObjectURL(file) : null,
+								isFrame: Boolean(l.isFrame),
+								frameChildren: restoreFrameChildren(l.frameChildren, st.frameChildBlobs || {})
+							};
+						}
+						return {
+							...l,
+							cornerRadius: l.cornerRadius ?? (l.kind === 'shape' && (l.shapeType === 'circle' || l.shapeType === 'badge') ? 100 : 18)
+						};
+					});
+					selectedId = layers[0]?.id ?? 'background';
+				}
+			} finally {
+				autoDraftReady = true;
+			}
+		})();
+
+		const onVis = () => {
+			if (document.visibilityState === 'hidden') void persistFlyerAutoDraft();
+		};
+		const onHide = () => {
+			void persistFlyerAutoDraft();
+		};
+		document.addEventListener('visibilitychange', onVis);
+		window.addEventListener('pagehide', onHide);
+		return () => {
+			active = false;
+			if (autoDraftTimer) clearTimeout(autoDraftTimer);
+			void persistFlyerAutoDraft();
+			document.removeEventListener('visibilitychange', onVis);
+			window.removeEventListener('pagehide', onHide);
+		};
+	});
 
 	function openImageModal(tab: ImageElementsTab, target: 'canvas' | 'frame' = 'canvas') {
 		imageModalTab = tab;

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { api, toUserSafeError, type ProcessedPreviewResult, type ThumbnailLayerPlan } from '$lib/api';
 	import { UNIVERSAL_IMAGE_ACCEPT, resolveBrowserSafePreview } from '$lib/localThumbnailCache';
 	import { appState } from '$lib/stores.svelte';
@@ -26,9 +27,12 @@
 	} from '$lib/frameClipping';
 	import {
 		blobToFileSafe,
+		clearAutoDraft,
 		deleteStudioProject,
 		generateStudioProjectId,
 		listStudioProjects,
+		loadAutoDraft,
+		saveAutoDraft,
 		saveStudioProject,
 		urlToSerializableBlob,
 		type SavedStudioProject
@@ -174,7 +178,7 @@
 		}
 	]);
 
-	let selectedId = $state<string>('background');
+	let selectedId = $state<string>('txt_init');
 	let layersPanelOpen = $state(false);
 	let dragReorderId = $state<string | null>(null);
 	let dragOverLayerId = $state<string | null>(null);
@@ -456,12 +460,135 @@
 		layers = [];
 		selectedId = 'background';
 		studioError = null;
+		void clearAutoDraft('thumbnail', appState.user?.id || 'guest');
 		studioInfo = appState.L(
 			'Novo projeto de thumbnail iniciado!',
 			'New thumbnail project started!',
 			'¡Nuevo proyecto de miniatura iniciado!'
 		);
 	}
+
+	let autoDraftReady = false;
+	let autoDraftTimer: ReturnType<typeof setTimeout> | null = null;
+	let autoDraftSaving = false;
+
+	async function persistThumbnailAutoDraft() {
+		if (!autoDraftReady || autoDraftSaving) return;
+		autoDraftSaving = true;
+		try {
+			const bgBlob = await urlToSerializableBlob(bgImageUrl);
+			const frameChildBlobs: Record<string, Blob> = {};
+			const serializedLayers = await Promise.all(
+				layers.map(async (l, idx) =>
+					l.kind === 'image'
+						? {
+								...l,
+								file: null,
+								originalFile: null,
+								cutoutFile: null,
+								imgUrl: null,
+								frameChildren: serializeFrameChildren(l.frameChildren, `th_auto_${idx}`, frameChildBlobs),
+								imageBlob: l.file ? l.file : await urlToSerializableBlob(l.imgUrl),
+								fileName: l.file?.name || `${l.name}.png`
+							}
+						: { ...l }
+				)
+			);
+			await saveAutoDraft('thumbnail', appState.user?.id || 'guest', {
+				projectId: currentProjectId,
+				projectTitle,
+				canvasW,
+				canvasH,
+				bgGradient,
+				bgBlob,
+				bgBrightness,
+				bgContrast,
+				bgGamma,
+				frameChildBlobs,
+				layers: serializedLayers
+			});
+		} catch {
+			// ignora falha silenciosa de rascunho automático
+		} finally {
+			autoDraftSaving = false;
+		}
+	}
+
+	$effect(() => {
+		const _sig = JSON.stringify({
+			t: projectTitle,
+			w: canvasW,
+			h: canvasH,
+			bg: bgGradient,
+			bgu: Boolean(bgImageUrl),
+			bb: bgBrightness,
+			bc: bgContrast,
+			bgm: bgGamma,
+			ls: layers.map((l) =>
+				l.kind === 'image'
+					? [l.id, l.x, l.y, l.scale, l.rotation, l.opacity, l.visible, l.brightness, l.contrast, l.gamma, l.cornerRadius, l.cornerStyle, Boolean(l.imgUrl), l.frameChildren?.length || 0]
+					: [l.id, l.text, l.x, l.y, l.fontSize, l.color, l.bgColor, l.rotation, l.visible, l.uppercase, l.cornerRadius, l.cornerStyle]
+			)
+		});
+		if (!autoDraftReady) return;
+		if (autoDraftTimer) clearTimeout(autoDraftTimer);
+		autoDraftTimer = setTimeout(() => {
+			void persistThumbnailAutoDraft();
+		}, 1600);
+	});
+
+	onMount(() => {
+		let active = true;
+		void (async () => {
+			try {
+				const st = await loadAutoDraft<any>('thumbnail', appState.user?.id || 'guest');
+				if (active && st && Array.isArray(st.layers)) {
+					if (st.projectId) currentProjectId = st.projectId;
+					if (st.projectTitle) projectTitle = st.projectTitle;
+					if (st.canvasW) canvasW = st.canvasW;
+					if (st.canvasH) canvasH = st.canvasH;
+					if (st.bgGradient) bgGradient = st.bgGradient;
+					bgImageUrl = st.bgBlob ? URL.createObjectURL(st.bgBlob) : null;
+					bgBrightness = st.bgBrightness ?? 100;
+					bgContrast = st.bgContrast ?? 100;
+					bgGamma = st.bgGamma ?? 1;
+					layers = st.layers.map((l: any) => {
+						if (l.kind === 'image') {
+							const file = blobToFileSafe(l.imageBlob, l.fileName || 'imagem.png');
+							return {
+								...l,
+								file,
+								originalFile: file,
+								imgUrl: file ? URL.createObjectURL(file) : null,
+								isFrame: Boolean(l.isFrame),
+								frameChildren: restoreFrameChildren(l.frameChildren, st.frameChildBlobs || {})
+							};
+						}
+						return { ...l, cornerRadius: l.cornerRadius ?? 25 };
+					});
+					selectedId = layers[0]?.id ?? 'txt_init';
+				}
+			} finally {
+				autoDraftReady = true;
+			}
+		})();
+
+		const onVis = () => {
+			if (document.visibilityState === 'hidden') void persistThumbnailAutoDraft();
+		};
+		const onHide = () => {
+			void persistThumbnailAutoDraft();
+		};
+		document.addEventListener('visibilitychange', onVis);
+		window.addEventListener('pagehide', onHide);
+		return () => {
+			active = false;
+			if (autoDraftTimer) clearTimeout(autoDraftTimer);
+			void persistThumbnailAutoDraft();
+			document.removeEventListener('visibilitychange', onVis);
+			window.removeEventListener('pagehide', onHide);
+		};
+	});
 
 	async function handleSaveThumbnailProject() {
 		savingProject = true;
@@ -1618,7 +1745,7 @@
 							<span>{appState.L('MAIÚSCULAS', 'UPPERCASE', 'MAYÚSCULAS')}</span>
 						</label>
 					</div>
-				{:else}
+				{:else if selectedId === 'background'}
 					<div class="block-title">🌄 {appState.L('Camada de Fundo (Cena IA)', 'Background Layer (AI Scene)', 'Capa de Fondo (Escena IA)')}</div>
 
 					<!-- Pesquisa / Geração direta de cena realista com IA -->

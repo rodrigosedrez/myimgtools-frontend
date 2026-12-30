@@ -52,7 +52,9 @@ export async function listStudioProjects<TState = unknown>(
 			const idx = store.index('by_studio_user');
 			const req = idx.getAll([studioType, userId || 'guest']);
 			req.onsuccess = () => {
-				const items = (req.result as SavedStudioProject<TState>[]) ?? [];
+				const items = ((req.result as SavedStudioProject<TState>[]) ?? []).filter(
+					(p) => !p.id?.startsWith('__autosave__')
+				);
 				items.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
 				resolve(items);
 			};
@@ -76,7 +78,7 @@ export async function saveStudioProject<TState = unknown>(
 			const req = store.getAll();
 			req.onsuccess = () => {
 				const all = ((req.result as SavedStudioProject[]) ?? []).filter(
-					(p) => (p.userId || 'guest') === (project.userId || 'guest')
+					(p) => (p.userId || 'guest') === (project.userId || 'guest') && !p.id?.startsWith('__autosave__')
 				);
 				resolve(all);
 			};
@@ -96,6 +98,75 @@ export async function saveStudioProject<TState = unknown>(
 		req.onsuccess = () => resolve(project);
 		req.onerror = () => reject(req.error ?? new Error('Erro ao salvar projeto.'));
 	});
+}
+
+function autoDraftKey(studioType: StudioProjectType, userId: string): string {
+	return `__autosave__${studioType}__${userId || 'guest'}`;
+}
+
+export async function saveAutoDraft<TState = unknown>(
+	studioType: StudioProjectType,
+	userId: string,
+	state: TState
+): Promise<void> {
+	try {
+		const db = await openProjectsDb();
+		const now = new Date().toISOString();
+		const record: SavedStudioProject<TState> = {
+			id: autoDraftKey(studioType, userId),
+			studioType,
+			userId: userId || 'guest',
+			title: '__autosave__',
+			width: 0,
+			height: 0,
+			layerCount: 0,
+			createdAt: now,
+			updatedAt: now,
+			state
+		};
+		await new Promise<void>((resolve, reject) => {
+			const tx = db.transaction(STORE_NAME, 'readwrite');
+			const store = tx.objectStore(STORE_NAME);
+			const req = store.put(record);
+			req.onsuccess = () => resolve();
+			req.onerror = () => reject(req.error ?? new Error('Erro ao salvar rascunho automático.'));
+		});
+	} catch {
+		// Ignora falhas silenciosas (ex.: navegação privada ou cota cheia)
+	}
+}
+
+export async function loadAutoDraft<TState = unknown>(
+	studioType: StudioProjectType,
+	userId: string,
+	maxAgeMs = 8 * 24 * 60 * 60 * 1000
+): Promise<TState | null> {
+	try {
+		const db = await openProjectsDb();
+		const record = await new Promise<SavedStudioProject<TState> | undefined>((resolve, reject) => {
+			const tx = db.transaction(STORE_NAME, 'readonly');
+			const store = tx.objectStore(STORE_NAME);
+			const req = store.get(autoDraftKey(studioType, userId));
+			req.onsuccess = () => resolve(req.result as SavedStudioProject<TState> | undefined);
+			req.onerror = () => reject(req.error ?? new Error('Erro ao carregar rascunho automático.'));
+		});
+		if (!record?.state) return null;
+		const updatedMs = Date.parse(record.updatedAt || '');
+		if (Number.isFinite(updatedMs) && Date.now() - updatedMs > maxAgeMs) {
+			return null;
+		}
+		return record.state;
+	} catch {
+		return null;
+	}
+}
+
+export async function clearAutoDraft(studioType: StudioProjectType, userId: string): Promise<void> {
+	try {
+		await deleteStudioProject(autoDraftKey(studioType, userId));
+	} catch {
+		// ignore
+	}
 }
 
 export async function deleteStudioProject(id: string): Promise<void> {

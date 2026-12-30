@@ -1188,7 +1188,77 @@
 		langSlug === 'ptbr' ? '🇧🇷 PT-BR' : langSlug === 'esp' ? '🌎 ESP' : '🇺🇸 ENG'
 	);
 
+	// Persiste a última tela visitada para que o app Android retome exatamente de onde o usuário parou
+	const LAST_ROUTE_STORAGE_KEY = 'myimgtools:last_active_route';
+	const ROUTE_MAX_AGE_MS = 8 * 24 * 60 * 60 * 1000;
+
+	function persistLastActiveRoute() {
+		if (typeof window === 'undefined') return;
+		try {
+			const path = window.location.pathname;
+			if (!path || path.includes('/auth/')) return;
+			localStorage.setItem(
+				LAST_ROUTE_STORAGE_KEY,
+				JSON.stringify({ path, savedAt: Date.now() })
+			);
+		} catch {
+			// ignora indisponibilidade de localStorage
+		}
+	}
+
+	$effect(() => {
+		const _s = section;
+		const _l = langSlug;
+		if (typeof window !== 'undefined') {
+			persistLastActiveRoute();
+		}
+	});
+
+	onMount(() => {
+		const onHidePersistRoute = () => {
+			if (document.visibilityState === 'hidden') persistLastActiveRoute();
+		};
+		const onPageHidePersistRoute = () => persistLastActiveRoute();
+		window.addEventListener('pagehide', onPageHidePersistRoute);
+		document.addEventListener('visibilitychange', onHidePersistRoute);
+		return () => {
+			window.removeEventListener('pagehide', onPageHidePersistRoute);
+			document.removeEventListener('visibilitychange', onHidePersistRoute);
+		};
+	});
+
 	onMount(async () => {
+		// No app Android (TWA / modo standalone), restaura a última tela ao reabrir do zero
+		try {
+			const params = new URLSearchParams(window.location.search);
+			const hasCheckoutParam = params.has('checkout') || params.has('session_id');
+			const isStandaloneApp =
+				window.matchMedia?.('(display-mode: standalone)').matches ||
+				document.referrer.startsWith('android-app://') ||
+				Boolean((window.navigator as { standalone?: boolean }).standalone);
+			const alreadyRestored = sessionStorage.getItem('myimgtools:android_route_restored') === '1';
+			if (isStandaloneApp && !alreadyRestored && !hasCheckoutParam && section === 'inicio') {
+				sessionStorage.setItem('myimgtools:android_route_restored', '1');
+				const raw = localStorage.getItem(LAST_ROUTE_STORAGE_KEY);
+				if (raw) {
+					const parsed = JSON.parse(raw) as { path?: string; savedAt?: number };
+					if (
+						parsed?.path &&
+						parsed.path.startsWith('/') &&
+						!parsed.path.includes('/auth/') &&
+						parsed.path !== window.location.pathname &&
+						typeof parsed.savedAt === 'number' &&
+						Date.now() - parsed.savedAt <= ROUTE_MAX_AGE_MS
+					) {
+						void goto(parsed.path, { replaceState: true });
+						return;
+					}
+				}
+			}
+		} catch {
+			// ignora erro ao restaurar última rota
+		}
+
 		try {
 			const notice = sessionStorage.getItem('myimgtools:account_notice');
 			if (notice) {
