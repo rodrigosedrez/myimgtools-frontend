@@ -198,7 +198,9 @@ class AppState {
 				// ignora cache inválido
 			}
 		}
-		this.adminKey = localStorage.getItem(ADMIN_KEY_STORAGE) || '';
+		// Por segurança, nunca persiste X-Admin-Key em localStorage (limpa eventual legado)
+		try { localStorage.removeItem(ADMIN_KEY_STORAGE); } catch {}
+		this.adminKey = '';
 		this.restoreOpenProjectState();
 
 		void this.refreshPublicData();
@@ -337,8 +339,9 @@ class AppState {
 		if (typeof window !== 'undefined') {
 			localStorage.setItem(TOKEN_KEY, token);
 			if (adminKey !== undefined) {
+				// Mantém adminKey apenas em memória na sessão atual (nunca grava em localStorage)
 				this.adminKey = adminKey;
-				localStorage.setItem(ADMIN_KEY_STORAGE, adminKey);
+				try { localStorage.removeItem(ADMIN_KEY_STORAGE); } catch {}
 			}
 		}
 		await this.refreshUserSession();
