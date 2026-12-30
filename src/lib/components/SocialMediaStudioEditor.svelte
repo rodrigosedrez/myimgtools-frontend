@@ -1684,6 +1684,7 @@
 			await saveAutoDraft('social', appState.user?.id || 'guest', {
 				projectId: currentProjectId,
 				projectTitle,
+				selectedId,
 				formatChosen,
 				canvasW,
 				canvasH,
@@ -1706,6 +1707,7 @@
 	$effect(() => {
 		const _sig = JSON.stringify({
 			t: projectTitle,
+			sel: selectedId,
 			fc: formatChosen,
 			w: canvasW,
 			h: canvasH,
@@ -1724,7 +1726,7 @@
 		if (autoDraftTimer) clearTimeout(autoDraftTimer);
 		autoDraftTimer = setTimeout(() => {
 			void persistSocialAutoDraft();
-		}, 1600);
+		}, 400);
 	});
 
 	onMount(() => {
@@ -1768,7 +1770,7 @@
 							})
 							.filter(Boolean);
 					}
-					selectedId = visualLayers[0]?.id ?? 'background';
+					selectedId = st.selectedId || visualLayers[0]?.id || 'background';
 				}
 			} finally {
 				autoDraftReady = true;
@@ -1783,12 +1785,14 @@
 		};
 		document.addEventListener('visibilitychange', onVis);
 		window.addEventListener('pagehide', onHide);
+		window.addEventListener('blur', onHide);
 		return () => {
 			active = false;
 			if (autoDraftTimer) clearTimeout(autoDraftTimer);
 			void persistSocialAutoDraft();
 			document.removeEventListener('visibilitychange', onVis);
 			window.removeEventListener('pagehide', onHide);
+			window.removeEventListener('blur', onHide);
 		};
 	});
 	let interactionMode = $state<'drag' | 'rotate' | 'resize' | null>(null);

@@ -637,6 +637,8 @@
 								imgUrl: null,
 								frameChildren: serializeFrameChildren(l.frameChildren, `fl_auto_${idx}`, frameChildBlobs),
 								imageBlob: l.file ? l.file : await urlToSerializableBlob(l.imgUrl),
+								originalBlob: l.originalFile ? l.originalFile : null,
+								cutoutBlob: l.cutoutFile ? l.cutoutFile : null,
 								fileName: l.file?.name || `${l.name}.png`
 							}
 						: { ...l }
@@ -645,6 +647,8 @@
 			await saveAutoDraft('flyer', appState.user?.id || 'guest', {
 				projectId: currentProjectId,
 				projectTitle,
+				selectedId,
+				previewWhiteBg,
 				formatChosen,
 				canvasW,
 				canvasH,
@@ -673,6 +677,8 @@
 	$effect(() => {
 		const _sig = JSON.stringify({
 			t: projectTitle,
+			sel: selectedId,
+			pwb: previewWhiteBg,
 			fc: formatChosen,
 			w: canvasW,
 			h: canvasH,
@@ -686,7 +692,7 @@
 			bs: bgScale,
 			ls: layers.map((l) =>
 				l.kind === 'image'
-					? [l.id, l.x, l.y, l.scale, l.rotation, l.opacity, l.visible, l.brightness, l.contrast, l.gamma, l.cornerRadius, l.cornerStyle, Boolean(l.imgUrl), l.frameChildren?.length || 0]
+					? [l.id, l.x, l.y, l.scale, l.rotation, l.opacity, l.visible, l.brightness, l.contrast, l.gamma, l.cornerRadius, l.cornerStyle, Boolean(l.imgUrl), Boolean(l.usingCutout), l.frameChildren?.length || 0]
 					: l.kind === 'text'
 						? [l.id, l.text, l.x, l.y, l.fontSize, l.color, l.bgColor, l.rotation, l.visible, l.uppercase, l.cornerRadius, l.cornerStyle]
 						: [l.id, l.x, l.y, l.w, l.h, l.fillColor, l.rotation, l.visible, l.cornerRadius, l.cornerStyle]
@@ -696,7 +702,7 @@
 		if (autoDraftTimer) clearTimeout(autoDraftTimer);
 		autoDraftTimer = setTimeout(() => {
 			void persistFlyerAutoDraft();
-		}, 1600);
+		}, 400);
 	});
 
 	onMount(() => {
@@ -708,6 +714,7 @@
 					if (st.projectId) currentProjectId = st.projectId;
 					if (st.projectTitle) projectTitle = st.projectTitle;
 					if (typeof st.formatChosen === 'boolean') formatChosen = st.formatChosen;
+					if (typeof st.previewWhiteBg === 'boolean') previewWhiteBg = st.previewWhiteBg;
 					if (st.canvasW) canvasW = st.canvasW;
 					if (st.canvasH) canvasH = st.canvasH;
 					if (st.bgGradient) bgGradient = st.bgGradient;
@@ -725,10 +732,13 @@
 					layers = st.layers.map((l: any) => {
 						if (l.kind === 'image') {
 							const file = blobToFileSafe(l.imageBlob, l.fileName || 'imagem.png');
+							const originalFile = blobToFileSafe(l.originalBlob, l.fileName || 'imagem.png') ?? file;
+							const cutoutFile = blobToFileSafe(l.cutoutBlob, 'cutout.png');
 							return {
 								...l,
 								file,
-								originalFile: file,
+								originalFile,
+								cutoutFile,
 								imgUrl: file ? URL.createObjectURL(file) : null,
 								isFrame: Boolean(l.isFrame),
 								frameChildren: restoreFrameChildren(l.frameChildren, st.frameChildBlobs || {})
@@ -739,7 +749,7 @@
 							cornerRadius: l.cornerRadius ?? (l.kind === 'shape' && (l.shapeType === 'circle' || l.shapeType === 'badge') ? 100 : 18)
 						};
 					});
-					selectedId = layers[0]?.id ?? 'background';
+					selectedId = st.selectedId || layers[0]?.id || 'background';
 				}
 			} finally {
 				autoDraftReady = true;
@@ -754,12 +764,14 @@
 		};
 		document.addEventListener('visibilitychange', onVis);
 		window.addEventListener('pagehide', onHide);
+		window.addEventListener('blur', onHide);
 		return () => {
 			active = false;
 			if (autoDraftTimer) clearTimeout(autoDraftTimer);
 			void persistFlyerAutoDraft();
 			document.removeEventListener('visibilitychange', onVis);
 			window.removeEventListener('pagehide', onHide);
+			window.removeEventListener('blur', onHide);
 		};
 	});
 

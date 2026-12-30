@@ -489,6 +489,8 @@
 								imgUrl: null,
 								frameChildren: serializeFrameChildren(l.frameChildren, `th_auto_${idx}`, frameChildBlobs),
 								imageBlob: l.file ? l.file : await urlToSerializableBlob(l.imgUrl),
+								originalBlob: l.originalFile ? l.originalFile : null,
+								cutoutBlob: l.cutoutFile ? l.cutoutFile : null,
 								fileName: l.file?.name || `${l.name}.png`
 							}
 						: { ...l }
@@ -497,6 +499,7 @@
 			await saveAutoDraft('thumbnail', appState.user?.id || 'guest', {
 				projectId: currentProjectId,
 				projectTitle,
+				selectedId,
 				canvasW,
 				canvasH,
 				bgGradient,
@@ -517,6 +520,7 @@
 	$effect(() => {
 		const _sig = JSON.stringify({
 			t: projectTitle,
+			sel: selectedId,
 			w: canvasW,
 			h: canvasH,
 			bg: bgGradient,
@@ -526,7 +530,7 @@
 			bgm: bgGamma,
 			ls: layers.map((l) =>
 				l.kind === 'image'
-					? [l.id, l.x, l.y, l.scale, l.rotation, l.opacity, l.visible, l.brightness, l.contrast, l.gamma, l.cornerRadius, l.cornerStyle, Boolean(l.imgUrl), l.frameChildren?.length || 0]
+					? [l.id, l.x, l.y, l.scale, l.rotation, l.opacity, l.visible, l.brightness, l.contrast, l.gamma, l.cornerRadius, l.cornerStyle, Boolean(l.imgUrl), Boolean(l.usingCutout), l.frameChildren?.length || 0]
 					: [l.id, l.text, l.x, l.y, l.fontSize, l.color, l.bgColor, l.rotation, l.visible, l.uppercase, l.cornerRadius, l.cornerStyle]
 			)
 		});
@@ -534,7 +538,7 @@
 		if (autoDraftTimer) clearTimeout(autoDraftTimer);
 		autoDraftTimer = setTimeout(() => {
 			void persistThumbnailAutoDraft();
-		}, 1600);
+		}, 400);
 	});
 
 	onMount(() => {
@@ -555,10 +559,13 @@
 					layers = st.layers.map((l: any) => {
 						if (l.kind === 'image') {
 							const file = blobToFileSafe(l.imageBlob, l.fileName || 'imagem.png');
+							const originalFile = blobToFileSafe(l.originalBlob, l.fileName || 'imagem.png') ?? file;
+							const cutoutFile = blobToFileSafe(l.cutoutBlob, 'cutout.png');
 							return {
 								...l,
 								file,
-								originalFile: file,
+								originalFile,
+								cutoutFile,
 								imgUrl: file ? URL.createObjectURL(file) : null,
 								isFrame: Boolean(l.isFrame),
 								frameChildren: restoreFrameChildren(l.frameChildren, st.frameChildBlobs || {})
@@ -566,7 +573,7 @@
 						}
 						return { ...l, cornerRadius: l.cornerRadius ?? 25 };
 					});
-					selectedId = layers[0]?.id ?? 'txt_init';
+					selectedId = st.selectedId || layers[0]?.id || 'txt_init';
 				}
 			} finally {
 				autoDraftReady = true;
@@ -581,12 +588,14 @@
 		};
 		document.addEventListener('visibilitychange', onVis);
 		window.addEventListener('pagehide', onHide);
+		window.addEventListener('blur', onHide);
 		return () => {
 			active = false;
 			if (autoDraftTimer) clearTimeout(autoDraftTimer);
 			void persistThumbnailAutoDraft();
 			document.removeEventListener('visibilitychange', onVis);
 			window.removeEventListener('pagehide', onHide);
+			window.removeEventListener('blur', onHide);
 		};
 	});
 

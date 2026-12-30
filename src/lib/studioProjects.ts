@@ -104,6 +104,10 @@ function autoDraftKey(studioType: StudioProjectType, userId: string): string {
 	return `__autosave__${studioType}__${userId || 'guest'}`;
 }
 
+function autoDraftDeviceKey(studioType: StudioProjectType): string {
+	return `__autosave__${studioType}__device_latest`;
+}
+
 export async function saveAutoDraft<TState = unknown>(
 	studioType: StudioProjectType,
 	userId: string,
@@ -112,8 +116,7 @@ export async function saveAutoDraft<TState = unknown>(
 	try {
 		const db = await openProjectsDb();
 		const now = new Date().toISOString();
-		const record: SavedStudioProject<TState> = {
-			id: autoDraftKey(studioType, userId),
+		const base = {
 			studioType,
 			userId: userId || 'guest',
 			title: '__autosave__',
@@ -127,9 +130,10 @@ export async function saveAutoDraft<TState = unknown>(
 		await new Promise<void>((resolve, reject) => {
 			const tx = db.transaction(STORE_NAME, 'readwrite');
 			const store = tx.objectStore(STORE_NAME);
-			const req = store.put(record);
-			req.onsuccess = () => resolve();
-			req.onerror = () => reject(req.error ?? new Error('Erro ao salvar rascunho automático.'));
+			store.put({ ...base, id: autoDraftKey(studioType, userId) });
+			store.put({ ...base, id: autoDraftDeviceKey(studioType) });
+			tx.oncomplete = () => resolve();
+			tx.onerror = () => reject(tx.error ?? new Error('Erro ao salvar rascunho automático.'));
 		});
 	} catch {
 		// Ignora falhas silenciosas (ex.: navegação privada ou cota cheia)
@@ -143,13 +147,19 @@ export async function loadAutoDraft<TState = unknown>(
 ): Promise<TState | null> {
 	try {
 		const db = await openProjectsDb();
-		const record = await new Promise<SavedStudioProject<TState> | undefined>((resolve, reject) => {
-			const tx = db.transaction(STORE_NAME, 'readonly');
-			const store = tx.objectStore(STORE_NAME);
-			const req = store.get(autoDraftKey(studioType, userId));
-			req.onsuccess = () => resolve(req.result as SavedStudioProject<TState> | undefined);
-			req.onerror = () => reject(req.error ?? new Error('Erro ao carregar rascunho automático.'));
-		});
+		const readKey = (key: string) =>
+			new Promise<SavedStudioProject<TState> | undefined>((resolve, reject) => {
+				const tx = db.transaction(STORE_NAME, 'readonly');
+				const store = tx.objectStore(STORE_NAME);
+				const req = store.get(key);
+				req.onsuccess = () => resolve(req.result as SavedStudioProject<TState> | undefined);
+				req.onerror = () => reject(req.error ?? new Error('Erro ao carregar rascunho automático.'));
+			});
+
+		let record = await readKey(autoDraftKey(studioType, userId));
+		if (!record?.state) {
+			record = await readKey(autoDraftDeviceKey(studioType));
+		}
 		if (!record?.state) return null;
 		const updatedMs = Date.parse(record.updatedAt || '');
 		if (Number.isFinite(updatedMs) && Date.now() - updatedMs > maxAgeMs) {
@@ -164,6 +174,7 @@ export async function loadAutoDraft<TState = unknown>(
 export async function clearAutoDraft(studioType: StudioProjectType, userId: string): Promise<void> {
 	try {
 		await deleteStudioProject(autoDraftKey(studioType, userId));
+		await deleteStudioProject(autoDraftDeviceKey(studioType));
 	} catch {
 		// ignore
 	}

@@ -1232,7 +1232,9 @@
 		try {
 			const params = new URLSearchParams(window.location.search);
 			const hasCheckoutParam = params.has('checkout') || params.has('session_id');
+			const launchedFromTwaParam = params.get('twa') === '1';
 			const isStandaloneApp =
+				launchedFromTwaParam ||
 				window.matchMedia?.('(display-mode: standalone)').matches ||
 				document.referrer.startsWith('android-app://') ||
 				Boolean((window.navigator as { standalone?: boolean }).standalone);
@@ -1254,6 +1256,11 @@
 						return;
 					}
 				}
+				if (launchedFromTwaParam) {
+					window.history.replaceState({}, '', window.location.pathname);
+				}
+			} else if (launchedFromTwaParam && !hasCheckoutParam) {
+				window.history.replaceState({}, '', window.location.pathname);
 			}
 		} catch {
 			// ignora erro ao restaurar última rota
